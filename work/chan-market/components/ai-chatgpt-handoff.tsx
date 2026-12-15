@@ -16,7 +16,7 @@ type Props = {
 
 function makeBrief({ instrument, interval, data, candles, analysis, replay, language }: Props) {
   const zh = language === 'zh';
-  const bars = candles.slice(-80).map((c) => ({
+  const bars = candles.filter((c) => c.closed !== false).slice(-80).map((c) => ({
     time: new Date(c.time * 1000).toISOString(),
     open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume,
     ...(c.closed === undefined ? {} : { closed: c.closed }),
@@ -29,6 +29,7 @@ function makeBrief({ instrument, interval, data, candles, analysis, replay, lang
     confirmedSegments: analysis.segments.filter((s) => s.confirmed).slice(-8),
     latestCenters: analysis.centers.slice(-5),
     recentSignals: analysis.signals.slice(-12),
+    scenarios: analysis.scenarios,
     calibration: analysis.calibration,
     warnings: analysis.warnings,
   } : null;
