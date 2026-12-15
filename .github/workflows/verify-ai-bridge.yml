@@ -35,3 +35,10 @@ jobs:
       - name: Build shared workbench
         working-directory: work/chan-market
         run: npm run build
+      - name: Upload verified workbench build
+        uses: actions/upload-artifact@v4
+        with:
+          name: trend-workbench-ai-bridge
+          path: outputs/shared/
+          if-no-files-found: error
+          retention-days: 7
