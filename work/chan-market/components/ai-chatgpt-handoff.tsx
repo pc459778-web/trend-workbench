@@ -76,6 +76,18 @@ export default function AiChatgptHandoff(props: Props) {
     }
   }
 
+  async function copyOnly() {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
+      await navigator.clipboard.writeText(brief);
+      setCopied(true);
+      setError('');
+    } catch {
+      setCopied(false);
+      setError(zh ? '浏览器未开放自动复制。请长按下方文本并选择复制。' : 'Clipboard access is unavailable. Long-press the text and choose Copy.');
+    }
+  }
+
   return (
     <>
       <button type="button" className="text-button" onClick={() => { setOpen(true); setCopied(false); setError(''); }}>
@@ -95,7 +107,7 @@ export default function AiChatgptHandoff(props: Props) {
           {copied && <p role="status" style={{ color: '#34d399' }}>{zh ? '已复制。请在 ChatGPT 对话框中粘贴并发送。' : 'Copied. Paste and send it in ChatGPT.'}</p>}
           <footer style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
             <button type="button" className="text-button" onClick={() => void copyAndOpen()}><ExternalLink size={14}/><Copy size={14}/>{zh ? '复制资料并打开 ChatGPT' : 'Copy brief & open ChatGPT'}</button>
-            <button type="button" className="text-button" onClick={() => { void navigator.clipboard?.writeText(brief).then(() => { setCopied(true); setError(''); }).catch(() => setError(zh ? '请长按文本手动复制。' : 'Please long-press the text to copy.')); }}><Copy size={14}/>{zh ? '只复制资料' : 'Copy brief only'}</button>
+            <button type="button" className="text-button" onClick={() => { void copyOnly(); }}><Copy size={14}/>{zh ? '只复制资料' : 'Copy brief only'}</button>
             <button type="button" className="text-button" onClick={() => setOpen(false)}>{zh ? '关闭' : 'Close'}</button>
           </footer>
         </section>
