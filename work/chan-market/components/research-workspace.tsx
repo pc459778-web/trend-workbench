@@ -5,7 +5,7 @@ import { BookOpen, Download, Save, X } from "lucide-react";
 import type { Analysis, Candle, Instrument, Interval, MarketData } from "@/lib/market-types";
 
 type Props = { instrument: Instrument; interval: Interval; data: MarketData | null; candles: Candle[]; analysis: Analysis | null; language: "zh" | "en" };
-type RecordItem = { id: string; createdAt: string; symbol: string; market: string; interval: Interval; source: string; asOf: number | null; hypothesis: string; evidence: string; invalidation: string; confidence: string; unknowns: string; snapshot: { candles: Array<{time:number;open:number;high:number;low:number;close:number;volume:number}>; decision?: string; bias?: unknown } };
+type RecordItem = { id: string; createdAt: string; symbol: string; market: string; interval: Interval; source: string; asOf: string | null; hypothesis: string; evidence: string; invalidation: string; confidence: string; unknowns: string; snapshot: { candles: Array<{time:number;open:number;high:number;low:number;close:number;volume:number}>; decision?: Analysis['decision']; bias?: Analysis['bias'] } };
 
 const STORAGE_KEY = "trend-workbench.research-records.v1";
 
