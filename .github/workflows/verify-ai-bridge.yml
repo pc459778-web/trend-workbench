@@ -1,0 +1,37 @@
+name: Verify AI ChatGPT handoff
+on:
+  push:
+    branches:
+      - ai-chatgpt-bridge
+    paths:
+      - "work/chan-market/**"
+      - "work/local-workbench/**"
+      - ".github/workflows/verify-ai-bridge.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.1"
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+      - name: Install dependencies
+        working-directory: work/chan-market
+        run: npm ci
+      - name: Type check
+        working-directory: work/chan-market
+        run: npm run typecheck
+      - name: Run tests
+        working-directory: work/chan-market
+        run: npm test
+      - name: Build shared workbench
+        working-directory: work/chan-market
+        run: npm run build
