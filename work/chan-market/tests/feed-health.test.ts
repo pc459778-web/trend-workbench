@@ -36,7 +36,7 @@ test('US regular hours follow New York daylight saving time',()=>{
 test('US expected delay is distinguishable from hard stale data',()=>{
   const now='2026-11-13T15:20:00Z';
   const delayed=getFeedHealth(data(now,'2026-11-13T15:10:00Z','us'),{nowMs:ms(now),lastSuccessAtMs:ms(now)});
-  assert.equal(delayed.state,'delayed');assert.equal(delayed.allowSignals,true);
+  assert.equal(delayed.state,'delayed');assert.equal(delayed.allowSignals,false);
   assert.equal(getFeedHealth(data(now,'2026-11-13T14:55:00Z','us'),{nowMs:ms(now),lastSuccessAtMs:ms(now)}).state,'stale');
 });
 test('an unknown source and a verified exchange holiday each pause new signals',()=>{
