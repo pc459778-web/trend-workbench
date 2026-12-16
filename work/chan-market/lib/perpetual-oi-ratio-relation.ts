@@ -24,14 +24,14 @@ export function evaluateOiRatioRelation(
 ):OiRatioRelationResult {
  const lookback=options.lookback??6,oiThreshold=options.minOiChangePct??0.5,ratioThreshold=options.minRatioChangePct??2;
  if(!Array.isArray(oiPoints)||!Array.isArray(ratioPoints)||!['Binance','OKX'].includes(options.venue)||
-  !options.instrumentId.trim()||!finite(options.asOf)||options.asOf<=0||
+  !options.instrumentId.trim()||!Number.isSafeInteger(options.asOf)||options.asOf<=0||
   !Number.isSafeInteger(options.expectedIntervalSeconds)||options.expectedIntervalSeconds<=0||
   !Number.isSafeInteger(lookback)||lookback<3||lookback>100||
   !finite(oiThreshold)||oiThreshold<0||!finite(ratioThreshold)||ratioThreshold<0)
   return empty('OI/多空比联动分析参数无效。');
  if(options.venue!=='Binance')
   return empty('OKX 多空比周期边界语义尚未确认，暂不与 OI 时间戳配对。');
- if(options.ratioStale||options.latestRatioAgeSeconds===null||!finite(options.latestRatioAgeSeconds)||
+ if(options.ratioStale||options.latestRatioAgeSeconds===null||!finite(options.latestRatioAgeSeconds)||options.latestRatioAgeSeconds<0||
   options.latestRatioAgeSeconds>options.expectedIntervalSeconds*2)
   return empty('多空比数据过期或缺少时效信息。');
  const oi=oiPoints.filter(p=>p?.venue===options.venue&&p.instrumentId===options.instrumentId);
