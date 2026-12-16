@@ -6,7 +6,7 @@ type Venue='Binance'|'OKX';
 interface OiPoint {periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
 interface FundingPoint {settlementTime:number;predictedRate:number|null;realizedRate:number|null}
 interface LongShortPoint {periodTime:number;series:'global-accounts'|'top-accounts'|'top-positions';ratio:number;longShare:number|null;shortShare:number|null;shareBasis:'exchange_reported'|'derived_from_ratio'|'unavailable'}
-interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;series?:LongShortPoint['series'];period?:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number}
+interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;series?:LongShortPoint['series'];period?:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number;latestAgeSeconds?:number|null;stale?:boolean}
 interface Props{symbol:string;interval:Interval;disabled?:boolean}
 function formatMoney(value:number){return value>=1e9?'$'+(value/1e9).toFixed(2)+'B':value>=1e6?'$'+(value/1e6).toFixed(2)+'M':'$'+value.toLocaleString(undefined,{maximumFractionDigits:0});}
 function formatRate(value:number|null){return value===null?'—':(value*100).toFixed(4)+'%';}
@@ -63,7 +63,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
     <div><span>未平仓量 · USD · {venue} · OI周期 {oi?.period??'等待数据'}</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<6?'有效连续样本不足 6 条，暂不计算变化率':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
     <div><span>最近已结算资金费率</span><strong>{formatRate(latestFunding?.realizedRate??null)}</strong><small>预测/发布值：{formatRate(latestFunding?.predictedRate??null)}</small></div>
    </div>
-   <div className="perpetual-ratio-grid">{ratios.map((result)=>{const point=result.points.at(-1);const series=result.series??point?.series??'global-accounts';return <div key={series}><span>{ratioLabels[series]}</span><strong>{point?point.ratio.toFixed(3)+' : 1':'—'}</strong><small>{point?.longShare===null||point?.longShare===undefined?'占比不可用':`多头 ${ (point.longShare*100).toFixed(1)}% · 空头 ${((point.shortShare??0)*100).toFixed(1)}%`}</small><small>{point?.shareBasis==='derived_from_ratio'?'占比由比值换算':point?'交易所返回占比':'等待数据'}</small>{result.gapCount? <small>历史缺口 {result.gapCount} 处</small>:null}</div>;})}{venue==='Binance'&&<div><span>大户账户/持仓比例</span><strong>未接入</strong><small>交易所接口需要 API Key；当前只使用免密公开数据。</small></div>}</div>
+   <div className="perpetual-ratio-grid">{ratios.map((result)=>{const point=result.points.at(-1);const series=result.series??point?.series??'global-accounts';return <div key={series}><span>{ratioLabels[series]}</span><strong>{point?point.ratio.toFixed(3)+' : 1':'—'}</strong><small>{point?.longShare===null||point?.longShare===undefined?'占比不可用':`多头 ${ (point.longShare*100).toFixed(1)}% · 空头 ${((point.shortShare??0)*100).toFixed(1)}%`}</small><small>{point?.shareBasis==='derived_from_ratio'?'占比由比值换算':point?'交易所返回占比':'等待数据'}</small>{result.gapCount? <small>历史缺口 {result.gapCount} 处</small>:null}{result.latestAgeSeconds!==null&&result.latestAgeSeconds!==undefined?<small>{result.stale?'过期 · ':''}数据距今 {Math.floor(result.latestAgeSeconds/60)} 分钟</small>:null}</div>;})}{venue==='Binance'&&<div><span>大户账户/持仓比例</span><strong>未接入</strong><small>交易所接口需要 API Key；当前只使用免密公开数据。</small></div>}</div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
    {error&&<p className="perpetual-context-note">{error}</p>}
    {oi?.warnings.map((warning,i)=><p className="perpetual-context-note" key={'oi-'+i}>{warning}</p>)}
@@ -71,7 +71,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
    {venue==='OKX'&&<p className="perpetual-context-note">OKX 历史 OI 时间戳语义尚未确认，不参与价格/OI 对齐评分。</p>}
    {oi?.limited&&<p className="perpetual-context-note">已达到接口返回数量上限，历史窗口可能不完整。</p>}
    {oi&&oi.gapCount!==undefined&&oi.gapCount>0&&<p className="perpetual-context-note">OI 历史存在 {oi.gapCount} 处时间缺口，估算缺失 {oi.missingSlots??0} 个周期；不插值、不拼接变化率。</p>}
-   <p className="perpetual-context-note">账户多空比统计净多/净空账户比例，不等于资金量；大户账户比与大户持仓比是不同统计口径。它们均为情绪背景，不单独构成交易信号。OKX 多空比时间戳语义尚未确认，不与K线精确对齐。</p>
+   <p className="perpetual-context-note">账户多空比统计净多/净空账户比例，不等于资金量；大户账户比与大户持仓比是不同统计口径。它们均为情绪背景，不单独构成交易信号。OKX 多空比时间戳语义尚未确认，不与K线精确对齐；卡片显示的是原始时间戳距今时长，不能视为已验证的周期结束时间。</p>
   </>}
  </section>;
 }
