@@ -471,6 +471,7 @@ test('cross-venue close fetch uses the same closed BTCUSDT candle from three ind
   assert.ok(seen.some(x=>x.includes('/api/v3/klines')));
   assert.ok(seen.some(x=>x.includes('/api/v5/market/candles')));
   assert.ok(seen.some(x=>x.includes('/api/v2/spot/market/candles')));
+  assert.equal(seen.filter(x=>x.includes('/api/v3/exchangeInfo')).length,1,'the seed venue identity lookup is reused rather than repeated');
 });
 
 test('cross-venue close fetch rejects a concatenated symbol with a different base/quote split',async()=>{
