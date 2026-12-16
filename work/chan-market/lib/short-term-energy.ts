@@ -73,7 +73,8 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
   const previous = candles.at(-6)!;
   const priceChangePct = (latest.close / previous.close - 1) * 100;
   const recentVolume = candles.slice(-5).reduce((sum, bar) => sum + bar.volume, 0) / 5;
-  const baselineVolume = candles.slice(-22, -2).reduce((sum, bar) => sum + bar.volume, 0) / 20;
+  const baselineBars = candles.slice(0, -5);
+  const baselineVolume = baselineBars.reduce((sum, bar) => sum + bar.volume, 0) / baselineBars.length;
   const relativeVolume = baselineVolume > 0 ? recentVolume / baselineVolume : null;
   if (relativeVolume === null) warnings.push('历史基准成交量为零，无法计算相对成交量。');
   else if (relativeVolume >= 1.5) evidence.push('最近5根平均成交量达到过去20根均值的1.5倍以上。');
