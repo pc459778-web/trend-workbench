@@ -27,7 +27,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
     <div className="card-top"><span><BrainCircuit size={15}/>多模型协同研判</span><button type="button" className="ai-collapse" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}>{expanded?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button></div>
     {expanded&&<>
       <p className="micro-copy">趋势、动能、支撑阻力、风险与反方模型独立分析；意见不一致时保持观望。</p>
-      {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(roleNames).join('、')}`:`仅配置 ${status.configuredModels} 个可用模型，至少需要3个。`}</p>}
+      {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(role=>roleNames(role)).join('、')}`:`仅配置 ${status.configuredModels} 个可用模型，至少需要3个。`}</p>}
       {statusError&&<p className="ai-muted">{statusError}</p>}
       {status?.warnings.map((warning,i)=><p className="ai-muted" key={i}>{warning}</p>)}
       <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy||status?.ready!==true} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
