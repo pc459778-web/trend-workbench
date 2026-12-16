@@ -37,3 +37,14 @@ The replay panel also evaluates a conservative **candidate** for spot flow/price
 - Limited, missing, malformed, mixed-venue, future, out-of-order, or widely separated observations are rejected. No missing samples are interpolated.
 - The six 10-second buckets and 60-second totals are rolling summaries; adjacent 60-second windows overlap. Candidate counts therefore are not independent events and must not be interpreted as confirmed absorption, trade signals, win rates, or returns.
 - The candidate is only a replay diagnostic. Confirmation requires subsequent price behavior after the candidate timestamp and a separate out-of-sample evaluation with realistic costs and latency.
+
+## Forward price follow-through (1m / 3m / 5m)
+
+For each divergence candidate, the replay panel now looks only at observations strictly after the candidate timestamp and measures the first sampled price at or beyond 1, 3, and 5 minutes.
+
+- Each horizon reports eligible observations, pending/incomplete observations, positive directional outcomes, and mean directional raw price change.
+- Mean favorable/adverse excursion uses the sampled last-trade prices between candidate and horizon endpoint. It is not a full tick path and can miss intraperiod extremes.
+- Same-direction candidates less than 60 seconds apart are de-duplicated to reduce repeated counts from overlapping rolling 60-second flow windows.
+- If the endpoint is not yet observed, or any sample gap exceeds 15 seconds, that horizon remains pending. No interpolation or earlier-price substitution is allowed.
+- Values are raw spot price changes. Fees, spread, slippage, funding, execution latency, and fill assumptions are not deducted; these statistics are not net PnL, win rate, or a validated strategy edge.
+- The local archive currently loads at most 100 snapshots for replay. Five-minute outcome coverage therefore depends on sufficient uninterrupted collection history.
