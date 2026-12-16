@@ -1,7 +1,19 @@
 import type { Candle, Instrument, Interval, Market, MarketData } from './market-types';
+import { getPerpetualSnapshot, PerpetualDataError } from './perpetual-sources.ts';
 import { getCryptoCandles, getCryptoHistory, searchCrypto, CryptoDataError } from './crypto-sources.ts';
 import { HistoryBoundary,loadYahooHistory,yahooHistoryWindow,type YahooHistoryWindow } from './history-window.ts';
 export { resetMarketNetworkFailures } from './crypto-sources.ts';
+export async function getPerpetualMetrics(params: URLSearchParams) {
+  const provider = params.get('provider');
+  const symbol = params.get('symbol') ?? '';
+  if (provider !== 'binance' && provider !== 'okx') throw new MarketError('合约行情源仅支持 Binance 或 OKX。', 400);
+  try {
+    return await getPerpetualSnapshot(provider, symbol);
+  } catch (error) {
+    if (error instanceof PerpetualDataError) throw new MarketError(error.message, error.status, error.upstreamStatus);
+    throw error;
+  }
+}
 export { getSpotFlow } from './spot-flow.ts';
 export { getBattleTape } from './battle-tape.ts';
 export { latestHistoryGap } from './history-gaps.ts';
