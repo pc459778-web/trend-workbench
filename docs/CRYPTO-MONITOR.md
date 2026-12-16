@@ -28,7 +28,7 @@
    - Name：`WATCH_SYMBOLS`
    - Value 示例：`BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT`
    - 留空时使用上述默认五个币种；最多 12 个。
-5. 经维护者批准将草稿 PR 合并到默认分支 `main` 后，进入 **Actions → Trend Workbench multi-coin monitor**，使用 **Run workflow** 手动执行一次。随后 GitHub Actions 按工作流计划定时运行。GitHub 的定时任务可能延迟，不保证精确在每个五分钟整点启动。
+5. 经维护者批准将草稿 PR 合并到默认分支 `main` 后，进入 **Actions → Trend Workbench multi-coin monitor**。先在 **Run workflow** 中勾选 `test_push`，只发送一条明确标注为测试的手机通知，不会扫描市场；确认手机收到后，再取消勾选 `test_push` 手动运行一次真实行情扫描。随后 GitHub Actions 按工作流计划定时运行。GitHub 的定时任务可能延迟，不保证精确在每个五分钟整点启动。
 
 ## 去重与可靠性边界
 
