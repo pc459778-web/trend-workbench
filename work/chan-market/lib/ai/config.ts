@@ -48,21 +48,19 @@ export function loadModelAgents(
     const role = row.role as AnalystRole;
     const endpoint = typeof row.endpoint === 'string' ? row.endpoint.trim() : '';
     const model = typeof row.model === 'string' ? row.model.trim() : '';
-    const apiKeyEnv = typeof row.apiKeyEnv === 'string' ? row.apiKeyEnv.trim() : '';
     const isLocal = isLocalEndpoint(endpoint);
-    if (!id || ids.has(id) || !roles.has(role) || !isSafeEndpoint(endpoint) || !isLocal || !model || (apiKeyEnv !== '' && !/^[A-Z][A-Z0-9_]{2,80}$/.test(apiKeyEnv))) {
+    if (!id || ids.has(id) || !roles.has(role) || !isSafeEndpoint(endpoint) || !isLocal || !model) {
       warnings.push(`Model entry ${index + 1} has invalid or duplicate configuration.`);
       continue;
     }
-    const apiKey = apiKeyEnv ? env[apiKeyEnv]?.trim() : undefined;
-    if (apiKeyEnv && !apiKey) { warnings.push(`Model ${id} is missing its API key environment variable.`); continue; }
+    if (row.apiKeyEnv) warnings.push(`Model ${id}: API keys are ignored in local-only mode.`);
     if (row.estimatedCostUsdPerCall !== undefined && row.estimatedCostUsdPerCall !== 0 && !(typeof row.estimatedCostUsdPerCall === 'number' && Number.isFinite(row.estimatedCostUsdPerCall) && row.estimatedCostUsdPerCall > 0)) {
       warnings.push(`Model ${id} has an invalid cost estimate; it was excluded.`); continue;
     }
     ids.add(id);
     const cost = row.estimatedCostUsdPerCall === undefined ? 0 : Number(row.estimatedCostUsdPerCall);
     agents.push({
-      id, role, endpoint, model, apiKey: apiKey ?? '', isLocal: true, estimatedCostUsdPerCall: cost,
+      id, role, endpoint, model, isLocal: true, estimatedCostUsdPerCall: cost,
       ...(typeof row.weight === 'number' && Number.isFinite(row.weight) ? { weight: Math.max(0.1, Math.min(5, row.weight)) } : {}),
       ...(typeof row.timeoutMs === 'number' && Number.isFinite(row.timeoutMs) ? { timeoutMs: Math.max(1000, Math.min(45000, row.timeoutMs)) } : {}),
 
