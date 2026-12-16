@@ -215,7 +215,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     }
     const observed=(input:Candle[])=>{
       const normalized=clean(input);
-      if(historical&&normalized.some(c=>c.time>=before!))throw new CryptoDataError('历史行情返回了游标及之后的K线。');
+      if(historical&&normalized.some(c=>c.time>before!))throw new CryptoDataError('历史行情返回了晚于游标的K线。');
       const parsed=normalized.filter(c=>c.time*1000<=now());
       if(historical&&parsed.some(c=>c.time!==currentPeriodStart(interval,c.time*1000)))throw new CryptoDataError('历史K线周期不匹配。');
       const eligible=before===undefined?parsed:parsed.filter(c=>c.time<before&&c.closed===true);
