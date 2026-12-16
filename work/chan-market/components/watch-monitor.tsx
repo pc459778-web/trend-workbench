@@ -46,7 +46,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
             setSnapshotRows(previous=>({...previous,[key]:snapshot}));
           }
           const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}:${scanInterval}`;
-          const newSignals=notificationGate.current.observe(key,snapshot.candidates??[],Date.now());
+          const newSignals=snapshot.candidates===undefined?[]:notificationGate.current.observe(key,snapshot.candidates,Date.now());
           if(typeof window!=='undefined'&&'Notification' in window&&Notification.permission==='granted'){
             for(const candidate of newSignals){
               const title=`${candidate.symbol} ${candidate.interval} ${candidate.side==='long'?'偏多':'偏空'}新信号`;
