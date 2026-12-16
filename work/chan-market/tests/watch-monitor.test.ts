@@ -24,6 +24,7 @@ test('only two requests run concurrently and polling waits at least sixty second
     return new Promise<Response>(resolve=>pending.push({symbol,resolve:r=>{running--;resolve(r);}}));
   }});
   monitor.start();assert.equal(calls,2);
+  const loading=states.find(row=>row.state==='loading');assert.ok(loading?.health);assert.equal(loading?.checkedAtMs,now);
   while(snapshots.length<15){const batch=pending.splice(0);assert.ok(batch.length);for(const item of batch)item.resolve(response(item.symbol));await flush();}
   assert.equal(calls,15);assert.equal(maxRunning,2);assert.equal(snapshots.length,15);
   assert.equal([...schedule.tasks.values()].filter(task=>task.ms>=60000).length,1);
