@@ -1,14 +1,16 @@
 "use client";
 
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import {BrainCircuit,RefreshCw,ShieldAlert,ChevronDown,ChevronUp} from 'lucide-react';
 import type {Market,Interval} from '@/lib/market-types';
 
 type Opinion={agentId:string;role:string;direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;reasons:string[];risks:string[];invalidation:string[]};
+type AiStatus={configuredModels:number;roles:string[];ready:boolean;warnings:string[]};
 type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string};
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
 export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
-  const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true);
+  const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
+  useEffect(()=>{if(!enabled||!supported){setStatus(null);return;}const controller=new AbortController();fetch('/api/ai-status',{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||'模型配置状态暂不可用');setStatus(data as AiStatus);setStatusError('');}).catch(error=>{if(!controller.signal.aborted)setStatusError(error instanceof Error?error.message:'模型状态读取失败');});return()=>controller.abort();},[enabled,supported,symbol,interval]);
   const supported=market==='crypto'&&symbol.endsWith('USDT')&&['5m','15m','1h','4h'].includes(interval);
   async function run(){
     if(!supported||!enabled||busy)return;
@@ -25,7 +27,10 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
     <div className="card-top"><span><BrainCircuit size={15}/>多模型协同研判</span><button type="button" className="ai-collapse" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}>{expanded?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button></div>
     {expanded&&<>
       <p className="micro-copy">趋势、动能、支撑阻力、风险与反方模型独立分析；意见不一致时保持观望。</p>
-      <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
+      {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(roleNames).join('、')}`:`仅配置 ${status.configuredModels} 个可用模型，至少需要3个。`}</p>}
+      {statusError&&<p className="ai-muted">{statusError}</p>}
+      {status?.warnings.map((warning,i)=><p className="ai-muted" key={i}>{warning}</p>)}
+      <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy||status?.ready===false} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
       {!supported&&<p className="ai-muted">目前仅支持 USDT 加密交易对的 5m、15m、1h、4h 周期。</p>}
       {supported&&!enabled&&<p className="ai-muted">请切回最新实时行情后研判；历史回放、导入数据和缓存行情不参与。</p>}
       {error&&<p className="ai-error" role="alert"><ShieldAlert size={13}/>{error}</p>}
