@@ -1,5 +1,5 @@
 export interface SpotArchiveResult {stored:boolean;reason?:string}
-export interface SpotArchiveRead {rows:unknown[];reason:string}
+export interface SpotArchiveRead {rows:Array<{source:string;asOf:number;[key:string]:unknown}>;reason:string}
 export function createSpotFlowArchive(options?:{
   filename?:string;now?:()=>number;maxRows?:number
 }):{
