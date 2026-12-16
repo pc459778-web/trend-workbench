@@ -139,3 +139,7 @@ These ratios measure account counts or aggregate position ratios, not net market
 ### Long/short ratio freshness guard
 
 Both venue adapters now calculate raw latest-observation age against the request `asOf` and mark the feed stale when that age exceeds two configured source periods. Stale observations remain visible for diagnosis but are explicitly labelled expired in the panel and accompanied by a warning; they are not silently presented as current. For OKX, this is only elapsed time since the returned timestamp: the timestamp's candle-boundary semantics remain unknown, so this age check does not validate alignment to a completed period or to price candles. No ratio is added to the trend score.
+
+### Long/short crowding percentile prototype
+
+A descriptive evaluator now compares the latest long/short ratio with the preceding 99 observations from the exact same venue, contract, period series and sampling cadence. It requires at least 100 valid observations, rejects stale feeds, mixed identity, future or non-monotonic timestamps and gaps larger than two expected periods, and reports empirical percentile, baseline median and recent six-observation change separately. The 90th/10th percentile labels are relative to that instrument's own recent sample; they are not universal thresholds, liquidation predictions, or trade signals. The UI requests up to 100 ratio rows (within both venue request limits). This diagnostic is not aligned to spot candles or OI and is not included in the trend score. It is a prototype pending out-of-sample testing.
