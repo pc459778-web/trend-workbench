@@ -167,8 +167,8 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
     if(technicalScore===null)warnings.push('EMA9/21/55、RSI14或布林带数据不足；技术指标未参与评分。');
     else warnings.push(`技术指标评分已纳入：EMA趋势${technical.trend==='bullish'?'偏多':technical.trend==='bearish'?'偏空':'混合'}，RSI14 ${indicator!.rsi14!.toFixed(1)}，布林带位置已评估。`);
+    if(!opposingZone)warnings.push(side==='long'?'未识别到当前及高周期上方多次确认的压力区域；仅保留观察候选，不允许升级为入场。':'未识别到当前及高周期下方多次确认的支撑区域；仅保留观察候选，不允许升级为入场。');
     if(!levels.support&&!levels.resistance)warnings.push('当前及高周期支撑压力样本不足；仅保留观察候选，不允许升级为入场。');
-    else if(!opposingZone)warnings.push(side==='long'?'未识别到当前及高周期上方多次确认的压力区域；仅保留观察候选，不允许升级为入场。':'未识别到当前及高周期下方多次确认的支撑区域；仅保留观察候选，不允许升级为入场。');
     else if(!zoneRoomAdequate)warnings.push(`前方${side==='long'?'压力':'支撑'}区域距离仅${roomToOpposingZoneR!.toFixed(2)}R，空间不足，候选已过滤。`);
     if(energyOpposes)warnings.push('5/15分钟综合能量方向与候选方向相反；候选已过滤。');
     if(energy&&energy.direction==='mixed')warnings.push('短周期能量方向混合，趋势确认不足。');
