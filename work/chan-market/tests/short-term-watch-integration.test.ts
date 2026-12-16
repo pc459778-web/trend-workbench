@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWatchMonitor,selectWatchInstruments,MAX_WATCH_INSTRUMENTS,type WatchSnapshot} from '../lib/watch-monitor.ts';
+import {createWatchMonitor,selectWatchInstruments,selectDerivativeInstruments,MAX_WATCH_INSTRUMENTS,MAX_DERIVATIVES_INSTRUMENTS,type WatchSnapshot} from '../lib/watch-monitor.ts';
 import type {Instrument,MarketData} from '../lib/market-types.ts';
 
 const now=Date.parse('2026-11-13T10:00:30Z');
@@ -182,10 +182,19 @@ test('watch monitor consumes aligned OKX contract taker flow and historical OI e
 });
 
 
-test('watchlist monitoring accepts up to 20 unique instruments and ignores entries beyond the cap',()=>{
+test('watchlist monitoring accepts up to 100 unique instruments and ignores entries beyond the cap',()=>{
   const items=Array.from({length:25},(_,i)=>({...instrument,id:`crypto:COIN${i}USDT`,symbol:`COIN${i}USDT`}));
   const selected=selectWatchInstruments(items);
-  assert.equal(MAX_WATCH_INSTRUMENTS,20);
+  assert.equal(MAX_WATCH_INSTRUMENTS,100);
+  assert.equal(selected.length,25);
+  assert.deepEqual(selected.map(item=>item.symbol),items.map(item=>item.symbol));
+});
+
+
+test('derivatives enrichment is rate-bounded to the first 20 eligible USDT perpetuals',()=>{
+  const items=Array.from({length:35},(_,i)=>({...instrument,id:`crypto:ALT${i}USDT`,symbol:`ALT${i}USDT`}));
+  const selected=selectDerivativeInstruments(items);
+  assert.equal(MAX_DERIVATIVES_INSTRUMENTS,20);
   assert.equal(selected.length,20);
   assert.deepEqual(selected.map(item=>item.symbol),items.slice(0,20).map(item=>item.symbol));
 });
