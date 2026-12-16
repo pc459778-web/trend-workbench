@@ -3,6 +3,7 @@ name: Short-term research checks
 on:
   pull_request:
     paths:
+      - "docs/research/short-term-signal-matrix.md"
       - "work/chan-market/lib/short-term-energy.ts"
       - "work/chan-market/lib/perpetual-metrics.ts"
       - "work/chan-market/lib/market-data.ts"
