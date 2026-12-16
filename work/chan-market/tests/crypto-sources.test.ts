@@ -103,7 +103,7 @@ test('cancelling one chart does not poison a shared directory request for anothe
   assert.equal(data.instrument.symbol,'ETHUSDT');assert.equal(directoryRequests,1);
 });
 
-const monthlyRows=(n=100)=>Array.from({length:n},(_,i)=>[String(Date.UTC(2026,10-i,1)),'100','110','90','105','20','20','20',i?'1':'0']);
+const monthlyRows=(n=100)=>Array.from({length:n},(_,i)=>[String(Date.UTC(2026,10-i,1)),'100','110','90','105','20']);
 const bitgetDirectory=(quote='USDT')=>({code:'00000',data:[{status:'online',symbol:'BTC'+quote,baseCoin:'BTC',quoteCoin:quote}]});
 
 test('a working Kraken minute feed cannot pin subsequent months to the 24-month daily window',async()=>{
@@ -220,7 +220,7 @@ test('XRP 1h can use either independent native spot backup at the correct interv
       if(url.pathname.includes('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'XRPUSDT',baseCoin:'XRP',quoteCoin:'USDT'}]});
       if(url.pathname.includes('instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{status:'Trading',symbol:'XRPUSDT',baseCoin:'XRP',quoteCoin:'USDT'}]}});
       assert.equal(url.searchParams.get(venue==='bitget'?'granularity':'interval'),venue==='bitget'?'1h':'60');
-      const rows=Array.from({length:800},(_,i)=>[String(now()-30000-i*3600000),'1.25','1.28','1.23','1.27','31','31','31',i?'1':'0']);
+      const rows=Array.from({length:800},(_,i)=>[String(now()-30000-i*3600000),'1.25','1.28','1.23','1.27','31']);
       return venue==='bitget'?reply({code:'00000',data:rows}):reply({retCode:0,result:{category:'spot',symbol:'XRPUSDT',list:rows}});
     },now);
     const result=await client.getCryptoCandles('XRPUSDT','1h',800);
@@ -245,21 +245,24 @@ test('unknown listing is distinct from an upstream returning a generic 404',asyn
 });
 
 
-test('Bitget explicit confirm=0 keeps an elapsed hourly candle unclosed',async()=>{
+
+test('Bitget candle stays unclosed during the ten-second settlement grace',async()=>{
+  const clock=Date.UTC(2026,10,13,6,0,5);
   const client=createCryptoClient(async input=>{
     const url=new URL(input);
     if(url.hostname==='api.bitget.com'){
       if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]});
       const rows=Array.from({length:35},(_,i)=>{
-        const time=Math.floor(now()/3600000)*3600000-(i+1)*3600000;
-        return [String(time),'100','102','99','101','20','20','20',i===0?'0':'1'];
+        const time=Math.floor(clock/3600000)*3600000-(i+1)*3600000;
+        return [String(time),'100','102','99','101','20'];
       });
+      assert.equal(rows[0].length,6,'Bitget v2 spot candle payload has no documented confirm field');
       return reply({code:'00000',data:rows});
     }
     return reply({},403);
-  },now);
+  },()=>clock);
   const data=await client.getCryptoCandles('BTCUSDT','1h',35);
   assert.equal(data.instrument.exchange,'Bitget');
-  assert.equal(data.candles.at(-1)?.closed,false,'exchange confirm flag overrides elapsed wall-clock duration');
+  assert.equal(data.candles.at(-1)?.closed,false,'only five seconds have elapsed since the hourly boundary');
   assert.ok(data.candles.slice(0,-1).every(c=>c.closed===true));
-});
+});;
