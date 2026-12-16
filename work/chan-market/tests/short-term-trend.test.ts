@@ -45,13 +45,13 @@ test('future and out-of-order bars fail closed',()=>{
 });
 
 test('higher timeframe conflict blocks a signal',()=>{
-  const data=input('up'); data.oneHour=series(50,3600,'down');
+  const data=input('up'); data.oneHour=series(50,3600,'down',data.asOf-50*3600);
   const result=evaluateShortTermTrend(data);
   assert.equal(result.status,'conflict'); assert.equal(result.direction,'neutral');
 });
 
 test('flat higher timeframe regime waits instead of inventing direction',()=>{
-  const data=input(); data.fourHour=series(50,14400,'flat'); data.oneHour=series(50,3600,'flat');
+  const data=input(); data.fourHour=series(50,14400,'flat',data.asOf-50*14400); data.oneHour=series(50,3600,'flat',data.asOf-50*3600);
   const result=evaluateShortTermTrend(data);
   assert.equal(result.status,'waiting'); assert.equal(result.direction,'neutral');
 });
