@@ -9,9 +9,9 @@ const evidence: ModelEvidence[] = [
   { id: 'trend', source: 'indicator', observedAt: 1_800_000_000_000, value: '1h and 4h trend aligned' },
 ];
 const reports: IndependentModelReport[] = [
-  { providerId: 'provider-a', modelId: 'model-a', modelVersion: 'v1', snapshotId: 'snap-1', role: 'trend', stage: 'independent', side: 'long', confidence: 0.8, thesis: 'Higher timeframe trend is up', evidenceIds: ['trend'], risks: ['late entry'] },
-  { providerId: 'provider-b', modelId: 'model-b', modelVersion: 'v2', snapshotId: 'snap-1', role: 'flow', stage: 'independent', side: 'long', confidence: 0.7, thesis: 'Taker flow supports continuation', evidenceIds: ['flow'], risks: ['flow may fade'] },
-  { providerId: 'provider-c', modelId: 'model-c', modelVersion: 'v3', snapshotId: 'snap-1', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
+  { providerId: 'provider-a', providerModelId: 'canonical-a', modelId: 'model-a', modelVersion: 'v1', snapshotId: 'snap-1', role: 'trend', stage: 'independent', side: 'long', confidence: 0.8, thesis: 'Higher timeframe trend is up', evidenceIds: ['trend'], risks: ['late entry'] },
+  { providerId: 'provider-b', providerModelId: 'canonical-b', modelId: 'model-b', modelVersion: 'v2', snapshotId: 'snap-1', role: 'flow', stage: 'independent', side: 'long', confidence: 0.7, thesis: 'Taker flow supports continuation', evidenceIds: ['flow'], risks: ['flow may fade'] },
+  { providerId: 'provider-c', providerModelId: 'canonical-c', modelId: 'model-c', modelVersion: 'v3', snapshotId: 'snap-1', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
 ];
 const challenges: ModelChallenge[] = [
   { providerId: 'provider-b', modelId: 'model-b', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
