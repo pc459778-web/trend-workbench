@@ -27,11 +27,13 @@ test('deduplicates same-direction candidates inside overlapping rolling windows'
  const result=evaluateSpotFlowForwardOutcomes(rows,repeated,{symbol:'BTCUSDT',source:'Binance',now:base+360});
  assert.equal(result.events,1);
 });
-test('rejects mixed venues, future prices and gaps',()=>{
+test('rejects mixed venues, future prices, invalid trade timestamps and gaps',()=>{
  const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
  assert.equal(evaluateSpotFlowForwardOutcomes([{...rows[0],source:'OKX'},...rows.slice(1)],[candidate],
  {symbol:'BTCUSDT',source:'Binance',now:base+360}).state,'unavailable');
  assert.equal(evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base-1}).state,'unavailable');
+ const futureTrade=rows.map(r=>({...r,lastTrade:{...r.lastTrade!,time:r.asOf+10}}));
+ assert.equal(evaluateSpotFlowForwardOutcomes(futureTrade,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360}).state,'unavailable');
  const gap=rows.map((r,i)=>i>=20?{...r,asOf:r.asOf+30}:r);
  assert.equal(evaluateSpotFlowForwardOutcomes(gap,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+390}).state,'unavailable');
 });
