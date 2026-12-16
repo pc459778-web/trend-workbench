@@ -59,6 +59,7 @@ test('does not silently accept duplicate venues alongside three or more rows', (
 
 test('rejects malformed observation collections and non-finite median arithmetic', () => {
   assert.equal(checkCrossVenueClose(null as unknown as typeof base).status, 'insufficient');
+  assert.equal(checkCrossVenueClose([...base, { ...base[2], close: Number.NaN }]).status, 'insufficient', 'one malformed row must invalidate the whole consensus set');
   const huge = [
     { ...base[0], close: Number.MAX_VALUE },
     { ...base[1], close: Number.MAX_VALUE },
