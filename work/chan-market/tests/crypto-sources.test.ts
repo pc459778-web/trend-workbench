@@ -542,3 +542,27 @@ test('cross-venue close fetch aborts as a whole when the caller deadline expires
     (error:unknown)=>error instanceof Error&&error.name==='AbortError',
   );
 });
+
+
+test('cross-venue close fetch aborts as a whole during candle collection instead of returning partial consensus',async()=>{
+  const controller=new AbortController();
+  const candleTime=Math.floor(now()/3600000)*3600-3600;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/exchangeInfo'))
+      return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/klines')){
+      controller.abort();
+      throw new DOMException('caller deadline elapsed','AbortError');
+    }
+    if(url.hostname==='www.okx.com'&&url.pathname.endsWith('/instruments'))
+      return reply(okxDirectory());
+    if(url.hostname==='api.bitget.com'&&url.pathname.endsWith('/symbols'))
+      return reply(bitgetDirectory());
+    throw new Error('no additional candle result may turn an aborted request into consensus');
+  },now);
+  await assert.rejects(
+    client.getCrossVenueCloses('BTCUSDT','1h',candleTime,controller.signal),
+    (error:unknown)=>error instanceof Error&&error.name==='AbortError',
+  );
+});
