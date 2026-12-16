@@ -14,8 +14,8 @@ const reports: IndependentModelReport[] = [
   { providerId: 'provider-c', providerModelId: 'canonical-c', modelId: 'model-c', modelVersion: 'v3', snapshotId: 'snap-1', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
 ];
 const challenges: ModelChallenge[] = [
-  { providerId: 'provider-b', modelId: 'model-b', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
-  { providerId: 'provider-c', modelId: 'model-c', snapshotId: 'snap-1', targetModelId: 'model-b', stage: 'challenge', agrees: false, objection: 'Flow may be a short-covering move', counterEvidenceIds: ['trend'] },
+  { providerId: 'provider-b', providerModelId: 'canonical-b', modelId: 'model-b', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
+  { providerId: 'provider-c', providerModelId: 'canonical-c', modelId: 'model-c', snapshotId: 'snap-1', targetModelId: 'model-b', stage: 'challenge', agrees: false, objection: 'Flow may be a short-covering move', counterEvidenceIds: ['trend'] },
 ];
 const proposal: AdjudicationProposal = {
   snapshotId: 'snap-1', stage: 'adjudication', side: 'long', decision: 'ready', rationale: 'Independent evidence is aligned after challenge.',
@@ -34,7 +34,7 @@ test('independent reports require distinct models and traceable evidence', () =>
 test('challenge must target another known model and cite existing evidence', () => {
   const result = validateChallenges([
     ...challenges,
-    { providerId: 'provider-a', modelId: 'model-a', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: false, objection: 'self challenge', counterEvidenceIds: ['missing'] },
+    { providerId: 'provider-a', providerModelId: 'canonical-a', modelId: 'model-a', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: false, objection: 'self challenge', counterEvidenceIds: ['missing'] },
   ], reports, evidence);
   assert.equal(result.valid.length, 2);
   assert.equal(result.errors.length, 1);
