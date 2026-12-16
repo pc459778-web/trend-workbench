@@ -208,3 +208,112 @@ html[data-workbench-theme]:not([data-workbench-theme="mint"]) .trading-workspace
 @media (max-width: 700px) {
   html[data-workbench-theme]:not([data-workbench-theme="mint"]) .trading-workspace .chart-panel { border-radius: 0; }
 }
+
+/* Nebula: futuristic AI terminal palette, tuned for mobile readability. */
+html[data-workbench-theme="nebula"] {
+  color-scheme: dark;
+  --background: #080d19;
+  --card: #111a2c;
+  --muted: #172238;
+  --border: #293653;
+  --outline: #526487;
+  --foreground: #edf3ff;
+  --secondary: #bac8e4;
+  --muted-foreground: #8798b8;
+  --primary: #a99aff;
+  --ring: #9c8cff;
+  --selected: #28274a;
+  --green: #43e0bf;
+  --red: #ff7895;
+  --gold: #ffd27c;
+  --blue: #69c9ff;
+  --green-bar: #35d7b2;
+  --red-bar: #ff6687;
+  --bench-canvas: #0b1222;
+  --bench-sidebar: #0d1628;
+  --bench-grid: #1d2a43;
+  --bench-button: #7667e8;
+  --bench-button-ink: #ffffff;
+  --bench-support: #69c9ff;
+  --bench-vwap: #d59cff;
+  --bench-up-badge: #145e57;
+  --bench-down-badge: #71334c;
+  --bench-cross-bg: #263755;
+  --bench-backdrop:
+    radial-gradient(ellipse at 15% -8%, rgb(94 78 220 / 24%), transparent 43%),
+    radial-gradient(ellipse at 92% 4%, rgb(32 185 202 / 12%), transparent 36%),
+    linear-gradient(155deg, #080d19 0%, #0b1324 52%, #0a1020 100%);
+  --bench-corner: 13px;
+  --bench-shadow: 0 8px 28px rgb(0 0 0 / 24%), 0 0 0 1px rgb(142 127 255 / 5%);
+}
+
+html[data-workbench-theme="nebula"] .trading-workspace {
+  background-image: var(--bench-backdrop);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .topbar {
+  background: linear-gradient(105deg, rgb(16 25 45 / 96%), rgb(18 22 48 / 94%) 58%, rgb(12 30 43 / 96%));
+  border-bottom-color: #334064;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 24%);
+  backdrop-filter: blur(18px);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .brand-mark {
+  color: #c2b7ff;
+  background: linear-gradient(145deg, #302c65, #123e55);
+  border-color: #6f68bb;
+  box-shadow: 0 0 18px rgb(139 124 255 / 24%);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .brand b {
+  color: #f1efff;
+  letter-spacing: .035em;
+}
+html[data-workbench-theme="nebula"] .trading-workspace .panel {
+  border-color: #2b3a5b;
+  background: linear-gradient(150deg, rgb(19 29 49 / 97%), rgb(13 22 39 / 98%));
+  box-shadow: 0 8px 28px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(191 202 255 / 4%);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .sidebar {
+  background: linear-gradient(180deg, #0d172a, #0b1322);
+  border-color: #293754;
+}
+html[data-workbench-theme="nebula"] .trading-workspace .market-menu button.active,
+html[data-workbench-theme="nebula"] .trading-workspace .watch-row.selected {
+  background: linear-gradient(100deg, rgb(112 96 220 / 22%), rgb(36 164 179 / 9%));
+  border-color: #6159a0;
+  box-shadow: inset 2px 0 0 #9b8cff;
+}
+html[data-workbench-theme="nebula"] .trading-workspace .top-refresh,
+html[data-workbench-theme="nebula"] .workbench-theme-trigger {
+  background: linear-gradient(120deg, #27264f, #153b4b);
+  border-color: #5c5b9d;
+  color: #e2ddff;
+}
+html[data-workbench-theme="nebula"] .trading-workspace .connection i {
+  background: var(--green);
+  box-shadow: 0 0 9px rgb(67 224 191 / 75%);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .trading-quote .quote-price strong {
+  text-shadow: 0 0 18px rgb(105 201 255 / 15%);
+}
+html[data-workbench-theme="nebula"] .trading-workspace .interval-buttons button.active {
+  background: linear-gradient(120deg, rgb(118 103 232 / 28%), rgb(34 142 166 / 18%));
+  color: #d8d0ff;
+  box-shadow: inset 0 -2px 0 #a99aff;
+}
+html[data-workbench-theme="nebula"] .trading-workspace :is(button,input,select):focus-visible {
+  outline-color: #a99aff;
+}
+html[data-workbench-theme="nebula"] .trading-workspace ::selection {
+  color: #ffffff;
+  background: #5148a2;
+}
+@media (max-width: 700px) {
+  html[data-workbench-theme="nebula"] .trading-workspace .topbar {
+    background: linear-gradient(105deg, #101a30, #171b3c 58%, #0d2635);
+  }
+  html[data-workbench-theme="nebula"] .trading-workspace .panel {
+    border-radius: 10px;
+  }
+  html[data-workbench-theme="nebula"] .trading-workspace .workspace {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
