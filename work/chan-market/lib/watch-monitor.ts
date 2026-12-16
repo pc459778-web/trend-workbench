@@ -42,12 +42,20 @@ export function selectDerivativeInstruments(instruments:Instrument[]):Instrument
   return instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT'))
     .slice(0,MAX_DERIVATIVES_INSTRUMENTS);
 }
+
+/** Poll the derivatives-enriched tier first so priority symbols receive their
+ * heavier evidence before candle-only symbols, without changing saved watchlist order. */
+export function prioritizeWatchPolling(instruments:Instrument[]):Instrument[] {
+  const enriched=new Set(selectDerivativeInstruments(instruments).map(instrument=>instrument.market+':'+instrument.symbol));
+  return [...instruments.filter(instrument=>enriched.has(instrument.market+':'+instrument.symbol)),
+    ...instruments.filter(instrument=>!enriched.has(instrument.market+':'+instrument.symbol))];
+}
 /** Window-owned polling. Two workers share one queue; never more than two fetches
  * run concurrently, and a new round starts at least 60s AFTER the last settles.
  * The consumer owns journal baselines/deduplication; this layer emits snapshots,
  * never old-plan trigger events or permission prompts. */
 export function createWatchMonitor(options:WatchMonitorOptions) {
-  const instruments=selectWatchInstruments(options.watchlist),interval=options.interval;
+  const selectedInstruments=selectWatchInstruments(options.watchlist),instruments=prioritizeWatchPolling(selectedInstruments),interval=options.interval;
   const derivativesKeys=new Set(selectDerivativeInstruments(instruments).map(instrument=>instrument.market+':'+instrument.symbol));
   const fetcher=options.fetcher??((url,init)=>fetch(url,init)),now=options.now??Date.now;
   const perpetualVenue=options.perpetualVenue??'binance';
