@@ -7,7 +7,7 @@ on:
       - "work/chan-market/lib/short-term-candidate-scan.ts"
       - "work/chan-market/lib/watch-monitor.ts"
       - "work/chan-market/components/watch-monitor.tsx"
-      - "work/chan-market/components/watch-candidates.css"
+      - "work/chan-market/app/globals.css"
       - "work/chan-market/tests/short-term-energy.test.ts"
       - "work/chan-market/tests/short-term-candidate-scan.test.ts"
       - "work/chan-market/tests/short-term-watch-integration.test.ts"
