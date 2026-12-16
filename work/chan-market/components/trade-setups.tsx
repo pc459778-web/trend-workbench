@@ -6,6 +6,7 @@ import { priceText } from './terminal-chart';
 import { PlanConfluence, confluenceSummary } from './confluence-panel';
 import { candleCompletionCopy } from '@/lib/candle-copy';
 import type { MarketForecast } from '@/lib/forecast-types';
+import type { ForecastRecord } from '@/lib/forecast-journal';
 import ForecastPanel from './forecast-panel';
 
 function PlanRecords({muted,children}:{muted:boolean;children:ReactNode}) {
@@ -57,12 +58,12 @@ function LegacyTradeSetups({analysis,loading,historicalOnly=false}:{analysis:Ana
   </div>;
 }
 
-export default function TradeSetups({analysis,loading,forecast,dataFresh=true}:{analysis:Analysis|null;loading:boolean;forecast?:MarketForecast;dataFresh?:boolean}) {
+export default function TradeSetups({analysis,loading,forecast,dataFresh=true,entryRecord,currentPrice}:{analysis:Analysis|null;loading:boolean;forecast?:MarketForecast;dataFresh?:boolean;entryRecord?:ForecastRecord;currentPrice?:number|null}) {
   const {t}=useLanguage();
   if(!forecast&&!analysis)return <div className="trade-setups-panel"><p className="empty-setups">{loading?t('正在计算本周期预判','Calculating the current timeframe outlook'):t('加载行情后显示后续参考价位','Load market data to see forward reference levels')}</p></div>;
   if(!forecast)return <LegacyTradeSetups analysis={analysis} loading={loading}/>;
   return <div className="trade-setups-panel forward-outlook-panel">
-    <ForecastPanel forecast={forecast} dataFresh={dataFresh}/>
+    <ForecastPanel forecast={forecast} dataFresh={dataFresh} entryRecord={entryRecord} currentPrice={currentPrice}/>
     {!!analysis?.tradePlans.length&&<details className="forecast-history-records" data-testid="historical-plan-records" key={`${forecast.context.market}:${forecast.context.symbol}:${forecast.context.interval}`}><summary>{t('历史计划记录','Historical plan records')}</summary><LegacyTradeSetups analysis={analysis} loading={false} historicalOnly/></details>}
   </div>;
 }
