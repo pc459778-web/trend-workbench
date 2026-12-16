@@ -17,7 +17,7 @@ export function createShortTermSignalNotificationGate() {
       }
 
       const fresh = rankShortTermCandidates(candidates, nowMs)
-        .filter(candidate => candidate.status === 'watch' && candidate.freshness === 'fresh');
+        .filter(candidate => candidate.status === 'watch' && candidate.entryStatus === 'ready' && candidate.freshness === 'fresh');
       const newlyQualified = fresh.filter(candidate => !seenCandidateIds.has(candidate.id));
       for (const candidate of candidates) seenCandidateIds.add(candidate.id);
       return newlyQualified;
