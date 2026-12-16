@@ -107,7 +107,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(opposing)warnings.push('至少一个高周期方向与候选方向冲突。');
     if(relVol<1)warnings.push('成交量低于近期基准。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,asOf:last.time,reasons,warnings,status:opposing||riskReward<minRR?'filtered':'watch'});
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
