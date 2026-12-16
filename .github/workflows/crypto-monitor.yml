@@ -1,0 +1,46 @@
+name: Trend Workbench multi-coin monitor
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: trend-workbench-crypto-monitor
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ai-chatgpt-bridge
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+      - name: Restore signal de-duplication state
+        uses: actions/cache/restore@v4
+        with:
+          path: work/chan-market/monitor-state.json
+          key: trend-monitor-state-${{ github.run_id }}
+          restore-keys: |
+            trend-monitor-state-
+      - name: Install dependencies
+        working-directory: work/chan-market
+        run: npm ci
+      - name: Scan multiple crypto markets
+        working-directory: work/chan-market
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS }}
+          MONITOR_STATE: monitor-state.json
+        run: node --experimental-strip-types scripts/crypto-monitor.ts
+      - name: Save signal de-duplication state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work/chan-market/monitor-state.json
+          key: trend-monitor-state-${{ github.run_id }}
