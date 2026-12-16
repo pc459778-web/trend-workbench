@@ -45,9 +45,13 @@ for(const symbol of symbols){
     if(data.source.split(' 公共现货行情 ')[0]!==higher.source.split(' 公共现货行情 ')[0])throw new Error('高周期行情源不一致，暂停信号');
     const asOf=marketSnapshotCutoff(data.asOf,now);
     const context={market:'crypto',symbol:data.instrument.symbol,interval,source:data.source,adjustment:data.adjustment} as const;
-    const snapshot={...data,candles:availableForecastCandles(data.candles,context,asOf)};
+    // The monitor must not let an in-progress candle influence either the
+    // current structure or the higher-timeframe direction used for confirmation.
+    const closedCandles=data.candles.filter(candle=>candle.closed===true);
+    const snapshot={...data,candles:availableForecastCandles(closedCandles,context,asOf)};
     const higherContext={market:'crypto',symbol:higher.instrument.symbol,interval:higherInterval,source:higher.source,adjustment:higher.adjustment} as const;
-    const higherSnapshot={...higher,candles:availableForecastCandles(higher.candles,higherContext,asOf)};
+    const higherClosedCandles=higher.candles.filter(candle=>candle.closed===true);
+    const higherSnapshot={...higher,candles:availableForecastCandles(higherClosedCandles,higherContext,asOf)};
     if(latestHistoryGap(snapshot)||latestHistoryGap(higherSnapshot))throw new Error('K线历史存在缺口');
     const health=getFeedHealth(snapshot,{nowMs:now,interval});
     const higherHealth=getFeedHealth(higherSnapshot,{nowMs:now,interval:higherInterval});
