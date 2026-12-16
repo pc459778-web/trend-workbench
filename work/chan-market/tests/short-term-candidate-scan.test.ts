@@ -154,3 +154,22 @@ test('filters candidates when the latest completed candle range is an ATR outlie
   assert.ok(result.every(signal=>signal.status==='filtered'));
   assert.ok(result.every(signal=>signal.warnings.some(x=>x.includes('ATR的3倍'))));
 });
+
+test('never marks a scanner candidate entry-ready without a journal-confirmed in-zone trigger',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,1)},
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  assert.ok(result.length>0);
+  assert.ok(result.every(signal=>signal.entryStatus!=='ready'));
+  assert.ok(result.every(signal=>signal.warnings.some(warning=>warning.includes('预测日志确认'))));
+});
+
+test('rejects entry confirmation when current price has left the planned zone',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,1)},
+    {interval:'1h',candles:bars(80,1)},
+  ],entryConfirmation:{currentPrice:110,zoneLow:100,zoneHigh:105,triggerConfirmed:true,forecastStatus:'condition-met'}});
+  assert.ok(result.length>0);
+  assert.ok(result.every(signal=>signal.entryStatus!=='ready'));
+});
