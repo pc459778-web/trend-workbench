@@ -27,7 +27,9 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
   assert.equal(result.flow.length,8);
   assert.equal(result.flow[0].takerBuyBase,12);
   assert.equal(result.flow[0].takerSellBase,8);
-  assert.equal(result.openInterest[0].timestampBasis,'candle_close');
+  assert.equal(result.openInterest[0].timestampBasis,'unknown');
+  assert.equal(result.openInterest[0].time,t1/1000);
+  assert.ok(result.warnings.some(x=>x.includes('官方未明确Rubik OI时间戳')));
   assert.equal(result.openInterest.length,8);
   assert.equal(result.fundingRate,0.0001);
   assert.equal(calls.length,3);
@@ -138,7 +140,8 @@ test('OKX drops unconfirmed and timestamp-mismatched flow/OI rows rather than sh
   assert.equal(result.flow.length,1);
   assert.equal(result.flow[0].time,t2/1000);
   assert.equal(result.openInterest.length,1);
-  assert.equal(result.openInterest[0].time,t2/1000+300);
+  assert.equal(result.openInterest[0].time,t2/1000);
+  assert.equal(result.openInterest[0].timestampBasis,'unknown');
   assert.ok(result.warnings.some(x=>x.includes('至少两根已收盘K线')));
 });
 
@@ -168,4 +171,31 @@ test('OKX rejects invalid symbol/interval before network and dispatcher rejects 
   await assert.rejects(reader(new URLSearchParams({symbol:'BTCUSD',interval:'5m'})),RangeError);
   await assert.rejects(getPerpetualMetrics(new URLSearchParams({symbol:'BTCUSDT',interval:'5m',venue:'unknown'})),RangeError);
   assert.equal(calls,0);
+});
+
+
+test('OKX undocumented OI timestamp boundary cannot make derivatives evidence ready',async()=>{
+  const candleTime=now-300000;
+  const reader=createOkxPerpetualMetricsReader(async url=>{
+    if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
+      [String(candleTime),'100','101','99','100.5','20','20','2010','1'],
+    ]}));
+    if(url.includes('/taker-volume-contract'))return new Response(JSON.stringify({code:'0',data:[
+      [String(candleTime),'8','12'],[String(candleTime-300000),'8','12'],
+      [String(candleTime-600000),'8','12'],[String(candleTime-900000),'8','12'],
+      [String(candleTime-1200000),'8','12'],
+    ]}));
+    if(url.includes('/open-interest-history'))return new Response(JSON.stringify({code:'0',data:[
+      [String(candleTime),'1000','1','100000'],[String(candleTime-300000),'900','0.9','90000'],
+    ]}));
+    if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
+      {instId:'BTC-USDT-SWAP',settFundingRate:'0.0002',nextFundingTime:String(now+3600000)},
+    ]}));
+    throw new Error('unexpected endpoint');
+  },()=>now);
+  const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
+  assert.equal(result.status,'partial');
+  assert.equal(result.openInterest.length,2);
+  assert.ok(result.openInterest.every(point=>point.timestampBasis==='unknown'));
+  assert.ok(result.warnings.some(x=>x.includes('不参与能量评分')));
 });
