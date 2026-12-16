@@ -392,7 +392,22 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     const providers:CryptoProvider[]=interval==='1w'?['binance','okx','bitget','bybit']:['binance','okx','bitget','bybit','kraken'];
     const observations:{venue:string;symbol:string;base:string;quote:string;candleTime:number;close:number}[]=[];
     const failures:string[]=[];
-    let identity:Pair|undefined,next=0;
+    let identity:Pair|undefined;
+    // Establish a single canonical base/quote identity before parallel requests.
+    for(const provider of providers) {
+      if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+      const deadline=AbortSignal.timeout(10000);
+      try {
+        const pair=(await directory(provider,signal?AbortSignal.any([signal,deadline]):deadline,symbol)).find(item=>item.symbol===symbol);
+        if(pair){identity=pair;break;}
+        failures.push(`${labels[provider]} 未收录该交易对`);
+      } catch(error) {
+        if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+        failures.push(error instanceof Error?error.message:`${labels[provider]} 暂不可用`);
+      }
+    }
+    if(!identity)return {observations,failures};
+    let next=0;
     async function collect() {
       while(next<providers.length) {
         if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
@@ -402,8 +417,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
         try {
           const pair=(await directory(provider,requestSignal,symbol,identity)).find(item=>item.symbol===symbol);
           if(!pair)throw new CryptoDataError(`${labels[provider]} 未收录该交易对`);
-          if(identity&&(pair.base!==identity.base||pair.quote!==identity.quote))throw new CryptoDataError(`${labels[provider]} 交易对身份不一致`);
-          if(!identity)identity=pair;
+          if(pair.base!==identity!.base||pair.quote!==identity!.quote)throw new CryptoDataError(`${labels[provider]} 交易对身份不一致`);
           const candles=await candlesFor(provider,pair,interval,5,requestSignal,signal);
           const candle=candles.find(item=>item.time===candleTime&&item.closed===true);
           if(!candle)throw new CryptoDataError(`${labels[provider]} 缺少指定时间的已收盘K线`);
@@ -414,7 +428,6 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
         }
       }
     }
-    // Keep exchange load bounded; reduce only after all results are collected.
     await Promise.all([collect(),collect()]);
     return {observations,failures};
   }
