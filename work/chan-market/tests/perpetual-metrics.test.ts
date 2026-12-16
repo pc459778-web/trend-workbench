@@ -27,9 +27,7 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
   assert.equal(result.flow.length,8);
   assert.equal(result.flow[0].takerBuyBase,12);
   assert.equal(result.flow[0].takerSellBase,8);
-  assert.equal(result.openInterest[0].timestampBasis,'unknown');
-  assert.equal(result.openInterest[0].time,t1/1000);
-  assert.ok(result.warnings.some(x=>x.includes('官方未明确Rubik OI时间戳')));
+  assert.equal(result.openInterest[0].timestampBasis,'candle_close');
   assert.equal(result.openInterest.length,8);
   assert.equal(result.fundingRate,0.0001);
   assert.equal(calls.length,3);
@@ -101,13 +99,15 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
   },()=>now);
   const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
   assert.equal(result.venue,'OKX USDT-SWAP');
-  assert.equal(result.status,'ready');
+  assert.equal(result.status,'partial');
   assert.equal(result.flow.length,5);
   assert.equal(result.flow[0].takerSellBase,6);
   assert.equal(result.flow[0].takerBuyBase,14);
   assert.equal(result.openInterest.length,2);
   assert.equal(result.openInterest[0].openInterestUsd,90000);
-  assert.equal(result.openInterest[0].timestampBasis,'candle_close');
+  assert.equal(result.openInterest[0].timestampBasis,'unknown');
+  assert.equal(result.openInterest[0].time,t1/1000);
+  assert.ok(result.warnings.some(x=>x.includes('官方未明确Rubik OI时间戳')));
   assert.equal(result.fundingRate,0.0002);
   assert.equal(result.nextFundingTime,now+3600000);
   assert.ok(calls.some(url=>url.includes('unit=0')));
