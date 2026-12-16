@@ -5,7 +5,7 @@ import {createPerpetualMetricsReader} from '../lib/perpetual-metrics.ts';
 const now=1_800_000_000_000;
 function fixtures(symbol='BTCUSDT'){
   const flow=Array.from({length:8},(_,i)=>{
-    const time=now-((7-i)*300000)-300000;
+    const time=now-((8-i)*300000)-300000;
     return [time,'100','101','99','100.5','20',time+299999,'2010','100','12','1206','0'];
   });
   const oi=Array.from({length:8},(_,i)=>({symbol,sumOpenInterest:'10000',sumOpenInterestValue:String(1_000_000+i*1000),timestamp:now-((7-i)*300000)}));
