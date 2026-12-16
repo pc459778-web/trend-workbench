@@ -114,3 +114,19 @@ test('crypto feed health rejects candles without an explicit closure marker',()=
   assert.equal(health.state,'unknown');
   assert.equal(health.allowSignals,false);
 });
+
+test('crypto 1h and 4h closed-bar freshness expires just after the ten-minute boundary',()=>{
+  const cases=[
+    {interval:'1h' as const,open:'2026-12-16T07:00:00Z',close:'2026-12-16T08:00:00Z'},
+    {interval:'4h' as const,open:'2026-12-16T04:00:00Z',close:'2026-12-16T08:00:00Z'}
+  ];
+  for(const item of cases){
+    const atBoundary=new Date(ms(item.close)+10*60_000).toISOString();
+    const oneMsLate=new Date(ms(item.close)+10*60_000+1).toISOString();
+    const value=data(atBoundary,item.open,'crypto',item.interval);
+    value.candles[0].closed=true;
+    assert.equal(getFeedHealth(value,{nowMs:ms(atBoundary),interval:item.interval}).state,'fresh');
+    const late={...value,asOf:oneMsLate};
+    assert.equal(getFeedHealth(late,{nowMs:ms(oneMsLate),interval:item.interval}).state,'stale');
+  }
+});
