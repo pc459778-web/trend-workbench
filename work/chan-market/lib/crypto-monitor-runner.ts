@@ -47,7 +47,10 @@ export async function runCryptoMonitor(input: {
         results.push({ symbol, status: 'confirmed-no-topic' });
         continue;
       }
-      await input.send(input.topic, candidate);
+      const delivery = await input.send(input.topic, candidate);
+      if (delivery && typeof delivery === 'object' && 'ok' in delivery && delivery.ok !== true) {
+        throw new Error('通知服务未确认接收消息');
+      }
       input.sent.add(candidate.id);
       try {
         await input.persist([...input.sent].slice(-2000));
