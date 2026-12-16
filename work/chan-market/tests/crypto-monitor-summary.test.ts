@@ -11,9 +11,9 @@ test('summary counts every outcome and clearly distinguishes paused from no-sign
     { symbol: 'XRPUSDT', status: 'paused', reason: '行情源不一致|暂停扫描\n请检查', durationMs: 350 },
   ], '2026-12-16T12:00:00.000Z');
   assert.match(output, /已推送：1 · 无信号：1 · 重复跳过：1 · 通知未配置：1 · 暂停：1/);
-  assert.match(output, /\| XRPUSDT \| 暂停 \| 行情源不一致\\\|暂停扫描 请检查 \|/);
+  assert.match(output, /\| XRPUSDT \| 暂停 \| 350 ms \| 行情源不一致\\\|暂停扫描 请检查 \|/);
   assert.match(output, /\| BTCUSDT \| 已推送 \| 1250 ms \|/);
-  assert.match(output, /\| XRPUSDT \| 暂停 \| 350 ms \|/);
+  assert.match(output, /\| XRPUSDT \| 暂停 \| 350 ms \| 行情源不一致\\\|暂停扫描 请检查 \|/);
   assert.match(output, /存在暂停币种/);
   assert.doesNotMatch(output, /\| XRPUSDT \| 无信号/);
 });
