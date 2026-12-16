@@ -20,9 +20,11 @@ interface Props {
   analysis:Analysis|null; forecast:MarketForecast|null;
 }
 interface SpotArchiveRow {
-  asOf:number;source:'Binance'|'OKX';
-  flow:{buy:number;sell:number;count:number;limited:boolean}|null;
-  book:{bid:number;ask:number;observedAt:number;limited:boolean}|null;
+  symbol:string;currency:'USDT';asOf:number;source:'Binance'|'OKX';
+  flow:{buy:number;sell:number;count:number;firstTime:number;lastTime:number;windowSeconds:60;limited:boolean;
+    buckets:{start:number;buy:number;sell:number}[];largest:{time:number;side:'buy'|'sell';amount:number;price:number}}|null;
+  book:{bid:number;ask:number;bestBid:number;bestAsk:number;bids:number;asks:number;bandBps:25;limited:boolean;observedAt:number}|null;
+  lastTrade:{id:string;time:number;price:number}|null;
 }
 function share(buy:number,sell:number) {
   return buy+sell>0?Math.round(1000*buy/(buy+sell))/10:null;
@@ -253,18 +255,20 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         </button>
         {archiveStatus==='empty'&&<p className="battle-caption">{t('暂无已保存快照；请保持工作台运行一段时间后再查看。','No saved snapshots yet. Keep the workbench running to collect samples.')}</p>}
         {archiveStatus==='error'&&<p className="battle-caption">{t('历史接口不可用；请更新并重启本机工作台。','History unavailable. Update and restart the local workbench.')}</p>}
-        {archiveRows.length>0&&<div className="battle-archive-list" aria-live="polite">
-          <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('买盘深度','Bid depth')}</span></div>
-          {archiveRows.slice(-8).reverse().map(row=>{
-            const taker=row.flow&&row.flow.buy+row.flow.sell>0?row.flow.buy/(row.flow.buy+row.flow.sell):null;
-            const bid=row.book&&row.book.bid+row.book.ask>0?row.book.bid/(row.book.bid+row.book.ask):null;
-            return <div className="battle-archive-row" key={row.source+row.asOf}>
-              <time>{when(row.asOf)}</time><strong>{taker===null?'—':(taker*100).toFixed(1)+'%'}</strong>
-              <strong>{bid===null?'—':(bid*100).toFixed(1)+'%'}</strong>
-            </div>;
-          })}
-          <p className="battle-caption">{t('显示最近8条；每条保留交易所和原始采样时间。快照不是逐笔历史或完整盘口重建。','Showing the latest 8; venue and original timestamps are preserved. These are snapshots, not a full trade tape or reconstructed order book.')}</p>
-        </div>}
+        {archiveRows.length>0&&(()=>{
+          const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:row.currency,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
+          const aligned=assessments.filter(item=>item.state==='aligned').length;
+          const divergent=assessments.filter(item=>item.state==='divergent').length;
+          const latest=assessments.at(-1);
+          const stateLabel=(item:typeof assessments[number])=>item.state==='aligned'?(item.direction==='long'?t('买方占优','Buy-side aligned'):t('卖方占优','Sell-side aligned')):item.state==='divergent'?t('成交盘口背离','Flow-depth divergence'):item.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不足','Unavailable');
+          return <div className="battle-archive-list" aria-live="polite">
+            <div className="battle-archive-summary"><div><span>{t('历史样本','Samples')}</span><strong>{assessments.length}</strong></div><div><span>{t('同向确认','Aligned')}</span><strong>{aligned}</strong></div><div><span>{t('成交盘口背离','Divergent')}</span><strong>{divergent}</strong></div></div>
+            {latest&&<p className="battle-caption">{t('最新回放判定','Latest replay assessment')}: {stateLabel(latest)} · {latest.directionalBuckets}/{latest.totalBuckets} {t('分桶同向','buckets aligned')} · {latest.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):latest.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):latest.absorption==='none'?t('无明显吸收候选','No clear absorption candidate'):t('吸收数据不足','Absorption unavailable')}</p>}
+            <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('回放状态','Replay')}</span></div>
+            {assessments.slice(-8).reverse().map((item,index)=>{const row=archiveRows[archiveRows.length-1-index];return <div className="battle-archive-row" key={row.source+row.asOf}><time>{when(row.asOf)}</time><strong>{item.takerBuyShare===null?'—':(item.takerBuyShare*100).toFixed(1)+'%'}</strong><strong data-orderflow-state={item.state}>{stateLabel(item)}</strong></div>;})}
+            <p className="battle-caption">{t('使用与实时面板相同的判定器逐条重算；这是历史快照状态统计，不是策略胜率或收益率。','Each snapshot is reevaluated with the same live evaluator. These are historical state counts, not strategy win rate or returns.')}</p>
+          </div>;
+        })()}
         <p className="battle-caption">{t('现货逐笔主动成交与 ±0.25% 可见盘口；不代表永续合约资金流，挂单可能撤销。','Spot taker prints and visible depth within ±0.25%; not perpetuals flow, and displayed orders can be cancelled.')}</p>
       </section>}
       <section className="battle-structure">
