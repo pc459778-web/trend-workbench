@@ -47,6 +47,9 @@ test('forecast must be ready, structural, non-neutral and aligned across timefra
   assert.equal(isAlignedMonitorForecast({...base,status:'waiting'}),false);
   assert.equal(isAlignedMonitorForecast({...base,direction:'neutral'}),false);
   assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:null}}),false);
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:Number.NaN}}),false,'a non-finite higher-timeframe timestamp is not evidence');
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:124}}),false,'a higher-timeframe snapshot cannot come from after the current snapshot');
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:0}}),false,'a zero timestamp is invalid');
 });
 
 test('notification identity survives venue failover but changes with direction, candle or setup',()=>{
