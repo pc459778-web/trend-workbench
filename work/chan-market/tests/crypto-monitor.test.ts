@@ -121,6 +121,24 @@ test('successful delivery marks and persists immediately',async()=>{
   assert.equal(sent.has('signal-2'),true);
 });
 
+test('state persistence failure aborts and keeps the sent ID in memory for this run',async()=>{
+  const sent=new Set<string>();
+  let sends=0;
+  await assert.rejects(()=>deliverMonitorNotification({
+    id:'signal-persist-fail',sent,
+    send:async()=>{sends++;},
+    persist:async()=>{throw new Error('disk unavailable');}
+  }),/disk unavailable/);
+  assert.equal(sends,1);
+  assert.equal(sent.has('signal-persist-fail'),true);
+  await assert.rejects(()=>deliverMonitorNotification({
+    id:'signal-persist-fail',sent,
+    send:async()=>{sends++;},
+    persist:async()=>{}
+  }),/already sent/);
+  assert.equal(sends,1,'must not retry in the same process after uncertain persistence');
+});
+
 test('a persisted notification cannot be delivered twice in the same run',async()=>{
   const sent=new Set<string>(['signal-3']);
   let sends=0;
