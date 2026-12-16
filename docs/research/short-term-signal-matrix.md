@@ -115,6 +115,8 @@
 - 现货OHLCV仍来自主图标注的现货行情源；合约成交流、OI和资金费率以独立来源证据加入，绝不把合约成交量覆盖现货成交量。
 - 任一端点缺失、格式错误或时间未对齐时，只返回可用部分并降低证据覆盖度；不伪造数据，不将缺失字段归一化成满分。
 
+- Cross-symbol batch replay reports pooled trade-count/win-rate/average-R/profit-factor only as descriptive aggregate evidence. Drawdown is never calculated by interleaving independent symbols into one synthetic equity curve; the UI reports the highest drawdown among the separate strategy × symbol × interval groups. Datasets with fewer than 42 completed candles are explicitly skipped because the historical scanner needs a 30-bar prefix plus a 12-bar forward window.
+
 **当前限制：** Binance USDⓈ-M 与 OKX USDT-SWAP 均有只读数据适配入口；Binance是默认来源。OKX历史OI与合约主动成交量已有适配代码，但仍需实机/真实API验收。OKX预测费率与最近结算费率分开处理，只将 `settFundingRate` 映射到与 Binance `lastFundingRate` 一致的字段。历史策略回放已有引擎，但跨币种真实数据实测表现报告仍未完成。当前评分是证据一致性分数，不是胜率。
 
 
