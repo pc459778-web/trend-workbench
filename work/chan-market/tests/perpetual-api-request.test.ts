@@ -18,7 +18,8 @@ test('rejects wrong venue, instrument, period, and unsafe limits before network 
   {venue:'other',instrumentId:'BTCUSDT'},
   {venue:'Binance',instrumentId:'BTCUSDT',period:'2m'},
   {venue:'OKX',instrumentId:'BTC-USDT-SWAP',limit:'101'}
- ]){
+ ];
+ for(const params of cases){
   const result=parsePerpetualApiRequest('/api/perpetual/open-interest',new URLSearchParams(params));
   assert.equal(result.request,null);assert.equal(result.error?.status,400);
  }
