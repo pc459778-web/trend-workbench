@@ -76,6 +76,16 @@ test('mixed or insufficient model directions never become ready', () => {
   assert.equal(insufficient.consensus, 'insufficient');
   assert.equal(insufficient.decision, 'observe');
 });
+test('a neutral independent report counts as disagreement, not a discarded vote', () => {
+  const result = adjudicateDebate({
+    reports: [...reports.slice(0, 2), { ...reports[2], side: 'neutral' }],
+    challenges, proposal, gates, availableEvidence: evidence,
+  });
+  assert.equal(result.consensus, 'mixed');
+  assert.equal(result.approved, false);
+  assert.equal(result.decision, 'waiting');
+});
+
 test('an invalidated setup blocks model approval', () => {
   const result = adjudicateDebate({
     reports, challenges, proposal, gates: { ...gates, noInvalidation: false }, availableEvidence: evidence,
