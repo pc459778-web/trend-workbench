@@ -56,8 +56,10 @@ test('forming candles are excluded from the two-candle confirmation pair',()=>{
   assert.deepEqual(latestTwoClosedCandles(candles),[candles[0],candles[1]]);
   const forming: Array<{time:number;closed?:boolean}>=[{time:1,closed:false},{time:2,closed:false}];
   const unspecified: Array<{time:number}>=[{time:1},{time:2}];
+  const mixed: Array<{time:number;closed?:boolean}>=[{time:1,closed:true},{time:2}];
   assert.equal(latestTwoClosedCandles(forming),null);
-  assert.deepEqual(latestTwoClosedCandles(unspecified),unspecified);
+  assert.equal(latestTwoClosedCandles(unspecified),null);
+  assert.equal(latestTwoClosedCandles(mixed),null);
 });
 
 
