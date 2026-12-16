@@ -127,6 +127,10 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
   const flow=snap?.flow,book=snap?.book;
   const orderFlow=evaluateSpotOrderFlow(snap,Date.now()/1000);
   const orderFlowLabel=orderFlow.state==='aligned'?t('成交与盘口同向','Flow and depth aligned'):orderFlow.state==='divergent'?t('成交与盘口背离','Flow-depth divergence'):orderFlow.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不可用','Unavailable');
+  const flowForecastAlignment=orderFlow.state!=='aligned'||forecast?.status!=='ready'?'unavailable':
+    orderFlow.direction===forecast.direction?'aligned':'conflict';
+  const flowForecastLabel=flowForecastAlignment==='aligned'?t('与本周期预判同向','Agrees with timeframe'):
+    flowForecastAlignment==='conflict'?t('与本周期预判冲突','Conflicts with timeframe'):t('暂不可比较','Not comparable');
   const battleActive=!!flow;
   useEffect(()=>{
     audio.setBattleActive(battleActive&&sound);
@@ -221,6 +225,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
           </div>
           <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
         </>:<p className="battle-empty">{orderFlow.reason}</p>}
+        <div className="battle-orderflow-alignment"><span>{t('现货力量 vs 本周期预判','Spot flow vs timeframe outlook')}</span><strong data-orderflow-state={flowForecastAlignment}>{flowForecastLabel}</strong></div>
         <p className="battle-caption">{t('现货逐笔主动成交与 ±0.25% 可见盘口；不代表永续合约资金流，挂单可能撤销。','Spot taker prints and visible depth within ±0.25%; not perpetuals flow, and displayed orders can be cancelled.')}</p>
       </section>}
       <section className="battle-structure">
