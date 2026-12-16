@@ -114,3 +114,11 @@ The endpoint is now available to the packaged local server. It is not yet wired 
 The analysis rail now has a read-only perpetual context panel for live crypto USDT pairs. It lets the user select Binance or OKX, polls the public OI and funding-history endpoints once per minute, and supports manual refresh. It displays the latest USD OI snapshot, change across the returned sample window, and the latest published/settled funding fields separately.
 
 The panel does not blend venues, does not request data during replay/imported-data mode, and does not add OI or funding values to the existing signal score. The OI percentage is only the change between the first and last returned samples; it is not an independently validated signal or long/short positioning estimate. OKX OI remains explicitly marked as timestamp-unverified.
+
+### OI history coverage and display safeguards
+
+The Binance USDⓈ-M Open Interest Statistics documentation explicitly defines `timestamp` as the period end time, and notes that intervals with no trades may be omitted rather than backfilled. The adapter records this documented end-of-period basis, retains the missing timestamps as gaps, and estimates gap count / missing slots / coverage from the selected sampling interval. It never inserts synthetic OI observations.
+
+The UI suppresses the first-to-last OI percentage change whenever the returned history contains a missing interval. It still shows the latest OI USD observation, with a visible warning about gaps. Reaching the API row limit is flagged as a potentially truncated history window. The actual exchange OI period is displayed separately from the selected chart interval (for example, a 1m chart uses a 5m OI series).
+
+OKX OI remains timestamp-basis unknown. Its timestamps may be used for same-source interval-gap diagnostics only; they are not aligned to candles or used in the price/OI quadrant evaluator. No score contribution is made by the panel.
