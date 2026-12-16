@@ -88,6 +88,12 @@ const server=http.createServer(async(req,res)=>{
         const load=request.venue==='Binance'?fetchBinanceOpenInterestHistory:fetchOkxOpenInterestHistory;
         return json(res,200,await marketRequest(()=>load({...options,period:request.period})));
       }
+      if(request.kind==='long-short-ratio'){
+        const load=request.venue==='Binance'?fetchBinanceGlobalLongShortRatio:fetchOkxLongShortRatio;
+        const ratioOptions={...options,period:request.period,series:request.series};
+        const ratioData=await marketRequest(()=>load(ratioOptions));
+        return json(res,200,ratioData);
+      }
       const load=request.venue==='Binance'?fetchBinanceFundingHistory:fetchOkxFundingHistory;
       return json(res,200,await marketRequest(()=>load(options)));
     }
