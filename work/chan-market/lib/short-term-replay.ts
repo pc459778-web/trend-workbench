@@ -143,6 +143,7 @@ export interface ShortTermReplaySummary {
     dataGap: number;
     skippedEntry: number;
     ambiguousExit: number;
+    missingData: number;
   };
 }
 
