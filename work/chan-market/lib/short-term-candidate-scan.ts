@@ -10,6 +10,7 @@ export interface CandidateInput {
   higher: HigherTimeframeInput[];
   energy?: ShortTermEnergyResult;
   fundingRate?: number | null;
+  derivativeVenue?: string;
   minRiskReward?: number;
 }
 export interface SignalCandidate {
@@ -27,6 +28,7 @@ export interface SignalCandidate {
   takerImbalance?: number | null;
   oiChangePct?: number | null;
   fundingRate?: number | null;
+  derivativeVenue?: string;
   asOf: number;
   reasons: string[];
   warnings: string[];
@@ -117,7 +119,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
