@@ -240,7 +240,7 @@ export function rankShortTermCandidates(candidates:SignalCandidate[],nowMs=Date.
     const freshness:RankedShortTermCandidate['freshness']=ageSeconds<=intervalSeconds*2?'fresh':'stale';
     const freshnessScore=freshness==='fresh'?20:0;
     const priorityScore=Math.round(candidate.score*0.55+candidate.coveragePct*0.25+freshnessScore);
-    return {...candidate,freshness,ageSeconds,priorityScore};
+    return {...candidate,entryStatus:candidate.entryStatus==='ready'&&freshness==='stale'?'waiting':candidate.entryStatus,freshness,ageSeconds,priorityScore};
   }).sort((a,b)=>
     Number(b.freshness==='fresh')-Number(a.freshness==='fresh')
     ||Number(b.status==='watch')-Number(a.status==='watch')
