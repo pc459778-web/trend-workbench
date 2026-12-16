@@ -4,7 +4,7 @@ import { candleAvailableAt, higherInterval } from './timeframe-context.ts';
 export type AssessmentDecision = 'LONG' | 'SHORT' | 'WAIT' | 'INSUFFICIENT_DATA';
 export type AssessmentRisk = 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN';
 export interface AssessmentEvidence { source: string; direction: 'long' | 'short' | 'neutral'; weight: number; detail: string }
-export interface AssessmentInvalidation { side: 'long' | 'short'; condition: string; price: number | null; source: string }
+export interface AssessmentInvalidation { side: 'long' | 'short'; condition: string; price: number | null; source: string; quoteStatus: 'crossed' | 'not-crossed' | 'unavailable' }
 export interface ComprehensiveAssessment {
   decision: AssessmentDecision;
   bullScore: number | null;
@@ -16,7 +16,7 @@ export interface ComprehensiveAssessment {
   asOf: number | null;
   note: string;
 }
-type Input = { analysis: Analysis | null; candles: Candle[]; market: Market; interval: Interval; asOf?: number | null };
+type Input = { analysis: Analysis | null; candles: Candle[]; market: Market; interval: Interval; asOf?: number | null; observedPrice?: number | null };
 
 const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n));
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -28,6 +28,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
  */
 export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessment {
   const { analysis, market, interval } = input;
+  const observedPrice = Number.isFinite(input.observedPrice) && (input.observedPrice ?? 0) > 0 ? input.observedPrice! : null;
   const completed = input.candles.filter(c => c.closed !== false && [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   const last = completed.at(-1) ?? null;
   const asOf = input.asOf ?? last?.time ?? null;
@@ -110,11 +111,12 @@ export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessm
   for (const scenario of analysis.scenarios) {
     if (scenario.side === 'range') continue;
     const side = scenario.side;
-    if (scenario.invalidation.trim()) invalidations.push({ side, condition: scenario.invalidation, price: null, source: 'Chan scenario' });
+    if (scenario.invalidation.trim()) invalidations.push({ side, condition: scenario.invalidation, price: null, source: 'Chan scenario', quoteStatus: 'unavailable' });
   }
   for (const setup of analysis.tradeSetups) {
     if (!invalidations.some(x => x.side === setup.side && x.price === setup.invalidationPrice)) {
-      invalidations.push({ side: setup.side, condition: setup.invalidation, price: setup.invalidationPrice, source: setup.kind });
+      invalidations.push({ side: setup.side, condition: setup.invalidation, price: setup.invalidationPrice, source: setup.kind,
+        quoteStatus: observedPrice === null ? 'unavailable' : (setup.side === 'long' ? observedPrice <= setup.invalidationPrice : observedPrice >= setup.invalidationPrice) ? 'crossed' : 'not-crossed' });
     }
   }
   const note = `证据强度评分，不代表未来涨跌概率或胜率；${market}/${interval}。`;
