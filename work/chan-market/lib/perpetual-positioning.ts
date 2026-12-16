@@ -31,13 +31,16 @@ export function evaluateOpenInterestPriceContext(
  const bars:Candle[]=[];
  for(const candle of candles){
   if(!candle||candle.closed!==true||![candle.time,candle.open,candle.high,candle.low,candle.close,candle.volume].every(finite)||
-   !Number.isSafeInteger(candle.time)||candle.time<=0||candle.time>options.asOf||candle.volume<0||
+   !Number.isSafeInteger(candle.time)||candle.time<=0||candle.time+options.intervalSeconds>options.asOf||candle.volume<0||
    Math.min(candle.open,candle.high,candle.low,candle.close)<=0||candle.high<Math.max(candle.open,candle.close)||
    candle.low>Math.min(candle.open,candle.close)||candle.high<candle.low)continue;
   if(bars.length&&candle.time<=bars.at(-1)!.time)return empty('闭合K线时间乱序或重复。');
   if(bars.length&&candle.time-bars.at(-1)!.time!==options.intervalSeconds)return empty('闭合K线存在周期缺口或周期不匹配。');
   bars.push(candle);
  }
+ const latestBar=bars.at(-1);
+ if(!latestBar||options.asOf-(latestBar.time+options.intervalSeconds)>options.intervalSeconds*2)
+  return empty('最近一根已收盘价格K线已过期；拒绝输出OI/价格关系。');
  const matching=points.filter(point=>point&&point.venue===options.venue&&point.instrumentId===options.instrumentId);
  if(points.some(point=>!point||point.venue!==options.venue||point.instrumentId!==options.instrumentId))
   return empty('持仓量数据混合交易所或合约；拒绝合并。');
