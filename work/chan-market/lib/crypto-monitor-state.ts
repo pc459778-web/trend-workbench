@@ -4,7 +4,7 @@ export interface CryptoMonitorState {
   generation?: string;
 }
 
-export const MAX_CRYPTO_MONITOR_STATE_IDS = 2_000;
+export const MAX_CRYPTO_MONITOR_STATE_IDS = 20_000;
 export const MAX_CRYPTO_MONITOR_ID_LENGTH = 512;
 
 /**
