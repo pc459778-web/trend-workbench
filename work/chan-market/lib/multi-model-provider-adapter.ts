@@ -20,9 +20,13 @@ function parseObject(content: string): JsonObject {
   return parsed as JsonObject;
 }
 async function callProvider(agent: ModelAgent, system: string, prompt: string, signal: AbortSignal) {
+  const url = new URL(agent.endpoint);
+  if (!agent.isLocal || url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+    throw new Error('Remote model endpoints are disabled in local-only mode.');
+  }
   const response = await fetch(agent.endpoint, {
     method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', ...(agent.apiKey ? { Authorization: `Bearer ${agent.apiKey}` } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: agent.model, temperature: 0.1, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
   });
@@ -77,7 +81,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
   if (!agent) throw new Error('No adjudicator model configured.');
   const id = identity(agent);
   const adjudicator: AdjudicatorAdapter = {
-    ...id, estimatedCostUsdPerCall: agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY,
+    ...id, estimatedCostUsdPerCall: agent.isLocal ? 0 : Number.POSITIVE_INFINITY,
     async invoke(request, signal) {
       const value = await callProvider(agent, '你是中央裁决员。你只能在独立报告和交叉质疑基础上提出研究裁决。硬门槛由本地程序计算，绝不能修改。只返回JSON。',
         `快照：${request.snapshotId}\n独立报告：${JSON.stringify(request.reports)}\n交叉质疑：${JSON.stringify(request.challenges)}\n本地硬门槛（只读）：${JSON.stringify(request.gates)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","decision":"observe|waiting|ready|reject","rationale":"...","acceptedEvidenceIds":["证据ID"],"unresolvedConflicts":["..."]}`, signal);
