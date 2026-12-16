@@ -93,9 +93,10 @@ function okxInstrument(symbol:string):string {
 }
 
 /**
- * OKX public read-only adapter. OKX candles expose total volume, not aggressor
- * buy/sell volume; current OI is a point-in-time snapshot, not candle-close
- * history. Both are deliberately excluded from aligned energy evidence.
+ * Public, read-only OKX USDT-SWAP metrics.
+ * The Rubik contract statistics endpoints provide period-based taker volume
+ * and OI history. We only accept rows whose millisecond timestamp exactly
+ * matches a confirmed candle's opening timestamp; all other rows are dropped.
  */
 export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(url,init),now:()=>number=Date.now) {
   return async function getOkxPerpetualMetrics(params:URLSearchParams):Promise<PerpetualMetrics> {
@@ -112,34 +113,61 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       if(payload.code!=='0'||!Array.isArray(payload.data))throw new Error('OKX '+(payload.code??'invalid')+' '+(payload.msg??'invalid response'));
       return payload.data;
     };
-    const bar=interval;
-    const [candles,oi,funding]=await Promise.allSettled([
-      request<string[]>( '/api/v5/market/candles?'+new URLSearchParams({instId,bar,limit:'30'})),
-      request<Record<string,unknown>>('/api/v5/public/open-interest?'+new URLSearchParams({instType:'SWAP',instId})),
+    const common={instId,period:interval,limit:'100'};
+    const [candles,taker,oi,funding]=await Promise.allSettled([
+      request<string[]>('/api/v5/market/candles?'+new URLSearchParams({instId,bar:interval,limit:'100'})),
+      request<string[]>('/api/v5/rubik/stat/taker-volume-contract?'+new URLSearchParams({...common,unit:'0'})),
+      request<string[]>('/api/v5/rubik/stat/contracts/open-interest-history?'+new URLSearchParams(common)),
       request<Record<string,unknown>>('/api/v5/public/funding-rate?'+new URLSearchParams({instId})),
     ]);
-    if(candles.status==='fulfilled') {
-      const closed=candles.value.filter(row=>Array.isArray(row)&&row.length>=9&&row[8]==='1');
-      if(!closed.length)warnings.push('OKX未返回confirm=1的已收盘合约K线。');
-    } else warnings.push('OKX合约K线暂不可用。');
-    // Current OI is returned with a response timestamp, not a historical series.
-    // Never relabel it as candle_close or use it to compute an OI change.
-    if(oi.status==='fulfilled') {
-      const row=oi.value.find(item=>item.instId===instId&&item.instType==='SWAP');
-      if(!row||!Number.isFinite(okxNumber(row.oiUsd))||okxNumber(row.oiUsd)<=0||!Number.isFinite(okxNumber(row.ts)))
-        warnings.push('OKX当前OI快照缺少匹配交易对/有效字段，未用于评分。');
-      else warnings.push('OKX仅返回当前OI快照，缺少可与5m/15m收盘K线对齐的历史序列，OI不参与变化率评分。');
-    } else warnings.push('OKX当前OI快照暂不可用。');
+    const confirmed=new Set<number>();
+    if(candles.status==='fulfilled'){
+      for(const row of candles.value){
+        if(!Array.isArray(row)||row.length<9||row[8]!=='1')continue;
+        const time=okxNumber(row[0]);
+        if(Number.isFinite(time)&&time>0)confirmed.add(time);
+      }
+      if(!confirmed.size)warnings.push('OKX未返回confirm=1的已收盘合约K线。');
+    }else warnings.push('OKX合约K线暂不可用。');
+
+    const flow:PerpetualFlowSample[]=[];
+    if(taker.status==='fulfilled'){
+      const seen=new Set<number>();
+      for(const row of taker.value){
+        if(!Array.isArray(row)||row.length<3)continue;
+        const time=okxNumber(row[0]),sell=okxNumber(row[1]),buy=okxNumber(row[2]);
+        if(!Number.isFinite(time)||!confirmed.has(time)||seen.has(time)||!valid(sell)||!valid(buy))continue;
+        seen.add(time);
+        flow.push({time:time/1000,takerBuyBase:buy,takerSellBase:sell});
+      }
+      flow.sort((a,b)=>a.time-b.time);
+      if(!flow.length)warnings.push('OKX主动买卖量未与已收盘K线精确对齐，主动成交流不参与评分。');
+    }else warnings.push('OKX合约主动买卖量历史暂不可用。');
+
+    const openInterest:OpenInterestSample[]=[];
+    if(oi.status==='fulfilled'){
+      const seen=new Set<number>();
+      for(const row of oi.value){
+        if(!Array.isArray(row)||row.length<4)continue;
+        const time=okxNumber(row[0]),value=okxNumber(row[3]);
+        if(!Number.isFinite(time)||!confirmed.has(time)||seen.has(time)||!Number.isFinite(value)||value<=0)continue;
+        seen.add(time);
+        openInterest.push({time:time/1000,openInterestUsd:value,timestampBasis:'candle_open'});
+      }
+      openInterest.sort((a,b)=>a.time-b.time);
+      if(openInterest.length<2)warnings.push('OKX历史OI未与至少两根已收盘K线精确对齐，OI不参与评分。');
+    }else warnings.push('OKX合约OI历史暂不可用。');
+
     let fundingRate:number|null=null,nextFundingTime:number|null=null;
-    if(funding.status==='fulfilled') {
+    if(funding.status==='fulfilled'){
       const row=funding.value.find(item=>item.instId===instId);
       const rate=row?okxNumber(row.fundingRate):NaN,next=row?okxNumber(row.nextFundingTime):NaN;
       if(row&&Number.isFinite(rate)&&Number.isFinite(next)){fundingRate=rate;nextFundingTime=next;}
       else warnings.push('OKX资金费率响应缺少匹配交易对或有效字段。');
-    } else warnings.push('OKX资金费率暂不可用。');
-    warnings.push('OKX公开K线只提供总成交量；未取得逐笔主动方向汇总，主动买卖流保持缺失，不从K线推断。');
-    const asOf=now(),flow:PerpetualFlowSample[]=[],openInterest:OpenInterestSample[]=[];
-    return {symbol,venue:'OKX USDT-SWAP',interval,status:'partial',asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
+    }else warnings.push('OKX合约资金费率暂不可用。');
+    const asOf=now(),ready=flow.length>0&&openInterest.length>=2&&fundingRate!==null;
+    return {symbol,venue:'OKX USDT-SWAP',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
+      asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
   };
 }
 export const getOkxPerpetualMetrics=createOkxPerpetualMetricsReader();
