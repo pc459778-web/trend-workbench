@@ -42,6 +42,8 @@ function validBars(input: readonly Candle[], cutoff: number, intervalSeconds: nu
       bar.low > Math.min(bar.open, bar.close) || bar.high < bar.low) return null;
     bars.push(bar);
   }
+  const latest = bars.at(-1);
+  if (!latest || cutoff - (latest.time + intervalSeconds) > intervalSeconds * 2) return null;
   return bars;
 }
 
