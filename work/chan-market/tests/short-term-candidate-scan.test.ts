@@ -15,6 +15,7 @@ test('returns no candidate when the closed-bar sample is insufficient',()=>{
 test('ignores forming candles and malformed bars',()=>{
   const data=bars();data[data.length-1]={...data.at(-1)!,closed:false};
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]});
+  assert.ok(result.length>0);
   assert.ok(result.every(x=>x.asOf===data.at(-2)!.time));
   const invalid=bars();invalid[20]={...invalid[20],high:1};
   assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:invalid,higher:[]}),[]);
