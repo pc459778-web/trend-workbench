@@ -68,7 +68,7 @@ export function useBattleFeed(symbol:string,enabled:boolean,attempt:number) {
         window.clearTimeout(quoteExpiry);expiresAt=expiryMs;
         if(expiryMs)quoteExpiry=window.setTimeout(paint,Math.max(1,expiryMs-Date.now()+1));
       }
-      const data:BattleSnapshot|undefined=flow||book||quote?{source,symbol,currency:'USDT',asOf,flow,book}:undefined;
+      const data:BattleSnapshot|undefined=flow||book||quote?{source,symbol,currency:'USDT',asOf,flow,book,lastTrade:quote?{id:quote.id,time:quote.time,price:quote.price}:null}:undefined;
       setState({status:data?'ok':phase,transport:connection==='live'?'live':cached?'snapshot':connection,
         data,bookLive:!!depth,events,quote,fills:flow?fills:empty.fills,charge:connection==='live'&&frame?charge:null});
     }
