@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateOpenInterestPriceContext,type OpenInterestPoint} from '../lib/perpetual-positioning.ts';
+import type {Candle} from '../lib/market-types.ts';
+const base=1_800_000_000;
+function fixture(price:number[],oi:number[]):{candles:Candle[];points:OpenInterestPoint[]}{
+ const candles=price.map((close,i)=>({time:base+(i+1)*300,open:close,high:close+1,low:close-1,close,volume:100,closed:true}));
+ const points=oi.map((value,i)=>({venue:'Binance' as const,instrumentId:'BTCUSDT',periodEnd:base+(i+1)*300,oiUsd:value}));
+ return {candles,points};
+}
+const opts={venue:'Binance' as const,instrumentId:'BTCUSDT',asOf:base+1800,lookbackBars:6};
+test('reports price rise with OI expansion without claiming directional long positioning',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ const result=evaluateOpenInterestPriceContext(candles,points,opts);
+ assert.equal(result.state,'price_up_oi_up');assert.match(result.reason,/不代表净多头占优/);
+});
+test('distinguishes price decline with OI expansion and deleveraging quadrants',()=>{
+ const growing=fixture([106,105,104,103,102,100],[1000,1010,1020,1030,1040,1060]);
+ assert.equal(evaluateOpenInterestPriceContext(growing.candles,growing.points,opts).state,'price_down_oi_up');
+ const falling=fixture([106,105,104,103,102,100],[1060,1050,1040,1030,1020,1000]);
+ assert.equal(evaluateOpenInterestPriceContext(falling.candles,falling.points,opts).state,'price_down_oi_down');
+});
+test('rejects mixed venue, mixed instrument and missing OI periods',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ assert.equal(evaluateOpenInterestPriceContext(candles,[...points,{...points[5],venue:'OKX'}],opts).state,'unavailable');
+ assert.equal(evaluateOpenInterestPriceContext(candles,[...points.slice(0,5),{...points[5],instrumentId:'ETHUSDT'}],opts).state,'unavailable');
+ assert.equal(evaluateOpenInterestPriceContext(candles,points.slice(1),opts).state,'unavailable');
+});
+test('rejects open candles, future OI, duplicate timestamps and invalid units',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ const open=[...candles];open[5]={...open[5],closed:false};
+ assert.equal(evaluateOpenInterestPriceContext(open,points,opts).state,'unavailable');
+ const future=[...points];future[5]={...future[5],periodEnd:opts.asOf+1};
+ assert.equal(evaluateOpenInterestPriceContext(candles,future,opts).state,'unavailable');
+ const invalid=[...points];invalid[5]={...invalid[5],oiUsd:0};
+ assert.equal(evaluateOpenInterestPriceContext(candles,invalid,opts).state,'unavailable');
+});
