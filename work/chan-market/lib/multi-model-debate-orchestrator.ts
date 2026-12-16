@@ -135,7 +135,7 @@ export async function runFullDebate(input:{
 
   let proposal:AdjudicationProposal|null=null;
   const adjudicatorCost=input.adjudicator.estimatedCostUsdPerCall;
-  const challengeEstimatedCost=logs.filter(log=>log.status==='success'&&challenges.some(challenge=>challenge.modelId===log.providerModelId||challenge.providerModelId===log.providerModelId)).reduce((sum,log)=>sum+log.estimatedCostUsd,0);
+  const challengeEstimatedCost=challengeSpend; // Reserve the full amount for every attempted challenge, including failed calls.
   const remainingTotalBudget=input.budget.maxEstimatedCostUsd-independent.estimatedCostUsd-challengeEstimatedCost;
   if(!Number.isFinite(adjudicatorCost)||adjudicatorCost<0||adjudicatorCost>input.budget.adjudicationCostUsd||adjudicatorCost>remainingTotalBudget+1e-12){
     errors.push('中央裁决超出费用预算，已跳过。');
