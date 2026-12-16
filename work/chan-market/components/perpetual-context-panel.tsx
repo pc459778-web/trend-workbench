@@ -5,10 +5,11 @@ import type {Interval} from '@/lib/market-types';
 type Venue='Binance'|'OKX';
 interface OiPoint {periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
 interface FundingPoint {settlementTime:number;predictedRate:number|null;realizedRate:number|null}
-interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number}
+interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;period?:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number}
 interface Props{symbol:string;interval:Interval;disabled?:boolean}
 function formatMoney(value:number){return value>=1e9?'$'+(value/1e9).toFixed(2)+'B':value>=1e6?'$'+(value/1e6).toFixed(2)+'M':'$'+value.toLocaleString(undefined,{maximumFractionDigits:0});}
 function formatRate(value:number|null){return value===null?'—':(value*100).toFixed(4)+'%';}
+function periodMapPlaceholder(interval:Interval){return interval==='1m'?'5m':interval==='1M'?'4h':interval==='1w'?'4h':interval==='1d'?'4h':interval==='1h'?'1h':interval==='4h'?'4h':interval;}
 export default function PerpetualContextPanel({symbol,interval,disabled=false}:Props){
  const [venue,setVenue]=useState<Venue>('Binance');
  const [oi,setOi]=useState<FeedResult<OiPoint>|null>(null);
@@ -51,7 +52,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
   </div>
   {disabled||!supported?<p className="perpetual-context-note">仅在实时加密货币 USDT 交易对中读取公开永续数据；回放和导入数据不请求实时合约信息。</p>:<>
    <div className="perpetual-context-grid">
-    <div><span>未平仓量 · USD</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<2?'样本不足':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
+    <div><span>未平仓量 · USD · {venue} {oi?.period??periodMapPlaceholder(interval)}</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<2?'样本不足':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
     <div><span>最近已结算资金费率</span><strong>{formatRate(latestFunding?.realizedRate??null)}</strong><small>预测/发布值：{formatRate(latestFunding?.predictedRate??null)}</small></div>
    </div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
