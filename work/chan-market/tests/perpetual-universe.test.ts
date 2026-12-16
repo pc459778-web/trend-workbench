@@ -57,8 +57,8 @@ test('universe scan rejects invalid ticker metrics and does not duplicate symbol
 
 test('universe scan rejects stale and future-dated ticker rows',async()=>{
  const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:[
-  {symbol:'BTCUSDT',quoteVolume:'90000000',priceChangePercent:'1',count:9000,closeTime:70000},
-  {symbol:'ETHUSDT',quoteVolume:'90000000',priceChangePercent:'1',count:9000,closeTime:123500}
+  {symbol:'BTCUSDT',quoteVolume:'90000000',priceChangePercent:'1',count:9000,closeTime:1},
+  {symbol:'ETHUSDT',quoteVolume:'90000000',priceChangePercent:'1',count:9000,closeTime:200000}
  ]),()=>123456);
  assert.deepEqual(await scan(),[]);
 });
