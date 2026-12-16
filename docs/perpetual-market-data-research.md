@@ -91,3 +91,7 @@ Read-only adapters now exist at `work/chan-market/lib/perpetual-funding-feed.ts`
 - Adapter tests use mocked HTTP responses; live connectivity and data coverage are not claimed.
 
 The OKX documentation says its historical endpoint provides up to three months and returns forecast and actual rates separately. The current funding endpoint also identifies the settlement state and may use non-standard intervals, so settlement cadence must be read from exchange timestamps rather than assumed to be eight hours.
+
+### Timestamp alignment safety note
+
+Price candles in the workbench use period-open timestamps. Binance OI statistics documents its timestamp as the period end, so its adapter labels the timestamp basis `candle_close`; the OI/price evaluator aligns it to `candle.time + intervalSeconds - 1`. OKX's OI history documentation describes the tuple timestamp but does not explicitly state whether it is the candle open or close. The OKX adapter therefore labels it `unknown`, and the evaluator refuses to align it until this convention is verified. This deliberately leaves OKX OI history fetchable for inspection but unavailable for price/OI quadrant scoring.
