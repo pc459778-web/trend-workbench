@@ -44,7 +44,9 @@ export function isAlignedMonitorForecast(input: {
 export function cryptoMonitorNotificationId(parts: {
   symbol: string; interval: string; source: string; direction: string; candleTime: number; setupId: string;
 }): string {
-  return JSON.stringify([parts.symbol,parts.interval,parts.source,parts.direction,parts.candleTime,parts.setupId]);
+  // Venue is intentionally excluded: a failover must not re-alert the same
+  // symbol/interval/setup on the same closed candle merely because its source changed.
+  return JSON.stringify([parts.symbol,parts.interval,parts.direction,parts.candleTime,parts.setupId]);
 }
 
 export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | null {
