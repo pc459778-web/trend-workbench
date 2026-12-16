@@ -386,6 +386,38 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     if(candles.length<limit||candles.length<200)warnings.push(`本次仅取得${candles.length}根K线，结构与统计样本可能不足。`);
     return {instrument:instrument(pair,provider),interval,candles,source:`${labels[provider]} 公共现货行情 · ${pair.providerId}`,asOf:new Date(now()).toISOString(),delayNotice:'交易所公开行情 · 自动刷新取数，非逐笔推送 · 时间为周期开盘时间',adjustment:'原始成交价格，不复权',warnings,availableIntervals:intervals};
   }
+  async function getCrossVenueCloses(rawSymbol:string,interval:Interval,candleTime:number,signal?:AbortSignal) {
+    const symbol=canonical(rawSymbol);
+    if(!intervals.includes(interval)||!Number.isFinite(candleTime)||candleTime<=0)throw new CryptoDataError('跨交易所校验参数无效。',400);
+    const providers:CryptoProvider[]=interval==='1w'?['binance','okx','bitget','bybit']:['binance','okx','bitget','bybit','kraken'];
+    const observations:{venue:string;symbol:string;base:string;quote:string;candleTime:number;close:number}[]=[];
+    const failures:string[]=[];
+    let identity:Pair|undefined,next=0;
+    async function collect() {
+      while(next<providers.length) {
+        if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+        const provider=providers[next++];
+        const deadline=AbortSignal.timeout(10000);
+        const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
+        try {
+          const pair=(await directory(provider,requestSignal,symbol,identity)).find(item=>item.symbol===symbol);
+          if(!pair)throw new CryptoDataError(`${labels[provider]} 未收录该交易对`);
+          if(identity&&(pair.base!==identity.base||pair.quote!==identity.quote))throw new CryptoDataError(`${labels[provider]} 交易对身份不一致`);
+          if(!identity)identity=pair;
+          const candles=await candlesFor(provider,pair,interval,5,requestSignal,signal);
+          const candle=candles.find(item=>item.time===candleTime&&item.closed===true);
+          if(!candle)throw new CryptoDataError(`${labels[provider]} 缺少指定时间的已收盘K线`);
+          observations.push({venue:provider,symbol:pair.symbol,base:pair.base,quote:pair.quote,candleTime:candle.time,close:candle.close});
+        } catch(error) {
+          if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+          failures.push(error instanceof Error?error.message:`${labels[provider]} 暂不可用`);
+        }
+      }
+    }
+    // Keep exchange load bounded; reduce only after all results are collected.
+    await Promise.all([collect(),collect()]);
+    return {observations,failures};
+  }
   async function searchCrypto(query:string,signal?:AbortSignal):Promise<Instrument[]> {
     const raw=query.trim().slice(0,60),lower=raw.toLowerCase();
     const nameMatches=Object.entries(names).filter(([,name])=>name.toLowerCase().includes(lower)).map(([base])=>base);
@@ -417,7 +449,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     }
     return candlesFor(provider,pair,interval,limit,signal,signal,before);
   }
-  return {getCryptoCandles,getCryptoHistory,searchCrypto,resetMarketNetworkFailures};
+  return {getCryptoCandles,getCryptoHistory,getCrossVenueCloses,searchCrypto,resetMarketNetworkFailures};
 }
 const client=createCryptoClient();
 export const getCryptoCandles=client.getCryptoCandles;
