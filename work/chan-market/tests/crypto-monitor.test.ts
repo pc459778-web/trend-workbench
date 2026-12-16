@@ -123,7 +123,8 @@ test('expired closed candles cannot trigger delayed phone alerts',()=>{
 test('watch symbol configuration is normalized, deduplicated and safely bounded',()=>{
   assert.deepEqual(parseMonitorSymbols(' btcusdt,ETHUSDT,BTCUSDT, solusdt '),['BTCUSDT','ETHUSDT','SOLUSDT']);
   assert.equal(parseMonitorSymbols(undefined).length,5);
-  assert.equal(parseMonitorSymbols(Array.from({length:14},(_,i)=>'COIN'+i+'USDT').join(',')).length,12);
+  assert.equal(parseMonitorSymbols(Array.from({length:12},(_,i)=>'COIN'+i+'USDT').join(',')).length,12);
+  assert.throws(()=>parseMonitorSymbols(Array.from({length:13},(_,i)=>'COIN'+i+'USDT').join(',')),/最多允许配置12个/);
   assert.throws(()=>parseMonitorSymbols('BTCUSDT,\nTitle: injected'),/无效交易对/);
   assert.throws(()=>parseMonitorSymbols('BTCUSDT, BTC/USDT'),/无效交易对/);
 });
