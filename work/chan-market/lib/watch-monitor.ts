@@ -7,10 +7,12 @@ import { getFeedHealth, type FeedHealth } from './feed-health.ts';
 import { higherInterval } from './timeframe-context.ts';
 import { deriveHigherFromPrimary } from './higher-from-primary.ts';
 import { scanShortTermCandidates, type SignalCandidate } from './short-term-candidate-scan.ts';
+import { analyzeShortTermEnergy, type EnergyCandle, type ShortTermEnergyResult } from './short-term-energy.ts';
+import type { PerpetualMetrics } from './perpetual-metrics.ts';
 
 export const MAX_WATCH_INSTRUMENTS=12;
 export const WATCH_POLL_MS=60000;
-export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[]}
+export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
 export interface WatchRow {
   instrument:Instrument;interval:Interval;state:'waiting'|'loading'|'ready'|'error';
   health?:FeedHealth;price?:number;source?:string;checkedAtMs?:number;error?:string;
@@ -69,14 +71,43 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const derived=deriveHigherFromPrimary(snapshot);
       const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:derived?{interval:higher,status:'ready',data:derived}:{interval:higher,status:higher?'error':'none'}}});
       const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
-      const candidates=health.allowSignals&&(interval==='5m'||interval==='15m')
-        ?scanShortTermCandidates({symbol:instrument.symbol,interval,candles:snapshot.candles,
-          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[]})
+      let perpetual:PerpetualMetrics|undefined,energy:ShortTermEnergyResult|undefined;
+      const shortCrypto=health.allowSignals&&instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&(interval==='5m'||interval==='15m');
+      if(shortCrypto){
+        try{
+          const response=await fetcher(`/api/perpetual-metrics?symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}`,{signal:controller.signal});
+          if(response.ok){
+            const value=await response.json() as PerpetualMetrics;
+            if(value.symbol===instrument.symbol&&value.interval===interval&&Array.isArray(value.flow)&&Array.isArray(value.openInterest)){
+              perpetual=value;
+              const flowByTime=new Map(value.flow.map(sample=>[sample.time,sample]));
+              const energyCandles:EnergyCandle[]=snapshot.candles.map(bar=>{
+                const flow=flowByTime.get(bar.time);
+                return flow?{...bar,takerBuyBase:flow.takerBuyBase,takerSellBase:flow.takerSellBase}:bar;
+              });
+              const closed=energyCandles.filter(bar=>bar.closed===true).sort((a,b)=>a.time-b.time);
+              const seconds=interval==='5m'?300:900;
+              const oiStart=closed.at(-6)?.time;
+              const oiEnd=closed.at(-1)?.time;
+              const alignedOi=oiStart!==undefined&&oiEnd!==undefined
+                ?value.openInterest.filter(point=>point.time===oiStart+seconds&&point.time===oiEnd+seconds)
+                :[];
+              energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:alignedOi});
+            }
+          }
+        }catch(error){
+          if(controller.signal.aborted)throw error;
+          // A derivative feed failure reduces evidence coverage; spot candidates remain visibly incomplete.
+        }
+      }
+      const candidates=shortCrypto
+        ?scanShortTermCandidates({symbol:instrument.symbol,interval:interval as '5m'|'15m',candles:snapshot.candles,
+          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[],energy,fundingRate:perpetual?.fundingRate})
         :undefined;
       if(!active||epoch!==generation||controller.signal.aborted)return;
       lastGood.set(key,{data:snapshot,at});
       status({instrument,interval,state:'ready',health,price:snapshot.candles.at(-1)?.close,source:snapshot.source,checkedAtMs:at},epoch);
-      options.onSnapshot({data:snapshot,analysis,forecast,health,...(candidates?{candidates}:{})});
+      options.onSnapshot({data:snapshot,analysis,forecast,health,...(candidates?{candidates}:{}),...(perpetual?{perpetual}:{}),...(energy?{energy}:{})});
     }catch(error) {
       if(!active||epoch!==generation)return;
       const message=controller.signal.aborted?'行情请求超时':error instanceof Error?error.message:'行情请求失败';
