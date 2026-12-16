@@ -48,3 +48,15 @@ For each divergence candidate, the replay panel now looks only at observations s
 - If the endpoint is not yet observed, or any sample gap exceeds 15 seconds, that horizon remains pending. No interpolation or earlier-price substitution is allowed.
 - Values are raw spot price changes. Fees, spread, slippage, funding, execution latency, and fill assumptions are not deducted; these statistics are not net PnL, win rate, or a validated strategy edge.
 - The local archive currently loads at most 100 snapshots for replay. Five-minute outcome coverage therefore depends on sufficient uninterrupted collection history.
+
+### Explicit transaction-cost model
+
+The forward evaluator accepts optional, caller-supplied cost assumptions:
+
+- `feeBpsPerSide`: fee rate for one side of the round trip.
+- `spreadBps`: full bid/ask spread cost in basis points.
+- `slippageBpsPerSide`: estimated slippage for one side.
+
+Estimated round-trip cost is `2 × feeBpsPerSide + spreadBps + 2 × slippageBpsPerSide`. The mean directional raw return is reduced by this cost to produce an estimated mean net return. All inputs must be finite and non-negative.
+
+The UI currently does not assume an exchange fee tier or execution profile and therefore displays net return as unavailable until explicit cost assumptions are supplied. This simple model does not simulate market impact, partial fills, latency, funding, or actual execution. Cost-adjusted estimates remain hypothetical.
