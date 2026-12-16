@@ -379,3 +379,19 @@ test('Bybit rejects a history page whose rows do not precede the exclusive curso
   },()=>clock);
   await assert.rejects(client.getCryptoHistory('BTCUSDT','1h',10,before,'Bybit 公共现货行情 · BTCUSDT','原始成交价格，不复权'),/游标之前/);
 });
+
+test('Binance historical pages use an exclusive endTime cursor and exclude the boundary candle',async()=>{
+  const clock=now(),hour=3600000,before=Math.floor(clock/hour)*3600-2*3600;
+  let requestedEnd:string|null=null;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    requestedEnd=url.searchParams.get('endTime');
+    return reply([before,before-3600,before-7200].map(t=>[t*1000,'100','102','99','101','20',t*1000+hour-1]));
+  },()=>clock);
+  const history=await client.getCryptoHistory('BTCUSDT','1h',500,before,'Binance 公共现货行情 · BTCUSDT','原始成交价格，不复权');
+  assert.equal(requestedEnd,String(before*1000-1));
+  assert.deepEqual(history?.map(c=>c.time),[before-7200,before-3600]);
+  assert.ok(history?.every(c=>c.closed===true));
+});
