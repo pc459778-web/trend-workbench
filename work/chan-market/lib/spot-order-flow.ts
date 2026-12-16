@@ -61,8 +61,8 @@ export function evaluateSpotOrderFlow(snapshot:BattleSnapshot|null|undefined,now
   const lastTrade=snapshot.lastTrade;
   let absorption:SpotAbsorption='unavailable';
   if(lastTrade&&flow.largest&&[lastTrade.time,lastTrade.price,flow.largest.time,flow.largest.price,flow.largest.amount].every(Number.isFinite)&&
-    lastTrade.price>0&&flow.largest.price>0&&flow.largest.amount>0&&flow.largest.time<=now+1.5&&
-    lastTrade.time>=flow.largest.time+2&&lastTrade.time<=now+1.5&&now-lastTrade.time<=15){
+    lastTrade.price>0&&flow.largest.price>0&&flow.largest.amount>0&&['buy','sell'].includes(flow.largest.side)&&flow.largest.time<=flow.lastTime&&
+    lastTrade.time>=flow.largest.time+2&&lastTrade.time>=flow.lastTime&&lastTrade.time<=snapshot.asOf+1.5&&now-lastTrade.time<=15){
     absorption='none';
     if(flowSideFor(flow.buy,flow.sell)==='long'&&flow.largest.side==='buy'&&
       bidDepthShare<=0.48&&lastTrade.price<=flow.largest.price) absorption='buyer_absorption';
