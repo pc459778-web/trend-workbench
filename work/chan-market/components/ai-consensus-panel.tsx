@@ -6,7 +6,7 @@ import type {Market,Interval} from '@/lib/market-types';
 
 type Opinion={agentId:string;role:string;direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;reasons:string[];risks:string[];invalidation:string[]};
 type AiStatus={configuredModels:number;roles:string[];ready:boolean;warnings:string[]};
-type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR'|'RISK_BLOCKED';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string;riskGate?:{status:'PASS'|'BLOCKED'|'NOT_APPLICABLE';riskReward:number|null;stopDistanceAtr:number|null;reasons:string[];disclaimer:string}};
+type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR'|'RISK_BLOCKED';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string;engineMode?:string;debate?:{challenges:{modelId:string;targetModelId:string;agrees:boolean;objection:string;counterEvidenceIds:string[]}[];proposal:{side:string;decision:string;rationale:string;unresolvedConflicts:string[]}|null;result:{approved:boolean;blockedBy:string[]};gates:Record<string,boolean>;estimatedCostUsd:number};riskGate?:{status:'PASS'|'BLOCKED'|'NOT_APPLICABLE';riskReward:number|null;stopDistanceAtr:number|null;reasons:string[];disclaimer:string}};
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
 export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
   const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
@@ -39,6 +39,13 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
         <p className="ai-summary">{result.summary}</p>
         {result.riskGate&&<div className="ai-evidence"><b>独立风控：{result.riskGate.status==='PASS'?'通过基础过滤':result.riskGate.status==='BLOCKED'?'否决方向':'不适用'}</b>{result.riskGate.reasons.map((reason,i)=><p key={i}>{reason}</p>)}<small>{result.riskGate.disclaimer}</small></div>}
         <div className="ai-opinions">{result.opinions.map(o=><article key={o.agentId}><div><b>{roleNames[o.role]||o.role}</b><span className={o.direction==='LONG'?'positive':o.direction==='SHORT'?'negative':''}>{o.direction==='LONG'?'看多':o.direction==='SHORT'?'看空':'观望'} · {o.confidence}</span></div>{o.reasons.slice(0,2).map((r,i)=><p key={i}>{r}</p>)}{o.risks.length>0&&<small>风险：{o.risks.slice(0,2).join('；')}</small>}</article>)}</div>
+        {result.debate&&<details className="ai-evidence"><summary>多模型交叉质疑与中央裁决（{result.debate.challenges.length} 条有效质疑）</summary>
+          {result.debate.challenges.map((challenge,i)=><article key={i}><b>{challenge.modelId} → 质疑 {challenge.targetModelId}</b><p>{challenge.agrees?'认可对方结论':'提出反对意见'}：{challenge.objection}</p><small>反证ID：{challenge.counterEvidenceIds.join('、')}</small></article>)}
+          {result.debate.proposal&&<article><b>中央裁决：{result.debate.proposal.side} · {result.debate.proposal.decision}</b><p>{result.debate.proposal.rationale}</p>{result.debate.proposal.unresolvedConflicts.map((item,i)=><small key={i}>未解决冲突：{item}</small>)}</article>}
+          <p><b>本地硬门槛</b> · {Object.entries(result.debate.gates).map(([key,passed])=><span key={key}>{key}：{passed?'通过':'未通过'}；</span>)}</p>
+          {result.debate.result.blockedBy.map((reason,i)=><p key={i}>阻断：{reason}</p>)}
+          <small>预估调用成本：{result.debate.estimatedCostUsd.toFixed(4)} USD（按配置估值，不代表最终账单）</small>
+        </details>
         {result.evidence&&<details className="ai-evidence"><summary>行情证据与数据来源</summary><p>行情源：{result.evidence.source} · 合约能量：{result.evidence.perpetualStatus}</p>{result.evidence.technicalEvidence.map((x,i)=><p key={i}>{x}</p>)}</details>}
         {result.errors.length>0&&<p className="ai-muted">部分模型失败：{result.errors.map(x=>x.agentId).join('、')}</p>}
         {result.configWarnings?.map((x,i)=><p className="ai-muted" key={i}>{x}</p>)}
