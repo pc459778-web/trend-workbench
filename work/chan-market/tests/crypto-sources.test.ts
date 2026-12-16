@@ -410,3 +410,24 @@ test('provider rate-limit cooldown is shared across symbols within one monitor r
   await assert.rejects(client.getCryptoCandles('SOLUSDT','1h',35));
   assert.equal(binanceRequests,2,'the provider may be retried after Retry-After expires');
 });
+
+test('crypto source failover never runs more than two backup providers concurrently',async()=>{
+  let active=0,maxActive=0,total=0;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    active++;total++;maxActive=Math.max(maxActive,active);
+    try {
+      await new Promise(resolve=>setTimeout(resolve,8));
+      if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('exchangeInfo')) {
+        return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      }
+      // Primary price request and every backup directory fail quickly.
+      return reply({},url.hostname==='data-api.binance.vision'?503:403);
+    } finally {
+      active--;
+    }
+  },now);
+  await assert.rejects(client.getCryptoCandles('BTCUSDT','1h',35),/现货行情暂不可用/);
+  assert.equal(maxActive,2,'only two independent backup providers may be in flight');
+  assert.ok(total>=5,'the preferred provider and independent backups were exercised');
+});
