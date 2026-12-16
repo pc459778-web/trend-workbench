@@ -54,7 +54,10 @@ export function evaluateSpotOrderFlow(snapshot:BattleSnapshot|null|undefined,now
   const totalBuckets=buckets.length;
   const flowSide=takerBuyShare>=0.55?'long':takerBuyShare<=0.45?'short':'neutral';
   const depthSide=bidDepthShare>=0.52?'long':bidDepthShare<=0.48?'short':'neutral';
-  if(sample==='partial') return {version:'spot-order-flow-v1',state:'weak',direction:'neutral',source:snapshot.source,\n    asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,\n    reason:'成交或盘口样本被截断；保留统计但不升级为方向确认。'};\n  if(flowSide!=='neutral'&&depthSide!=='neutral'&&flowSide!==depthSide){
+  if(sample==='partial') return {version:'spot-order-flow-v1',state:'weak',direction:'neutral',source:snapshot.source,
+    asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,
+    reason:'成交或盘口样本被截断；保留统计但不升级为方向确认。'};
+  if(flowSide!=='neutral'&&depthSide!=='neutral'&&flowSide!==depthSide){
     return {version:'spot-order-flow-v1',state:'divergent',direction:'neutral',source:snapshot.source,
       asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,
       reason:'主动成交方向与近价可见挂单倾斜相反，可能是吸收、撤单或短时盘口噪声；不作趋势确认。'};
