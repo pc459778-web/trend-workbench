@@ -21,7 +21,7 @@ test('normalizes OKX fourth tuple field as USD, not coin-denominated OI',async()
    [(asOf-600)*1000,'900','0.09','9000']
   ]})});
  assert.equal(result.points.length,2);assert.equal(result.points[0].oiUsd,9000);
- assert.equal(result.points[1].oiUsd,10000);assert.equal(result.points[0].periodTime,asOf-600);
+ assert.equal(result.points[1].oiUsd,10000);assert.equal(result.points[0].periodTime,asOf-600);assert.equal(result.points[0].timestampBasis,'unknown');
 });
 test('rejects invalid, future and duplicate exchange records',async()=>{
  const binance=await fetchBinanceOpenInterestHistory({instrumentId:'BTCUSDT',period:'5m',asOf,
