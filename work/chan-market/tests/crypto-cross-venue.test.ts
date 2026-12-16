@@ -43,3 +43,26 @@ test('rejects invalid prices, timestamps and unsafe thresholds', () => {
   assert.equal(checkCrossVenueClose(base, 0).status, 'insufficient');
   assert.equal(checkCrossVenueClose(base, 5.1).status, 'insufficient');
 });
+
+test('does not count unknown venue names or duplicate venue observations as independent exchanges', () => {
+  const fake = { ...base[2], venue: 'binance-proxy' };
+  assert.equal(checkCrossVenueClose([base[0], base[1], fake]).status, 'insufficient');
+  assert.equal(checkCrossVenueClose([base[0], base[1], { ...base[2], venue: 'OKX' }, { ...base[2], venue: 'okx', close: 100020 }]).status, 'insufficient');
+});
+
+test('does not silently accept duplicate venues alongside three or more rows', () => {
+  const duplicate = { ...base[2], venue: 'okx', close: 100020 };
+  const result = checkCrossVenueClose([...base, duplicate]);
+  assert.equal(result.status, 'insufficient');
+  assert.match(result.reason, /重复交易所/);
+});
+
+test('rejects malformed observation collections and non-finite median arithmetic', () => {
+  assert.equal(checkCrossVenueClose(null as unknown as typeof base).status, 'insufficient');
+  const huge = [
+    { ...base[0], close: Number.MAX_VALUE },
+    { ...base[1], close: Number.MAX_VALUE },
+    { ...base[2], close: Number.MAX_VALUE },
+  ];
+  assert.equal(checkCrossVenueClose(huge).status, 'insufficient');
+});
