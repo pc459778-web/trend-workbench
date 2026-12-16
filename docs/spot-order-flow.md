@@ -23,6 +23,6 @@ A cropped trade tape or depth snapshot remains explicitly `partial`; it is not p
 
 ## Limits and safe use
 
-This is public **spot** market evidence. It does not describe perpetual futures positioning, open interest, funding, liquidation flow, hidden liquidity, or the full order book. Visible orders can be cancelled and may be spoofed. A short rolling window can be noisy. The evaluator is a diagnostic, not an entry trigger or probability estimate.
+This is public **spot** market evidence. It does not describe perpetual futures positioning, open interest, funding, liquidation flow, hidden liquidity, or the full order book. Visible orders can be cancelled and may be spoofed. A short rolling window can be noisy. The UI separately compares a complete aligned spot-flow result with the current timeframe outlook and labels agreement or conflict; missing outlook or non-aligned flow remains not comparable. These layers are displayed side-by-side and are not combined into a score. The evaluator is a diagnostic, not an entry trigger or probability estimate.
 
 Do not combine the alignment state into the candle-energy score as an independent confirmation until the two layers have been replay-tested for incremental value, including fees, spread, slippage, latency, and out-of-sample market regimes.
