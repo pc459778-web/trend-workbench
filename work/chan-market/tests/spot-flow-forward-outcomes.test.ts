@@ -15,6 +15,7 @@ test('measures only later sampled prices and reports raw directional return and 
  assert.equal(result.state,'ready');assert.equal(result.events,1);
  assert.equal(result.horizons[0].eligible,1);assert.ok(result.horizons[0].meanReturnPct!>0);
  assert.equal(result.horizons[0].pending,0);
+ assert.ok(result.horizons[0].meanMfePct!>0);assert.equal(result.horizons[0].meanMaePct,0);
 });
 test('leaves incomplete horizons pending instead of using earlier prices',()=>{
  const result=evaluateSpotFlowForwardOutcomes(makeRows([100,100.1,100.2,100.3]),[candidate],
