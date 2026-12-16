@@ -39,8 +39,24 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
   assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
-  assert.ok(signal.warnings.some(x=>x.includes('未识别到上方多次确认的压力区域')));
+  assert.ok(signal.warnings.some(x=>x.includes('未识别到当前及高周期上方多次确认的压力区域')));
 });
+
+test('uses confirmed higher-timeframe resistance when local resistance is unavailable',()=>{
+  const higher:Candle[]=Array.from({length:60},(_,i)=>{
+    let high=126,low=124;
+    if([10,20,30,40].includes(i))low=120;
+    if([15,25,35,45].includes(i))high=130;
+    return {time:1_800_000_000+i*3600,open:125,high,low,close:125,volume:100,closed:true};
+  });
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[{interval:'1h',candles:higher}]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.nearestResistance?.timeframe,'1h');
+  assert.equal(signal.nearestResistance?.touches,4);
+  assert.ok(signal.roomToOpposingZoneR!==null&&signal.roomToOpposingZoneR!>1.5);
+});
+
 test('filters a candidate when a higher timeframe conflicts',()=>{
   const up=bars(80,1),down=bars(80,-1);
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:up,higher:[{interval:'1h',candles:down}]});
