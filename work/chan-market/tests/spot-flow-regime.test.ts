@@ -20,6 +20,11 @@ test('classifies current range expansion against trailing one-minute baseline as
  for(let i=145;i<157;i++)prices[i]=100+Math.sin(i)*.2;
  assert.equal(classifySpotFlowRegime(rows(prices),156),'high_volatility');
 });
+test('detects a volatility expansion after a perfectly flat baseline',()=>{
+ const prices=Array.from({length:157},()=>100);
+ for(let i=145;i<157;i++)prices[i]=100+(i%2)*.1;
+ assert.equal(classifySpotFlowRegime(rows(prices),156),'high_volatility');
+});
 test('returns unknown when history is insufficient or has gaps',()=>{
  const sample=rows(Array.from({length:30},(_,i)=>100+i*.01));
  assert.equal(classifySpotFlowRegime(sample,29),'unknown');
