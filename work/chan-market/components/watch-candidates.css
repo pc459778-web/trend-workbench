@@ -1,0 +1,16 @@
+.watch-candidates{margin-top:18px;padding-top:14px;border-top:1px solid var(--panel-border,rgba(127,127,127,.24))}
+.watch-candidates>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.watch-candidates h3{font-size:14px;margin:0;font-weight:650}
+.watch-candidates>header>span,.watch-candidates>p{font-size:12px;color:var(--muted,#888)}
+.watch-candidate-list{display:grid;gap:9px;margin-top:10px}
+.watch-candidate{min-width:0;padding:11px 12px;border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;background:var(--panel-subtle,rgba(127,127,127,.045))}
+.watch-candidate.filtered{opacity:.72}
+.watch-candidate-top,.watch-candidate-metrics{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.watch-candidate-top{font-size:12px}
+.watch-candidate-top strong{font-size:13px}
+.watch-candidate-top span,.watch-candidate-metrics span{color:var(--muted,#888)}
+.watch-candidate-top .long{color:#16a36a}
+.watch-candidate-top .short{color:#d45b5b}
+.watch-candidate-metrics{margin-top:8px;font-size:11px;font-variant-numeric:tabular-nums}
+.watch-candidate p{margin:8px 0 0;font-size:12px;line-height:1.55}
+.watch-candidate small{display:block;margin-top:6px;color:var(--muted,#888);font-size:11px;line-height:1.5}
