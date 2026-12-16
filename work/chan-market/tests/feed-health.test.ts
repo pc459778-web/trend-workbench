@@ -80,3 +80,37 @@ test('opening grace retains prior-day history but never permits old entry alerts
   const now='2026-11-13T14:31:00Z',health=getFeedHealth(data(now,'2026-11-12T20:59:00Z','us'),{nowMs:ms(now),lastSuccessAtMs:ms(now)});
   assert.equal(health.state,'delayed');assert.equal(health.allowSignals,false);
 });
+
+
+test('crypto closed candles stay fresh for the five-minute monitor window on 1h and 4h',()=>{
+  const cases=[
+    {interval:'1h' as const,now:'2026-11-13T10:05:00Z',open:'2026-11-13T09:00:00Z'},
+    {interval:'4h' as const,now:'2026-11-13T12:05:00Z',open:'2026-11-13T08:00:00Z'}
+  ];
+  for(const item of cases){
+    const value=data(item.now,item.open,'crypto',item.interval);
+    value.candles[0].closed=true;
+    const health=getFeedHealth(value,{nowMs:ms(item.now),interval:item.interval});
+    assert.equal(health.state,'fresh');
+    assert.equal(health.allowSignals,true);
+  }
+});
+
+test('crypto closed candles older than ten minutes are stale, while forming bars use interval coverage',()=>{
+  const now='2026-11-13T10:11:00Z';
+  const closed=data(now,'2026-11-13T09:00:00Z','crypto','1h');
+  closed.candles[0].closed=true;
+  assert.equal(getFeedHealth(closed,{nowMs:ms(now),interval:'1h'}).state,'stale');
+  const forming=data('2026-11-13T11:55:00Z','2026-11-13T08:00:00Z','crypto','4h');
+  forming.candles[0].closed=false;
+  assert.equal(getFeedHealth(forming,{nowMs:ms('2026-11-13T11:55:00Z'),interval:'4h'}).state,'fresh');
+});
+
+test('crypto feed health rejects candles without an explicit closure marker',()=>{
+  const now='2026-11-13T10:00:30Z';
+  const value=data(now,'2026-11-13T10:00:00Z','crypto','1h');
+  delete value.candles[0].closed;
+  const health=getFeedHealth(value,{nowMs:ms(now),interval:'1h'});
+  assert.equal(health.state,'unknown');
+  assert.equal(health.allowSignals,false);
+});
