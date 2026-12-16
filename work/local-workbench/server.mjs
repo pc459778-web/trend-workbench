@@ -220,7 +220,7 @@ const server=http.createServer(async(req,res)=>{
       const debate=await runFullDebate({
         snapshotId,evidence:modelEvidence,providers:adapters.providers,adjudicator:adapters.adjudicator,gates,
         budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:3,timeoutMs:18000,
-          maxEstimatedCostUsd:totalIndependentCost,maxChallengeCalls:Math.min(5,adapters.providers.length),
+          maxEstimatedCostUsd:totalIndependentCost*2+adjudicatorCost,maxChallengeCalls:Math.min(5,adapters.providers.length),
           maxChallengeCostUsd:totalIndependentCost,adjudicationCostUsd:adjudicatorCost,
           minimumIndependentModels:3,challengeTimeoutMs:18000,adjudicationTimeoutMs:18000},
       });
