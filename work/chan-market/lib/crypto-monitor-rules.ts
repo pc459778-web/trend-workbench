@@ -58,6 +58,11 @@ export function cryptoMonitorNotificationId(parts: {
   return JSON.stringify([parts.symbol,parts.interval,parts.direction,parts.candleTime,parts.setupId]);
 }
 
+/** Keep only candles explicitly confirmed closed by the exchange adapter. */
+export function onlyClosedMonitorCandles<T extends {closed?:boolean}>(candles:T[]):T[] {
+  return candles.filter(candle=>candle.closed===true);
+}
+
 export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | null {
   // The crypto adapters explicitly classify every candle. Unknown closure
   // state is not sufficient evidence for an entry confirmation.
