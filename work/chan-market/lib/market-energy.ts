@@ -52,7 +52,7 @@ export function evaluateMarketEnergy(input: {
   const bars: Candle[] = [];
   for (const bar of candles) {
     if (bar?.closed === false) continue;
-    if (bar?.closed !== true) return null;
+    if (bar?.closed !== true) return unavailable(asOf, 'K线收盘状态未知；能量判断拒绝输出。');
     if (!bar || ![bar.time,bar.open,bar.high,bar.low,bar.close,bar.volume].every(Number.isFinite) ||
       !Number.isInteger(bar.time) || bar.time <= 0 || bar.time + intervalSeconds > asOf ||
       bar.time <= (bars.at(-1)?.time ?? 0) ||
