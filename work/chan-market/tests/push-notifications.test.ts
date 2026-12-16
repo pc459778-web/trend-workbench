@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sendPhonePush} from '../lib/push-notifications.ts';
 const topic='a1b2c3d4e5f60718293a4b5c';
-test('phone push posts to the fixed ntfy host with the private topic',async()=>{
+test('phone push posts to the fixed ntfy host using the configured topic',async()=>{
   let captured:{url:string;init:RequestInit}|undefined;
   const result=await sendPhonePush(topic,{title:'BTCUSDT · 1h',message:'收盘确认，多头条件成立。'},{
     fetcher:async(url,init)=>{captured={url,init};return new Response(null,{status:200});}
