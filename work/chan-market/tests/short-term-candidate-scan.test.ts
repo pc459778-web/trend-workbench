@@ -75,3 +75,31 @@ test('candidate triage ranks fresh, covered watch observations first without cal
   assert.ok(ranked.every(item=>Number.isFinite(item.priorityScore)));
   assert.ok(ranked[0].priorityScore<=100);
 });
+
+test('filters long candidates when validated short-term energy points down',()=>{
+  const energy:ShortTermEnergyResult={status:'ready',direction:'down',score:35,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:-1,relativeVolume:1.8,takerImbalance:-0.3,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]};
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.status,'filtered');
+  assert.ok(signal.warnings.some(x=>x.includes('能量方向与候选方向相反')));
+});
+
+test('filters candidates during extreme five-candle energy moves',()=>{
+  const energy:ShortTermEnergyResult={status:'ready',direction:'up',score:90,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:9,relativeVolume:2,takerImbalance:0.4,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]};
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.status,'filtered');
+  assert.ok(signal.warnings.some(x=>x.includes('异常波动')));
+});
+
+test('filters candidates when the latest completed candle range is an ATR outlier',()=>{
+  const data=bars();
+  const last=data.at(-1)!;
+  data[data.length-1]={...last,high:last.high+4,low:last.low-4};
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]});
+  assert.ok(result.length>0);
+  assert.ok(result.every(signal=>signal.status==='filtered'));
+  assert.ok(result.every(signal=>signal.warnings.some(x=>x.includes('ATR的3倍'))));
+});
