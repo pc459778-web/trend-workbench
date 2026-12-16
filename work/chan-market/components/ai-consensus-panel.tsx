@@ -30,7 +30,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
       {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(roleNames).join('、')}`:`仅配置 ${status.configuredModels} 个可用模型，至少需要3个。`}</p>}
       {statusError&&<p className="ai-muted">{statusError}</p>}
       {status?.warnings.map((warning,i)=><p className="ai-muted" key={i}>{warning}</p>)}
-      <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy||status?.ready===false} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
+      <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy||status?.ready!==true} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
       {!supported&&<p className="ai-muted">目前仅支持 USDT 加密交易对的 5m、15m、1h、4h 周期。</p>}
       {supported&&!enabled&&<p className="ai-muted">请切回最新实时行情后研判；历史回放、导入数据和缓存行情不参与。</p>}
       {error&&<p className="ai-error" role="alert"><ShieldAlert size={13}/>{error}</p>}
