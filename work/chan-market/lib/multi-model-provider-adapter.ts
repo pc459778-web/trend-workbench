@@ -2,6 +2,8 @@ import type { ModelAgent } from './ai/consensus.ts';
 import type { ChallengeProviderAdapter, AdjudicatorAdapter } from './multi-model-debate-orchestrator.ts';
 import type { IndependentModelReport, ModelChallenge, AdjudicationProposal, ModelEvidence } from './multi-model-debate.ts';
 
+type JsonObject = Record<string, unknown>;
+
 const roleFor = (role: ModelAgent['role']): IndependentModelReport['role'] =>
   role === 'trend' ? 'trend' : role === 'risk' ? 'risk' :
   role === 'challenger' ? 'general' : role === 'momentum' ? 'flow' : 'technical';
