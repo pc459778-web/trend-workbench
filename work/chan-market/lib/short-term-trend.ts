@@ -106,7 +106,7 @@ export function evaluateShortTermTrend(input: {
   const result: ShortTermTrendResult = {
     version: 'mtf-momentum-v1', status: 'waiting', direction: 'neutral', asOf,
     reason: '', context4h: direction4, context1h: direction1,
-    momentum15m: 'neutral', trigger5m: 'neutral', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable',
+    momentum15m: 'neutral', trigger5m: 'neutral', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable', energyPattern15m: 'unavailable', energyPattern5m: 'unavailable',
     entryReference: null, invalidationReference: null,
   };
   if (context4.status !== 'ready' || context1.status !== 'ready') {
