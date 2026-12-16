@@ -25,10 +25,16 @@ try {
     throw error;
   }
 }
+let persistenceFailed=false;
 async function persistState(ids:string[]) {
   const temporaryPath=statePath+'.tmp-'+process.pid;
-  await writeFile(temporaryPath,JSON.stringify({sent:ids}));
-  await rename(temporaryPath,statePath);
+  try {
+    await writeFile(temporaryPath,JSON.stringify({sent:ids}));
+    await rename(temporaryPath,statePath);
+  } catch(error) {
+    persistenceFailed=true;
+    throw error;
+  }
 }
 const sent=new Set<string>(state.sent),topic=process.env.NTFY_TOPIC||'';
 const results:Array<{symbol:string;status:string;reason?:string}>=[];
@@ -64,7 +70,7 @@ for(const symbol of symbols){
     const message=[symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+side.targets[0].price,'目标2：'+side.targets[1].price,'风险收益比：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'说明：规则信号，不是下单指令'].join('\n');
     if(topic){await deliverMonitorNotification({id,sent,send:()=>sendPhonePush(topic,{title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high'}),persist:persistState});results.push({symbol,status:'pushed'});}
     else results.push({symbol,status:'confirmed-no-topic'});
-  }catch(error){results.push({symbol,status:'paused',reason:error instanceof Error?error.message:'未知错误'});}
+  }catch(error){if(persistenceFailed)throw error;results.push({symbol,status:'paused',reason:error instanceof Error?error.message:'未知错误'});}
 }
 await persistState([...sent].slice(-2000));
 console.log(JSON.stringify({checkedAt:new Date(now).toISOString(),interval,symbols:results},null,2));
