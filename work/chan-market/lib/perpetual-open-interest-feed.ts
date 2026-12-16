@@ -40,10 +40,10 @@ export async function fetchBinanceOpenInterestHistory(options:OpenInterestFetchO
    const row=item as Record<string,unknown>,periodEnd=toEpochSeconds(row.timestamp),oi=Number(row.sumOpenInterest),price=Number(row.sumOpenInterestValue);
    if(row.symbol!==instrumentId||periodEnd===null||periodEnd>now||!finite(oi)||oi<=0||!finite(price)||price<=0)
     return unavailable('Binance',instrumentId,period,'Binance OI 含未来、无效或合约不匹配记录。');
-   points.push({venue:'Binance',instrumentId,periodEnd,oiUsd:price});
+   points.push({venue:'Binance',instrumentId,periodTime:periodEnd,timestampBasis:'candle_close',oiUsd:price});
   }
   points.sort((a,b)=>a.periodEnd-b.periodEnd);
-  if(points.some((p,i)=>i>0&&p.periodEnd<=points[i-1].periodEnd))
+  if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('Binance',instrumentId,period,'Binance OI 时间戳重复。');
   return {venue:'Binance',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'Binance USDⓈ-M openInterestHist'};
  }catch(error){return unavailable('Binance',instrumentId,period,'Binance OI 请求失败：'+(error instanceof Error?error.message:'未知错误'));}
@@ -68,7 +68,7 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
    const periodEnd=toEpochSeconds(item[0]),oiUsd=Number(item[3]);
    if(periodEnd===null||periodEnd>now||!finite(oiUsd)||oiUsd<=0)
     return unavailable('OKX',instrumentId,period,'OKX OI 含未来或无效记录。');
-   points.push({venue:'OKX',instrumentId,periodEnd,oiUsd});
+   points.push({venue:'OKX',instrumentId,periodTime:periodEnd,timestampBasis:'unknown',oiUsd});
   }
   points.sort((a,b)=>a.periodEnd-b.periodEnd);
   if(points.some((p,i)=>i>0&&p.periodEnd<=points[i-1].periodEnd))
