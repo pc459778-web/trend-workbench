@@ -68,6 +68,7 @@ function atr(bars:Candle[]) {
 
 /** Candidate discovery only: no orders, no future bars, no estimated live feed. */
 export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[] {
+  if(input.candles.some(bar=>bar.closed===true&&!valid(bar)))return [];
   const bars=closedBars(input.candles);
   if(bars.length<30)return [];
   const last=bars.at(-1)!, prior=bars.at(-2)!;
@@ -119,7 +120,6 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(fast<slow&&pullback.some(b=>b.high>=fast*0.997)&&last.close<fast&&last.close<last.open)add('trend-pullback','short',0.9,['反弹触及EMA8附近后，最新已收盘K线重新跌回EMA8下方。']);
   }
   const range=bars.slice(-21,-1),rangeHigh=Math.max(...range.map(b=>b.high)),rangeLow=Math.min(...range.map(b=>b.low));
-  const retest=bars.at(-2)!;
   if(prior.close>rangeHigh&&last.low<=rangeHigh*1.003&&last.close>rangeHigh&&last.close>last.open&&relVol>=1)add('breakout-retest','long',1,['前一根已收盘K线突破近20根区间高点。','最新已收盘K线回踩边界并收在边界上方。']);
   if(prior.close<rangeLow&&last.high>=rangeLow*0.997&&last.close<rangeLow&&last.close<last.open&&relVol>=1)add('breakout-retest','short',1,['前一根已收盘K线跌破近20根区间低点。','最新已收盘K线反抽边界失败并收在边界下方。']);
   return candidates.sort((a,b)=>b.score-a.score||b.riskReward-a.riskReward);
