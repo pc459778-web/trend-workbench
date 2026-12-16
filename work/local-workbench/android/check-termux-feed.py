@@ -63,8 +63,11 @@ def series_warnings(audit, max_age_seconds):
 def check_candles(base_url, symbol):
     path = f"/api/candles?market=crypto&symbol={symbol}&interval=1h&limit=800"
     data = get_json(base_url, path)
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Malformed candle response for {symbol}: expected an object")
     candles = data.get("candles")
-    if data.get("instrument", {}).get("symbol") != symbol or data.get("interval") != "1h":
+    instrument = data.get("instrument")
+    if not isinstance(instrument, dict) or instrument.get("symbol") != symbol or data.get("interval") != "1h":
         raise RuntimeError(f"Unexpected candle identity for {symbol}")
     if not isinstance(candles, list) or not candles:
         raise RuntimeError(f"No hourly candles returned for {symbol}")
@@ -77,6 +80,8 @@ def check_candles(base_url, symbol):
 
 def check_metrics(base_url, venue, query):
     data = get_json(base_url, "/api/perpetual-metrics?symbol=BTCUSDT&interval=5m" + query)
+    if not isinstance(data, dict):
+        raise RuntimeError(f"Malformed derivatives response for {venue}: expected an object")
     if data.get("symbol") != "BTCUSDT" or data.get("interval") != "5m" or data.get("venue") != venue:
         raise RuntimeError(f"Unexpected derivatives identity for {venue}")
     if data.get("status") not in ("ready", "partial", "unavailable"):
@@ -102,6 +107,9 @@ def check_metrics(base_url, venue, query):
         raise RuntimeError("OKX OI timestamp basis changed; review the adapter before scoring it")
     if venue == "Binance USDⓈ-M" and any(row.get("timestampBasis") != "candle_close" for row in oi):
         raise RuntimeError("Unexpected Binance OI timestamp basis")
+    provider_warnings = data.get("warnings", [])
+    if not isinstance(provider_warnings, list) or not all(isinstance(item, str) for item in provider_warnings):
+        raise RuntimeError(f"Malformed provider warnings from {venue}: expected a list of strings")
     return {
         "venue": venue,
         "status": data["status"],
@@ -109,7 +117,7 @@ def check_metrics(base_url, venue, query):
         "flow": flow_audit,
         "open_interest": oi_audit,
         "funding_rate_present": data.get("fundingRate") is not None,
-        "warnings": data.get("warnings", []) + diagnostic_warnings,
+        "warnings": provider_warnings + diagnostic_warnings,
     }
 
 
