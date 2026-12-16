@@ -14,6 +14,14 @@ export interface CandidateInput {
   fundingRate?: number | null;
   derivativeVenue?: string;
   minRiskReward?: number;
+  /** Must come from a validated forecast journal/current quote, never inferred by the scanner. */
+  entryConfirmation?: {
+    currentPrice: number;
+    zoneLow: number;
+    zoneHigh: number;
+    triggerConfirmed: boolean;
+    forecastStatus: 'condition-met';
+  };
 }
 export interface SignalCandidate {
   id: string;
@@ -195,7 +203,13 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const levelConfirmed=Boolean(opposingZone&&roomToOpposingZoneR!==null&&roomToOpposingZoneR>=1.5);
     const riskConfirmed=riskReward+1e-9>=minRR;
     const evidenceConfirmed=score>=75&&coveragePct>=80;
-    const entryStatus:SignalCandidate['entryStatus']=higherConfirmed&&energyConfirmed&&technicalConfirmed&&levelConfirmed&&riskConfirmed&&evidenceConfirmed&&
+    const confirmation=input.entryConfirmation;
+    const entryConfirmed=Boolean(confirmation
+      &&Number.isFinite(confirmation.currentPrice)&&Number.isFinite(confirmation.zoneLow)&&Number.isFinite(confirmation.zoneHigh)
+      &&confirmation.zoneLow>0&&confirmation.zoneLow<=confirmation.zoneHigh
+      &&confirmation.currentPrice>=confirmation.zoneLow&&confirmation.currentPrice<=confirmation.zoneHigh
+      &&confirmation.triggerConfirmed===true&&confirmation.forecastStatus==='condition-met');
+    const entryStatus:SignalCandidate['entryStatus']=higherConfirmed&&energyConfirmed&&technicalConfirmed&&levelConfirmed&&riskConfirmed&&evidenceConfirmed&&entryConfirmed&&
       !opposing&&!energyOpposes&&!energyMoveSpike&&!rangeSpike?'ready':known.length?'waiting':'observe';
     if(!higherConfirmed)warnings.push('至少需要两个已确认且同向的高周期方向；当前不可标记为可以入场。');
     if(!energyConfirmed)warnings.push('合约能量、主动买卖流及时间对齐的OI尚未全部确认；当前不可标记为可以入场。');
@@ -203,6 +217,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!levelConfirmed)warnings.push('前方关键支撑/压力及至少1.5R空间尚未确认；当前不可标记为可以入场。');
     if(!riskConfirmed)warnings.push('结构风险回报未达到最低要求；当前不可标记为可以入场。');
     if(!evidenceConfirmed)warnings.push('证据评分或覆盖度不足；当前不可标记为可以入场。');
+    if(!entryConfirmed)warnings.push('尚无有效预测日志确认：必须有已收盘K线触发、状态为condition-met，且当前价格仍在计划入场区间；当前不可标记为可以入场。');
     candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,entryStatus,
       nearestSupport:levels.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100,timeframe:supportTimeframe??input.interval}:null,
       nearestResistance:levels.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100,timeframe:resistanceTimeframe??input.interval}:null,
