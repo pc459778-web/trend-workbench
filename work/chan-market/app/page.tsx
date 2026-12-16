@@ -44,6 +44,7 @@ import CenterLayerSelector,{type CenterLayerMode} from '@/components/center-laye
 import {buildStrokeCenters} from '@/lib/center-layers';
 import WatchMonitor from '@/components/watch-monitor';
 import MarketEnergyPanel from '@/components/market-energy-panel';
+import PerpetualContextPanel from '@/components/perpetual-context-panel';
 import ForecastActivity from '@/components/forecast-activity';
 import ForecastValidationPanel from '@/components/forecast-validation-panel';
 import type {Analysis,Instrument,Interval,Market,MarketData} from '@/lib/market-types';
@@ -378,6 +379,7 @@ function HomeContent(){
         </section>
         <aside className="analysis-rail">
           <MarketEnergyPanel candles={candles} asOf={cutoff} interval={interval} disabled={loading||pendingContext||replay!==null||imported||!data}/>
+          <PerpetualContextPanel symbol={selected.symbol} interval={interval} disabled={loading||pendingContext||replay!==null||imported||!data||market!=='crypto'}/>
           <ConfluencePanel analysis={analysis} loading={loading||pendingContext} interval={interval} market={market} forecast={rawForecast??undefined} dataFresh={displayForecast}
             breakoutFlow={data&&!cached&&!imported&&market==='crypto'&&['BTCUSDT','ETHUSDT'].includes(data.instrument.symbol)&&<BreakoutFlow candles={candles} interval={interval} symbol={data.instrument.symbol} venue={data.instrument.exchange}/>}/>
           <ComprehensiveAssessmentPanel assessment={comprehensiveAssessment} language={language}/>
