@@ -164,9 +164,11 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
     let fundingRate:number|null=null,nextFundingTime:number|null=null;
     if(funding.status==='fulfilled'){
       const row=funding.value.find(item=>item.instId===instId);
-      const rate=row?okxNumber(row.fundingRate):NaN,next=row?okxNumber(row.nextFundingTime):NaN;
+      // fundingRate is the forecast for the upcoming settlement. Use
+      // settFundingRate to match Binance lastFundingRate semantics instead.
+      const rate=row?okxNumber(row.settFundingRate):NaN,next=row?okxNumber(row.nextFundingTime):NaN;
       if(row&&Number.isFinite(rate)&&Number.isFinite(next)){fundingRate=rate;nextFundingTime=next;}
-      else warnings.push('OKX资金费率响应缺少匹配交易对或有效字段。');
+      else warnings.push('OKX未返回匹配交易对的有效settFundingRate；预测费率不替代已结算费率。');
     }else warnings.push('OKX合约资金费率暂不可用。');
     const asOf=now(),ready=flow.length>=5&&openInterest.length>=2&&fundingRate!==null;
     return {symbol,venue:'OKX USDT-SWAP',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
