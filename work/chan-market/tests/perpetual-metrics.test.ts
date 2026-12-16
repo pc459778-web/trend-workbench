@@ -9,7 +9,7 @@ function fixtures(symbol='BTCUSDT'){
     return [time,'100','101','99','100.5','20',time+299999,'2010','100','12','1206','0'];
   });
   const oi=Array.from({length:8},(_,i)=>({symbol,sumOpenInterest:'10000',sumOpenInterestValue:String(1_000_000+i*1000),timestamp:now-((7-i)*300000)}));
-  const premium={symbol,lastFundingRate:'0.0001',nextFundingTime:now+3600000};
+  const premium={symbol,lastFundingRate:'0.0001',nextFundingTime:now+3600000,markPrice:'100.25',time:now};
   return {flow,oi,premium};
 }
 test('maps USD-M futures taker volume, period-end OI and funding rate without mixing spot data',async()=>{
@@ -30,6 +30,8 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
   assert.equal(result.openInterest[0].timestampBasis,'candle_close');
   assert.equal(result.openInterest.length,8);
   assert.equal(result.fundingRate,0.0001);
+  assert.equal(result.referencePrice,100.25);
+  assert.equal(result.referencePriceAsOf,now);
   assert.equal(calls.length,3);
   assert.ok(calls.every(url=>url.startsWith('https://fapi.binance.com/')));
 });
@@ -134,6 +136,8 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
     if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
       {instId:'BTC-USDT-SWAP',fundingRate:'0.0099',settFundingRate:'0.0002',settState:'processing',nextFundingTime:String(now+3600000)},
     ]}));
+    if(url.includes('/market/ticker'))return new Response(JSON.stringify({code:'0',data:[{instId:'BTC-USDT-SWAP',last:'100.75',ts:String(now)}]}));
+    if(url.includes('/market/ticker'))return new Response(JSON.stringify({code:'0',data:[{instId:'BTC-USDT-SWAP',last:'100.75',ts:String(now)}]}));
     throw new Error('unexpected endpoint '+url);
   },()=>now);
   const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
@@ -149,6 +153,8 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
   assert.ok(result.warnings.some(x=>x.includes('官方未明确Rubik OI时间戳')));
   assert.equal(result.fundingRate,0.0002);
   assert.equal(result.nextFundingTime,now+3600000);
+  assert.equal(result.referencePrice,100.75);
+  assert.equal(result.referencePriceAsOf,now);
   assert.ok(calls.some(url=>url.includes('unit=0')));
   assert.ok(calls.some(url=>url.includes('period=5m')));
   assert.ok(calls.every(url=>url.startsWith('https://openapi.okx.com/')));
