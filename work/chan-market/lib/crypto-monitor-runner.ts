@@ -2,7 +2,7 @@ export interface CryptoMonitorCandidate {
   id: string;
   title: string;
   message: string;
-  priority?: string;
+  priority?: 'min' | 'low' | 'default' | 'high' | 'urgent';
 }
 
 export interface CryptoMonitorResult {
