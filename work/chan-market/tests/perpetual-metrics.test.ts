@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPerpetualMetricsReader} from '../lib/perpetual-metrics.ts';
+import {createPerpetualMetricsReader,createOkxPerpetualMetricsReader,getPerpetualMetrics} from '../lib/perpetual-metrics.ts';
 
 const now=1_800_000_000_000;
 function fixtures(symbol='BTCUSDT'){
@@ -70,4 +70,59 @@ test('rejects mismatched symbols and malformed taker volumes from upstream paylo
   assert.equal(result.openInterest.length,7);
   assert.equal(result.fundingRate,null);
   assert.equal(result.status,'partial');
+});
+
+
+test('OKX maps USDT-SWAP public endpoints but never fabricates taker flow or candle-aligned OI',async()=>{
+  const calls:string[]=[];
+  const reader=createOkxPerpetualMetricsReader(async url=>{
+    calls.push(url);
+    if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
+      [String(now-600000),'100','101','99','100.5','20','20','2010','1'],
+      [String(now-300000),'100','101','99','100.5','20','20','2010','0'],
+    ]}));
+    if(url.includes('/public/open-interest'))return new Response(JSON.stringify({code:'0',data:[
+      {instType:'SWAP',instId:'BTC-USDT-SWAP',oi:'1000',oiCcy:'1',oiUsd:'100000',ts:String(now)},
+    ]}));
+    if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
+      {instId:'BTC-USDT-SWAP',fundingRate:'0.0002',nextFundingTime:String(now+3600000)},
+    ]}));
+    throw new Error('unexpected endpoint');
+  },()=>now);
+  const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
+  assert.equal(result.venue,'OKX USDT-SWAP');
+  assert.equal(result.status,'partial');
+  assert.equal(result.flow.length,0);
+  assert.equal(result.openInterest.length,0);
+  assert.equal(result.fundingRate,0.0002);
+  assert.equal(result.nextFundingTime,now+3600000);
+  assert.ok(result.warnings.some(x=>x.includes('主动买卖流保持缺失')));
+  assert.ok(result.warnings.some(x=>x.includes('历史序列')));
+  assert.ok(calls.some(url=>url.includes('instId=BTC-USDT-SWAP')));
+});
+
+test('OKX missing derivative endpoints degrade independently and preserve unknown evidence',async()=>{
+  const reader=createOkxPerpetualMetricsReader(async url=>{
+    if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[]}));
+    if(url.includes('/public/open-interest'))return new Response('offline',{status:503});
+    if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'50011',msg:'rate limited',data:[]}));
+    throw new Error('unexpected endpoint');
+  },()=>now);
+  const result=await reader(new URLSearchParams({symbol:'ETHUSDT',interval:'15m'}));
+  assert.equal(result.status,'partial');
+  assert.equal(result.flow.length,0);
+  assert.equal(result.openInterest.length,0);
+  assert.equal(result.fundingRate,null);
+  assert.ok(result.warnings.some(x=>x.includes('confirm=1')));
+  assert.ok(result.warnings.some(x=>x.includes('OI快照暂不可用')));
+  assert.ok(result.warnings.some(x=>x.includes('资金费率暂不可用')));
+});
+
+test('OKX rejects invalid symbol/interval before network and dispatcher rejects unknown venue',async()=>{
+  let calls=0;
+  const reader=createOkxPerpetualMetricsReader(async()=>{calls++;return new Response('{}');},()=>now);
+  await assert.rejects(reader(new URLSearchParams({symbol:'BTCUSDT',interval:'1m'})),RangeError);
+  await assert.rejects(reader(new URLSearchParams({symbol:'BTCUSD',interval:'5m'})),RangeError);
+  await assert.rejects(getPerpetualMetrics(new URLSearchParams({symbol:'BTCUSDT',interval:'5m',venue:'unknown'})),RangeError);
+  assert.equal(calls,0);
 });
