@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateSpotFlowForwardOutcomes} from '../lib/spot-flow-forward-outcomes.ts';
+import type {SpotFlowDivergenceCandidate,SpotFlowDivergenceRow} from '../lib/spot-flow-divergence.ts';
+const base=1_800_000_000;
+function makeRows(prices:number[]):SpotFlowDivergenceRow[]{
+ return prices.map((price,i)=>({symbol:'BTCUSDT',source:'Binance',asOf:base+i*5,
+  flow:{buy:60,sell:40},book:{bid:40,ask:60},lastTrade:{time:base+i*5,price}}));
+}
+const candidate:SpotFlowDivergenceCandidate={asOf:base,direction:'bullish',priceChangePct:0,
+ takerBuyShare:.6,bidDepthShare:.4,price:100,reason:'test'};
+test('measures only later sampled prices and reports raw directional return and excursions',()=>{
+ const prices=Array.from({length:73},(_,i)=>100+i*.01);
+ const result=evaluateSpotFlowForwardOutcomes(makeRows(prices),[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.equal(result.state,'ready');assert.equal(result.events,1);
+ assert.equal(result.horizons[0].eligible,1);assert.ok(result.horizons[0].meanReturnPct!>0);
+ assert.equal(result.horizons[0].pending,0);
+});
+test('leaves incomplete horizons pending instead of using earlier prices',()=>{
+ const result=evaluateSpotFlowForwardOutcomes(makeRows([100,100.1,100.2,100.3]),[candidate],
+ {symbol:'BTCUSDT',source:'Binance',now:base+15});
+ assert.equal(result.horizons[0].eligible,0);assert.equal(result.horizons[0].pending,1);
+});
+test('deduplicates same-direction candidates inside overlapping rolling windows',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ const repeated=[candidate,{...candidate,asOf:base+5,price:100.01},{...candidate,asOf:base+10,price:100.02}];
+ const result=evaluateSpotFlowForwardOutcomes(rows,repeated,{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.equal(result.events,1);
+});
+test('rejects mixed venues, future prices and gaps',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ assert.equal(evaluateSpotFlowForwardOutcomes([{...rows[0],source:'OKX'},...rows.slice(1)],[candidate],
+ {symbol:'BTCUSDT',source:'Binance',now:base+360}).state,'unavailable');
+ assert.equal(evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base-1}).state,'unavailable');
+ const gap=rows.map((r,i)=>i>=20?{...r,asOf:r.asOf+30}:r);
+ assert.equal(evaluateSpotFlowForwardOutcomes(gap,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+390}).state,'unavailable');
+});
