@@ -28,6 +28,8 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
   assert.equal(result.flow[0].takerBuyBase,12);
   assert.equal(result.flow[0].takerSellBase,8);
   assert.equal(result.openInterest[0].timestampBasis,'candle_close');
+  assert.equal(result.fundingRate,null);
+  assert.ok(result.warnings.some(x=>x.includes('settFundingRate')));
   assert.equal(result.openInterest.length,8);
   assert.equal(result.fundingRate,0.0001);
   assert.equal(calls.length,3);
