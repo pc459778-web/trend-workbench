@@ -27,6 +27,22 @@ export interface ShortTermReplayOutcome {
 }
 
 export const MIN_SHORT_TERM_REPLAY_BARS = 42;
+
+/** Scenario costs are charged on both entry and exit, not as round-trip totals. */
+export const SHORT_TERM_REPLAY_COST_SCENARIOS = [
+  { id: 'low', label: '低成本 / Low', feeBps: 2, slippageBps: 1 },
+  { id: 'base', label: '基准 / Base', feeBps: 5, slippageBps: 3 },
+  { id: 'stress', label: '压力 / Stress', feeBps: 10, slippageBps: 8 },
+] as const;
+
+export interface ShortTermCostSensitivityScenario {
+  id: string;
+  label: string;
+  costs: ShortTermReplayCosts;
+  summary: ShortTermReplaySummary;
+  groups: ShortTermReplayGroup[];
+  outcomes: ShortTermReplayOutcome[];
+}
 const DEFAULT_COSTS: ShortTermReplayCosts = { feeBps: 5, slippageBps: 3 };
 const positive = (n: number) => Number.isFinite(n) && n > 0;
 const validBar = (b: Candle) => positive(b.time) && [b.open,b.high,b.low,b.close].every(positive)
@@ -315,4 +331,37 @@ export function runShortTermHistoricalReplay(
     }
   }
   return outcomes;
+}
+
+
+/**
+ * Replays the exact same frozen candidate list under each cost assumption.
+ * Signal discovery is deliberately outside this function: costs may change
+ * fills and outcomes, never candidate identity, timing, or eligibility.
+ */
+export function runShortTermCostSensitivityReplay(
+  candidates: SignalCandidate[],
+  datasets: MarketData[],
+  scenarios: readonly { id: string; label: string; feeBps: number; slippageBps: number }[] = SHORT_TERM_REPLAY_COST_SCENARIOS,
+): ShortTermCostSensitivityScenario[] {
+  if (!scenarios.length) throw new Error('At least one cost scenario is required.');
+  const ids = new Set<string>();
+  for (const scenario of scenarios) {
+    if (!scenario.id.trim() || !scenario.label.trim() || ids.has(scenario.id))
+      throw new Error('Cost scenario IDs and labels must be non-empty and IDs unique.');
+    ids.add(scenario.id);
+    validateCosts({ feeBps: scenario.feeBps, slippageBps: scenario.slippageBps });
+  }
+  return scenarios.map(scenario => {
+    const costs = { feeBps: scenario.feeBps, slippageBps: scenario.slippageBps };
+    const outcomes = runShortTermBatchReplay(candidates, datasets, costs);
+    return {
+      id: scenario.id,
+      label: scenario.label,
+      costs,
+      summary: summarizeShortTermReplays(outcomes),
+      groups: groupShortTermReplays(outcomes),
+      outcomes,
+    };
+  });
 }
