@@ -44,3 +44,14 @@ test('remote providers require HTTPS and endpoint URLs cannot contain credential
   assert.deepEqual(result.agents.map(agent => agent.id), ['local']);
   assert.equal(result.warnings.length, 2);
 });
+
+
+test('debate per-call cost estimates are accepted only as explicit positive numbers', () => {
+  const rows = [
+    { id: 'priced', role: 'trend', endpoint: 'https://a.example/v1', model: 'm1', apiKeyEnv: 'TREND_A_KEY', estimatedCostUsdPerCall: 0.02 },
+    { id: 'unpriced', role: 'risk', endpoint: 'https://b.example/v1', model: 'm2', apiKeyEnv: 'TREND_B_KEY', estimatedCostUsdPerCall: -1 },
+  ];
+  const result = loadModelAgents(JSON.stringify(rows), { TREND_A_KEY: 'a', TREND_B_KEY: 'b' });
+  assert.equal(result.agents[0].estimatedCostUsdPerCall, 0.02);
+  assert.equal(result.agents[1].estimatedCostUsdPerCall, undefined);
+});
