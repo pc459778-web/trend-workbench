@@ -20,7 +20,7 @@ interface Props {
   analysis:Analysis|null; forecast:MarketForecast|null;
 }
 interface SpotArchiveRow {
-  symbol:string;currency:'USDT';asOf:number;source:'Binance'|'OKX';
+  symbol:string;asOf:number;source:'Binance'|'OKX';
   flow:{buy:number;sell:number;count:number;firstTime:number;lastTime:number;windowSeconds:60;limited:boolean;
     buckets:{start:number;buy:number;sell:number}[];largest:{time:number;side:'buy'|'sell';amount:number;price:number}}|null;
   book:{bid:number;ask:number;bestBid:number;bestAsk:number;bids:number;asks:number;bandBps:25;limited:boolean;observedAt:number}|null;
@@ -256,7 +256,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         {archiveStatus==='empty'&&<p className="battle-caption">{t('暂无已保存快照；请保持工作台运行一段时间后再查看。','No saved snapshots yet. Keep the workbench running to collect samples.')}</p>}
         {archiveStatus==='error'&&<p className="battle-caption">{t('历史接口不可用；请更新并重启本机工作台。','History unavailable. Update and restart the local workbench.')}</p>}
         {archiveRows.length>0&&(()=>{
-          const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:row.currency,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
+          const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:'USDT',source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
           const aligned=assessments.filter(item=>item.state==='aligned').length;
           const divergent=assessments.filter(item=>item.state==='divergent').length;
           const latest=assessments.at(-1);
