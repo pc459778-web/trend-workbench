@@ -91,7 +91,7 @@ export function getFeedHealth(data:MarketData|null,options:FeedHealthOptions):Fe
   if(market==='crypto'&&typeof last.closed!=='boolean')return result('unknown','K线收盘状态未知','Candle closure unknown','行情源未明确标记最新K线是否收盘；暂停新信号。','The provider did not explicitly classify the latest candle as closed or forming; new signals are paused.');
   const cryptoClosed=market==='crypto'&&last.closed===true;
   const age=nowMs-lastBarTimeMs!-(cryptoClosed?intervalMs:0);
-  const normalLag=market==='crypto'?(cryptoClosed?10*60000:intervalMs+10*60000):intervalMs+60000;
+  const normalLag=market==='crypto'&&cryptoClosed?10*60000:intervalMs+60000;
   const delayedLag=normalLag+(expectedDelayMs||0);
   if(market==='commodity'&&lastDate!==nowDate)return result('stale','等待本期货交易日行情','Waiting for this futures session',
     '最新K线仍属于上一交易日，暂停新提醒。','The latest candle is from a previous trading date. New alerts are paused.');
