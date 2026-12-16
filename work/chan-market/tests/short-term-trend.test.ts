@@ -73,9 +73,13 @@ test('5m breakout is confirmed only after a closed candle closes beyond the prio
   assert.equal(result.invalidationReference,Math.min(...data.fifteenMinute.slice(-5).map(b=>b.low)));
 });
 
-test('a 5m live candle is never promoted to confirmed even if its price breaks out',()=>{
-  const data=input(); const last=data.fiveMinute.at(-1)!;
-  last.open=125; last.close=130; last.high=131; last.low=124; last.closed=false;
+test('an open 5m breakout is ignored while the last closed candle remains non-breaking',()=>{
+  const data=input();
+  const prior=data.fiveMinute.at(-2)!;
+  prior.open=103.4; prior.close=103.5; prior.high=104.1; prior.low=103.3;
+  const live=data.fiveMinute.at(-1)!;
+  live.open=125; live.close=130; live.high=131; live.low=124; live.closed=false;
   const result=evaluateShortTermTrend(data);
+  assert.equal(result.trigger5m,'neutral');
   assert.notEqual(result.status,'confirmed');
 });
