@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { createCryptoClient } from '../lib/crypto-sources.ts';
 import { analyze } from '../lib/chan.ts';
 import { buildForecast } from '../lib/forecast.ts';
@@ -12,7 +12,24 @@ const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUS
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
 const statePath=process.env.MONITOR_STATE||'monitor-state.json';
 let state:{sent:string[]}={sent:[]};
-try{state=JSON.parse(await readFile(statePath,'utf8'));if(!Array.isArray(state.sent))state={sent:[]};}catch{}
+try {
+  const parsed:unknown=JSON.parse(await readFile(statePath,'utf8'));
+  if(!parsed||typeof parsed!=='object'||!Array.isArray((parsed as {sent?:unknown}).sent)||!(parsed as {sent:unknown[]}).sent.every(id=>typeof id==='string')) {
+    throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
+  }
+  state={sent:(parsed as {sent:string[]}).sent};
+} catch(error) {
+  if(error&&typeof error==='object'&&'code' in error&&(error as {code?:string}).code==='ENOENT') {
+    state={sent:[]};
+  } else {
+    throw error;
+  }
+}
+async function persistState(ids:string[]) {
+  const temporaryPath=statePath+'.tmp-'+process.pid;
+  await writeFile(temporaryPath,JSON.stringify({sent:ids}));
+  await rename(temporaryPath,statePath);
+}
 const sent=new Set<string>(state.sent),topic=process.env.NTFY_TOPIC||'';
 const results:Array<{symbol:string;status:string;reason?:string}>=[];
 for(const symbol of symbols){
@@ -45,9 +62,9 @@ for(const symbol of symbols){
     const rr1=monitorRiskReward({direction:forecast.direction,entry:last.close,stop:side.invalidationPrice,target1:side.targets[0]?.price,target2:side.targets[1]?.price});
     if(rr1==null)throw new Error('止损或目标价方向/数值无效，风险收益比无法确认');
     const message=[symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+side.targets[0].price,'目标2：'+side.targets[1].price,'风险收益比：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'说明：规则信号，不是下单指令'].join('\n');
-    if(topic){await deliverMonitorNotification({id,sent,send:()=>sendPhonePush(topic,{title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high'}),persist:ids=>writeFile(statePath,JSON.stringify({sent:ids}))});results.push({symbol,status:'pushed'});}
+    if(topic){await deliverMonitorNotification({id,sent,send:()=>sendPhonePush(topic,{title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high'}),persist:persistState});results.push({symbol,status:'pushed'});}
     else results.push({symbol,status:'confirmed-no-topic'});
   }catch(error){results.push({symbol,status:'paused',reason:error instanceof Error?error.message:'未知错误'});}
 }
-await writeFile(statePath,JSON.stringify({sent:[...sent].slice(-2000)}));
+await persistState([...sent].slice(-2000));
 console.log(JSON.stringify({checkedAt:new Date(now).toISOString(),interval,symbols:results},null,2));
