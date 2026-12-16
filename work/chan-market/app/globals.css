@@ -528,3 +528,17 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 .entry-evidence-unavailable p{font-size:13px;color:var(--secondary)}
 .entry-evidence-unavailable small{font-size:11px;color:var(--muted-foreground)}
 @media(max-width:680px){.entry-evidence-card{padding:13px}.entry-evidence-factors{grid-template-columns:1fr;gap:10px}.entry-evidence-total strong{font-size:32px}}
+
+
+/* Mobile access to the watchlist when the desktop sidebar is hidden. */
+.mobile-watch-toggle,.mobile-watch-panel{display:none}
+@media(max-width:880px){
+  .mobile-watch-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 10px;border:1px solid var(--border);border-radius:5px;background:var(--card);color:var(--secondary);font-size:13px;white-space:nowrap}
+  .mobile-watch-panel{display:block;position:fixed;z-index:40;top:70px;left:10px;right:10px;max-height:60vh;overflow:hidden;padding:14px;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 35px rgb(20 35 45 / 18%)}
+  .mobile-watch-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:15px}
+  .mobile-watch-heading button{padding:6px 10px;border:1px solid var(--border);border-radius:4px;font-size:13px}
+  .mobile-watch-panel .sidebar-tabs{margin:8px 0 10px}
+  .mobile-watch-list{max-height:calc(60vh - 100px);overflow-y:auto;display:flex;flex-direction:column;gap:4px}
+  .mobile-watch-list .watch-row{min-height:54px}
+}
+@media(max-width:450px){.top-right{gap:7px}.mobile-watch-toggle{font-size:12px;padding:0 7px}.mobile-watch-panel{top:64px;max-height:65vh}}
