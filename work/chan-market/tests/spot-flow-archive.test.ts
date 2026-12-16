@@ -7,7 +7,7 @@ import type {BattleSnapshot} from '../lib/battle-tape.ts';
 const start=1_800_000_000;
 function sample(asOf=start,source='Binance'){
   return {symbol:'BTCUSDT',source,asOf,
-    flow:{buy:1200,sell:800,count:12,firstTime:asOf-55,lastTime:asOf-1,limited:false,
+    flow:{buy:1200,sell:600,count:12,firstTime:asOf-55,lastTime:asOf-1,limited:false,
       buckets:Array.from({length:6},(_,i)=>({start:asOf-60+i*10,buy:200,sell:100})),
       largest:{time:asOf-2,side:'buy',amount:500,price:100}},
     book:{bid:700,ask:300,bestBid:99.99,bestAsk:100.01,bids:8,asks:7,bandBps:25,observedAt:asOf,limited:false},
@@ -39,6 +39,11 @@ test('rejects stale, future, malformed and cross-time snapshot data',()=>{
     assert.equal(archive.append(broken).reason,'invalid_or_stale');
     const wrong=sample();wrong.book.observedAt=now-30;
     assert.equal(archive.append(wrong).reason,'invalid_or_stale');
+    const wrongBucketTime=sample();wrongBucketTime.flow.buckets[2].start+=1;
+    assert.equal(archive.append(wrongBucketTime).reason,'invalid_or_stale');
+    const wrongBucketTotal=sample();wrongBucketTotal.flow.buckets[0].sell+=1;
+    assert.equal(archive.append(wrongBucketTotal).reason,'invalid_or_stale');
+    assert.throws(()=>createSpotFlowArchive({filename:':memory:',maxRows:0}),RangeError);
     assert.equal(archive.read({symbol:'BTCUSDT',source:'Binance',before:now+1,limit:501}).reason,'invalid_query');
   }finally{archive.close();}
 });
