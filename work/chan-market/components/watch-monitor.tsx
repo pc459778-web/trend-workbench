@@ -15,6 +15,7 @@ export interface WatchMonitorProps {
 export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
+  const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
@@ -22,7 +23,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   useEffect(()=>{
     if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
     setCandidateRows({});setSnapshotRows({});setReplayRows({});
-    const monitor=createWatchMonitor({watchlist:instruments,interval,
+    const monitor=createWatchMonitor({watchlist:instruments,interval,perpetualVenue,
       onSnapshot:snapshot=>{
         callback.current?.(snapshot);
         const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}`;
@@ -32,7 +33,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       onStatus:row=>setRows(previous=>{const next:Record<string,WatchRow>={};for(const i of instruments){const key=`${i.market}:${i.symbol}`;if(previous[key])next[key]=previous[key];}next[`${row.instrument.market}:${row.instrument.symbol}`]=row;return next;}),
     });
     monitor.start();return()=>monitor.stop();
-  },[enabled,instruments,interval]);
+  },[enabled,instruments,interval,perpetualVenue]);
   const candidates=instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[]).map(candidate=>({instrument,candidate})))
     .sort((a,b)=>Number(b.candidate.status==='watch')-Number(a.candidate.status==='watch')||b.candidate.score-a.candidate.score||b.candidate.coveragePct-a.candidate.coveragePct||b.candidate.riskReward-a.candidate.riskReward);
   const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
@@ -53,6 +54,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
     <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
     <p className="watch-monitor-note">{t(`当前周期 ${interval}，监测前 ${instruments.length} 个自选（最多12个）。只提醒新变化，关闭窗口后停止。`,`Interval ${interval}; monitoring the first ${instruments.length} saved symbols (maximum 12). Alerts cover new changes only. Closing the window stops monitoring.`)}</p>
+    {(interval==='5m'||interval==='15m')&&<label className="watch-monitor-note">{t('合约数据源','Perpetual data source')} <select value={perpetualVenue} onChange={event=>setPerpetualVenue(event.target.value as 'binance'|'okx')}><option value="binance">Binance USDⓈ-M</option><option value="okx">OKX USDT-SWAP</option></select> <span>{perpetualVenue==='okx'?t('OKX当前OI为快照，主动买卖流缺失；证据覆盖度会降低。','OKX OI is snapshot-only and taker flow is unavailable; evidence coverage will be lower.'):t('Binance USDⓈ-M合约证据。','Binance USDⓈ-M derivatives evidence.')}</span></label>}
     {!instruments.length?<p className="empty-watch">{t('先把标的加入自选，再开启监测。','Add instruments to the watchlist before starting.')}</p>:<div className="watch-monitor-table-wrap"><table className="watch-monitor-table"><thead><tr><th>{t('标的','Symbol')}</th><th>{t('行情状态','Feed state')}</th><th>{t('最近K线价格','Latest bar price')}</th><th>{t('最近检查','Last check')}</th></tr></thead><tbody>{instruments.map(instrument=>{
       const candidate=rows[`${instrument.market}:${instrument.symbol}`],row=candidate?.interval===interval?candidate:undefined;
       const state=!enabled?t('已停止','Stopped'):row?.state==='loading'?t('获取中','Fetching'):row?.state==='waiting'||!row?t('排队中','Queued'):row.health?(language==='zh'?row.health.label:row.health.labelEn):t('等待数据','Waiting');
