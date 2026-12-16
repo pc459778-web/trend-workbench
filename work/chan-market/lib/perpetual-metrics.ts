@@ -141,7 +141,7 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
         flow.push({time:time/1000,takerBuyBase:buy,takerSellBase:sell});
       }
       flow.sort((a,b)=>a.time-b.time);
-      if(!flow.length)warnings.push('OKX主动买卖量未与已收盘K线精确对齐，主动成交流不参与评分。');
+      if(flow.length<5)warnings.push('OKX主动买卖量与已收盘K线精确对齐的样本不足5根，订单流证据不完整。');
     }else warnings.push('OKX合约主动买卖量历史暂不可用。');
 
     const openInterest:OpenInterestSample[]=[];
@@ -152,7 +152,10 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
         const time=okxNumber(row[0]),value=okxNumber(row[3]);
         if(!Number.isFinite(time)||!confirmed.has(time)||seen.has(time)||!Number.isFinite(value)||value<=0)continue;
         seen.add(time);
-        openInterest.push({time:time/1000,openInterestUsd:value,timestampBasis:'candle_open'});
+        // Rubik timestamps identify the matching period's candle open. Normalize
+        // to the period close because watch-monitor joins OI at candle-close time.
+        const seconds=interval==='5m'?300:900;
+        openInterest.push({time:time/1000+seconds,openInterestUsd:value,timestampBasis:'candle_close'});
       }
       openInterest.sort((a,b)=>a.time-b.time);
       if(openInterest.length<2)warnings.push('OKX历史OI未与至少两根已收盘K线精确对齐，OI不参与评分。');
@@ -165,7 +168,7 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       if(row&&Number.isFinite(rate)&&Number.isFinite(next)){fundingRate=rate;nextFundingTime=next;}
       else warnings.push('OKX资金费率响应缺少匹配交易对或有效字段。');
     }else warnings.push('OKX合约资金费率暂不可用。');
-    const asOf=now(),ready=flow.length>0&&openInterest.length>=2&&fundingRate!==null;
+    const asOf=now(),ready=flow.length>=5&&openInterest.length>=2&&fundingRate!==null;
     return {symbol,venue:'OKX USDT-SWAP',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
       asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
   };
