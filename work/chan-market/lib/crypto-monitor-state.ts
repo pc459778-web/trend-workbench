@@ -2,6 +2,9 @@ export interface CryptoMonitorState {
   sent: string[];
 }
 
+export const MAX_CRYPTO_MONITOR_STATE_IDS = 2_000;
+export const MAX_CRYPTO_MONITOR_ID_LENGTH = 512;
+
 /**
  * A missing state file is not equivalent to an empty history. Only an
  * explicitly approved initialization may start with no de-duplication IDs.
@@ -16,9 +19,14 @@ export function loadCryptoMonitorState(raw: string | null): CryptoMonitorState {
   } catch {
     throw new Error('监测去重状态文件不是有效 JSON；为避免重复提醒，本轮停止扫描。');
   }
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { sent?: unknown }).sent)
-    || !(parsed as { sent: unknown[] }).sent.every(id => typeof id === 'string')) {
+  if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { sent?: unknown }).sent)) {
     throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
   }
-  return { sent: (parsed as { sent: string[] }).sent };
+  const ids = (parsed as { sent: unknown[] }).sent;
+  if (ids.length > MAX_CRYPTO_MONITOR_STATE_IDS
+    || !ids.every(id => typeof id === 'string' && id.length > 0 && id.length <= MAX_CRYPTO_MONITOR_ID_LENGTH)
+    || new Set(ids).size !== ids.length) {
+    throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
+  }
+  return { sent: ids as string[] };
 }
