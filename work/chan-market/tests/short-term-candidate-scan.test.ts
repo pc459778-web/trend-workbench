@@ -13,6 +13,11 @@ function bars(count=80,trend=1):Candle[]{
 test('returns no candidate when the closed-bar sample is insufficient',()=>{
   assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(29),higher:[]}),[]);
 });
+test('rejects duplicate timestamps instead of silently keeping one candle',()=>{
+  const data=bars();
+  data[data.length-1]={...data.at(-1)!,time:data.at(-2)!.time};
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]}),[]);
+});
 test('rejects scans whose recent candle window contains a missing interval',()=>{
   const data=bars().filter((_,index)=>index!==60);
   assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]}),[]);
