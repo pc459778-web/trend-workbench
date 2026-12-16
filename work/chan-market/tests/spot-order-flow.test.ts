@@ -53,7 +53,24 @@ test('aggressive selling into bid-heavy depth with no downside clearance is only
   const r=evaluateSpotOrderFlow(s,now);
   assert.equal(r.state,'divergent');assert.equal(r.absorption,'seller_absorption');
 });
-test('absorption remains unavailable without a fresh later trade price',()=>{
+
+test('a trade less than two seconds after the largest print cannot confirm absorption',()=>{
+  const s=snapshot({book:{...snapshot().book!,bid:250_000,ask:750_000},
+    lastTrade:{id:'1002',time:now-3,price:99.99},
+    flow:{...snapshot().flow!,largest:{time:now-4,side:'buy',amount:50_000,price:100}}});
+  assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
+});
+test('a fresh price that clears the large buy print is not buyer absorption',()=>{
+  const s=snapshot({book:{...snapshot().book!,bid:250_000,ask:750_000},
+    lastTrade:{id:'1003',time:now-1,price:100.02}});
+  assert.equal(evaluateSpotOrderFlow(s,now).absorption,'none');
+});
+test('a stale later trade cannot be used as absorption evidence',()=>{
+  const s=snapshot({book:{...snapshot().book!,bid:250_000,ask:750_000},
+    lastTrade:{id:'1004',time:now-20,price:99.99}});
+  assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
+});
+\ntest('absorption remains unavailable without a fresh later trade price',()=>{
   const s=snapshot({lastTrade:null});
   assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
 });
