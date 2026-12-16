@@ -18,14 +18,14 @@ const finite=(value:unknown):value is number=>typeof value==='number'&&Number.is
  */
 export function evaluateOpenInterestPriceContext(
  candles:readonly Candle[],points:readonly OpenInterestPoint[],
- options:{venue:PerpetualVenue;instrumentId:string;asOf:number;lookbackBars?:number;minPriceMovePct?:number;minOiMovePct?:number}
+ options:{venue:PerpetualVenue;instrumentId:string;asOf:number;intervalSeconds:number;lookbackBars?:number;minPriceMovePct?:number;minOiMovePct?:number}
 ):OpenInterestPriceContext {
  const empty=(reason:string):OpenInterestPriceContext=>({state:'unavailable',venue:null,instrumentId:null,samples:0,
   priceChangePct:null,oiChangePct:null,firstPeriodEnd:null,lastPeriodEnd:null,reason});
  const lookback=options.lookbackBars??6,priceThreshold=options.minPriceMovePct??0.05,oiThreshold=options.minOiMovePct??0.5;
  if(!Array.isArray(candles)||!Array.isArray(points)||!['Binance','OKX'].includes(options.venue)||
   typeof options.instrumentId!=='string'||!options.instrumentId.trim()||!finite(options.asOf)||options.asOf<=0||
-  !Number.isSafeInteger(lookback)||lookback<2||lookback>100||
+  !Number.isSafeInteger(options.intervalSeconds)||options.intervalSeconds<=0||!Number.isSafeInteger(lookback)||lookback<2||lookback>100||
   !finite(priceThreshold)||priceThreshold<0||!finite(oiThreshold)||oiThreshold<0)
   return empty('持仓量分析参数无效。');
  const bars:Candle[]=[];
@@ -35,6 +35,7 @@ export function evaluateOpenInterestPriceContext(
    Math.min(candle.open,candle.high,candle.low,candle.close)<=0||candle.high<Math.max(candle.open,candle.close)||
    candle.low>Math.min(candle.open,candle.close)||candle.high<candle.low)continue;
   if(bars.length&&candle.time<=bars.at(-1)!.time)return empty('闭合K线时间乱序或重复。');
+  if(bars.length&&candle.time-bars.at(-1)!.time!==options.intervalSeconds)return empty('闭合K线存在周期缺口或周期不匹配。');
   bars.push(candle);
  }
  const matching=points.filter(point=>point&&point.venue===options.venue&&point.instrumentId===options.instrumentId);
