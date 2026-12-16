@@ -28,7 +28,7 @@ export TREND_AI_CHALLENGER_KEY='替换为反方模型API_KEY'
 export TREND_AI_MODELS='[
   {"id":"trend-1","role":"trend","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_TREND_KEY","weight":1.2,"estimatedCostUsdPerCall":0.01},
   {"id":"momentum-1","role":"momentum","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_MOMENTUM_KEY","weight":1.0,"estimatedCostUsdPerCall":0.01},
-  {"id":"levels-1","role":"levels","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_LEVELS_KEY","weight":1.0},
+  {"id":"levels-1","role":"levels","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_LEVELS_KEY","weight":1.0,"estimatedCostUsdPerCall":0.01},
   {"id":"risk-1","role":"risk","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_RISK_KEY","weight":1.3,"estimatedCostUsdPerCall":0.01},
   {"id":"challenger-1","role":"challenger","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_CHALLENGER_KEY","weight":1.1,"estimatedCostUsdPerCall":0.01}
 ]'
