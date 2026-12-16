@@ -16,7 +16,11 @@ export interface ModelEvidence {
   value: string;
 }
 export interface IndependentModelReport {
+  /** Provider/model identity is auditable; aliases cannot manufacture independence. */
+  providerId: string;
   modelId: string;
+  modelVersion: string;
+  snapshotId: string;
   role: 'trend' | 'technical' | 'flow' | 'risk' | 'general';
   stage: 'independent';
   side: DebateSide;
@@ -26,7 +30,9 @@ export interface IndependentModelReport {
   risks: string[];
 }
 export interface ModelChallenge {
+  providerId: string;
   modelId: string;
+  snapshotId: string;
   targetModelId: string;
   stage: 'challenge';
   agrees: boolean;
@@ -34,6 +40,7 @@ export interface ModelChallenge {
   counterEvidenceIds: string[];
 }
 export interface AdjudicationProposal {
+  snapshotId: string;
   stage: 'adjudication';
   side: DebateSide;
   decision: EntryDecision;
@@ -73,9 +80,14 @@ export function validateIndependentReports(
   const errors: string[] = [];
   const evidenceIds = new Set(availableEvidence.map(item => item.id));
   const modelIds = new Set<string>();
+  const providerModels = new Set<string>();
+  let commonSnapshotId: string | null = null;
   const valid: IndependentModelReport[] = [];
   for (const report of reports) {
-    const invalid = !nonEmpty(report.modelId) || modelIds.has(report.modelId)
+    const providerModel = [report.providerId, report.modelId, report.modelVersion].join(':');
+    const invalid = !nonEmpty(report.providerId) || !nonEmpty(report.modelId) || !nonEmpty(report.modelVersion)
+      || !nonEmpty(report.snapshotId) || (commonSnapshotId !== null && report.snapshotId !== commonSnapshotId)
+      || modelIds.has(report.modelId) || providerModels.has(providerModel)
       || report.stage !== 'independent'
       || !['trend', 'technical', 'flow', 'risk', 'general'].includes(report.role)
       || !['long', 'short', 'neutral'].includes(report.side)
@@ -89,6 +101,8 @@ export function validateIndependentReports(
       continue;
     }
     modelIds.add(report.modelId);
+    providerModels.add(providerModel);
+    commonSnapshotId ??= report.snapshotId;
     valid.push(report);
   }
   return { valid, errors };
@@ -102,10 +116,14 @@ export function validateChallenges(
 ): { valid: ModelChallenge[]; errors: string[] } {
   const errors: string[] = [];
   const modelIds = new Set(reports.map(item => item.modelId));
+  const providerIds = new Map(reports.map(item => [item.modelId, item.providerId]));
+  const snapshotIds = new Set(reports.map(item => item.snapshotId));
   const evidenceIds = new Set(availableEvidence.map(item => item.id));
   const valid: ModelChallenge[] = [];
   for (const challenge of challenges) {
-    const invalid = !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
+    const invalid = !nonEmpty(challenge.providerId) || !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
+      || providerIds.get(challenge.modelId) !== challenge.providerId
+      || !nonEmpty(challenge.snapshotId) || !snapshotIds.has(challenge.snapshotId) || snapshotIds.size !== 1
       || !nonEmpty(challenge.targetModelId) || !modelIds.has(challenge.targetModelId)
       || challenge.modelId === challenge.targetModelId
       || challenge.stage !== 'challenge'
@@ -148,6 +166,10 @@ export function adjudicateDebate(input: {
   if (checkedReports.valid.length < minimum) blockedBy.push(`独立模型不足：至少需要${minimum}个有效报告。`);
   if (consensus !== 'aligned') blockedBy.push('独立模型方向未形成一致结论。');
   if (input.proposal.stage !== 'adjudication') blockedBy.push('中央裁决阶段标记无效。');
+  const reportSnapshotIds = new Set(checkedReports.valid.map(item => item.snapshotId));
+  if (!nonEmpty(input.proposal.snapshotId) || reportSnapshotIds.size !== 1 || !reportSnapshotIds.has(input.proposal.snapshotId)) {
+    blockedBy.push('中央裁决与独立报告未使用同一冻结行情快照。');
+  }
   if (!nonEmpty(input.proposal.rationale)) blockedBy.push('中央裁决缺少理由。');
   const requiredEvidence = new Set(input.availableEvidence.map(item => item.id));
   if (!input.proposal.acceptedEvidenceIds.length
