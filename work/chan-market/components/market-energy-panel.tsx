@@ -25,7 +25,7 @@ export default function MarketEnergyPanel({candles,asOf,interval,disabled=false}
    <div><span>{t('单根量比','Latest bar')}</span><b>{ratio(result?.lastBarVolumeRatio??null)}</b></div>
    <div><span>{t('推进效率','Efficiency')}</span><b>{pct(result?.efficiency??null)}</b></div>
   </div>
-  <p className="energy-reason">{result?(language==='zh'?result.patternReason:result.reason):t('等待已收盘行情数据','Waiting for closed candle data')}</p>
+  <p className="energy-reason">{result?(language==='zh'?(result.pattern!=='none'?result.patternReason:result.reason):result.reason):t('等待已收盘行情数据','Waiting for closed candle data')}</p>
   <p className="micro-copy">{t('OHLCV 能量代理，不等同逐笔主动买卖量差；不构成交易指令。','OHLCV proxy, not true trade-level order-flow delta; not a trade instruction.')}</p>
  </section>;
 }
