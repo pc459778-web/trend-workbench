@@ -53,7 +53,7 @@ test('uses confirmed higher-timeframe resistance when local resistance is unavai
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[{interval:'1h',candles:higher}]});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.entryStatus,'waiting');
+  assert.equal(signal.entryStatus,'observe');
   assert.equal(signal.nearestResistance?.timeframe,'1h');
   assert.equal(signal.nearestResistance?.touches,4);
   assert.ok(signal.roomToOpposingZoneR!==null&&signal.roomToOpposingZoneR!>1.5);
