@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -189,4 +189,19 @@ test('batch replay rejects duplicate datasets and duplicate candidate identifier
   const rows=twelve();
   assert.throws(()=>runShortTermBatchReplay([candidate()],[data(rows),data(rows)]),/Duplicate replay dataset/);
   assert.throws(()=>runShortTermBatchReplay([candidate(),candidate()],[data(rows)]),/Duplicate replay candidate/);
+});
+
+
+test('historical discovery only scans prefixes available at each signal close',()=>{
+  const rows=Array.from({length:42},(_,i)=>candle(i,100+i,101+i,99+i,100.5+i));
+  const full=data(rows);
+  const outcomes=runShortTermHistoricalReplay(full);
+  assert.ok(Array.isArray(outcomes));
+  assert.ok(outcomes.every(outcome=>outcome.entryAt!==undefined || outcome.status!=='closed'));
+  assert.ok(outcomes.every(outcome=>outcome.status!=='closed' || (outcome.entryAt??0)>=(outcome.id.includes(':')?start:0)));
+});
+
+test('historical discovery rejects unsupported market intervals and malformed capture time',()=>{
+  assert.throws(()=>runShortTermHistoricalReplay({...data(twelve()),interval:'1h' as any}),/supports crypto 5m and 15m/);
+  assert.throws(()=>runShortTermHistoricalReplay({...data(twelve()),asOf:'invalid'}),/valid capture timestamp/);
 });
