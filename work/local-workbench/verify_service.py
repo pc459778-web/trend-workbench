@@ -80,6 +80,23 @@ def check_server(resources, host_node, check_feed):
                     assert metrics["flow"] and len(metrics["openInterest"]) >= 2
                     assert metrics["fundingRate"] is not None
                 print(f"Perpetual metrics: {metrics['status']}, flow={len(metrics['flow'])}, OI={len(metrics['openInterest'])}")
+                okx = json.loads(read_local(port, "/api/perpetual-metrics?symbol=BTCUSDT&interval=5m&venue=okx"))
+                assert okx["symbol"] == "BTCUSDT" and okx["venue"] == "OKX USDT-SWAP"
+                assert okx["interval"] == "5m" and okx["status"] in ("ready", "partial", "unavailable")
+                assert isinstance(okx["asOf"], (int, float))
+                assert isinstance(okx["flow"], list) and isinstance(okx["openInterest"], list)
+                flow_times = [sample["time"] for sample in okx["flow"]]
+                oi_times = [sample["time"] for sample in okx["openInterest"]]
+                assert flow_times == sorted(set(flow_times)) and all(t > 0 and t % 300 == 0 for t in flow_times)
+                assert oi_times == sorted(set(oi_times)) and all(t > 0 and t % 300 == 0 for t in oi_times)
+                for sample in okx["flow"]:
+                    assert sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
+                for sample in okx["openInterest"]:
+                    assert sample["openInterestUsd"] > 0 and sample["timestampBasis"] == "candle_close"
+                if okx["status"] == "ready":
+                    assert len(okx["flow"]) >= 5 and len(okx["openInterest"]) >= 2
+                    assert okx["fundingRate"] is not None
+                print(f"OKX perpetual metrics: {okx['status']}, flow={len(okx['flow'])}, OI={len(okx['openInterest'])}")
         finally:
             session.close()
             lease.close()
