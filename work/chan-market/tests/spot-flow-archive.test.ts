@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSpotFlowArchive} from '../../local-workbench/spot-flow-archive.mjs';
+import {evaluateSpotOrderFlow} from '../lib/spot-order-flow.ts';
+import type {BattleSnapshot} from '../lib/battle-tape.ts';
 
 const start=1_800_000_000;
 function sample(asOf=start,source='Binance'){
@@ -50,5 +52,21 @@ test('prunes data older than seven days and enforces a hard row cap',()=>{
     assert.equal(archive.read({symbol:'BTCUSDT',source:'Binance',before:now+1,limit:10}).rows.length,2);
     now+=7*24*60*60+1;
     assert.equal(archive.read({symbol:'BTCUSDT',source:'Binance',before:now+1,limit:10}).rows.length,0);
+  }finally{archive.close();}
+});
+
+test('archived snapshots replay through the same spot-flow evaluator without look-ahead',()=>{
+  let now=start;const archive=createSpotFlowArchive({filename:':memory:',now:()=>now});
+  try{
+    const original=sample();
+    assert.deepEqual(archive.append(original),{stored:true});
+    const row=archive.read({symbol:'BTCUSDT',source:'Binance',before:start+1,limit:10}).rows[0];
+    const replay={...row,currency:'USDT'} as BattleSnapshot;
+    const result=evaluateSpotOrderFlow(replay,row.asOf);
+    assert.equal(result.state,'aligned');
+    assert.equal(result.direction,'long');
+    assert.equal(result.asOf,row.asOf);
+    assert.equal(result.directionalBuckets,6);
+    assert.equal(evaluateSpotOrderFlow(replay,row.asOf-1).state,'unavailable');
   }finally{archive.close();}
 });
