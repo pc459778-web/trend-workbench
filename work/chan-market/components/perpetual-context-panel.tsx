@@ -2,6 +2,7 @@
 import {useCallback,useEffect,useState} from 'react';
 import {Activity,RefreshCw} from 'lucide-react';
 import type {Interval} from '@/lib/market-types';
+import {evaluateLongShortCrowding} from '@/lib/perpetual-long-short-crowding';
 type Venue='Binance'|'OKX';
 interface OiPoint {periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
 interface FundingPoint {settlementTime:number;predictedRate:number|null;realizedRate:number|null}
@@ -29,7 +30,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
    const fundingQuery=new URLSearchParams({venue,instrumentId,limit:'100'});
    const ratioSeries=venue==='OKX'?['global-accounts','top-accounts','top-positions'] as const:['global-accounts'] as const;
    const ratioRequests=ratioSeries.map(series=>{
-    const params=new URLSearchParams({venue,instrumentId,period:periodMap[interval],limit:'30',series});
+    const params=new URLSearchParams({venue,instrumentId,period:periodMap[interval],limit:'100',series});
     return fetch('/api/perpetual/long-short-ratio?'+params,{cache:'no-store',signal});
    });
    const [oiResponse,fundingResponse,...ratioResponses]=await Promise.all([
@@ -63,7 +64,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
     <div><span>未平仓量 · USD · {venue} · OI周期 {oi?.period??'等待数据'}</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<6?'有效连续样本不足 6 条，暂不计算变化率':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
     <div><span>最近已结算资金费率</span><strong>{formatRate(latestFunding?.realizedRate??null)}</strong><small>预测/发布值：{formatRate(latestFunding?.predictedRate??null)}</small></div>
    </div>
-   <div className="perpetual-ratio-grid">{ratios.map((result)=>{const point=result.points.at(-1);const series=result.series??point?.series??'global-accounts';return <div key={series}><span>{ratioLabels[series]}</span><strong>{point?point.ratio.toFixed(3)+' : 1':'—'}</strong><small>{point?.longShare===null||point?.longShare===undefined?'占比不可用':`多头 ${ (point.longShare*100).toFixed(1)}% · 空头 ${((point.shortShare??0)*100).toFixed(1)}%`}</small><small>{point?.shareBasis==='derived_from_ratio'?'占比由比值换算':point?'交易所返回占比':'等待数据'}</small>{result.gapCount? <small>历史缺口 {result.gapCount} 处</small>:null}{result.latestAgeSeconds!==null&&result.latestAgeSeconds!==undefined?<small>{result.stale?'过期 · ':''}数据距今 {Math.floor(result.latestAgeSeconds/60)} 分钟</small>:null}</div>;})}{venue==='Binance'&&<div><span>大户账户/持仓比例</span><strong>未接入</strong><small>交易所接口需要 API Key；当前只使用免密公开数据。</small></div>}</div>
+   <div className="perpetual-ratio-grid">{ratios.map((result)=>{const point=result.points.at(-1);const series=result.series??point?.series??'global-accounts';const crowding=evaluateLongShortCrowding(result.points,{venue,instrumentId:venue==='Binance'?symbol:symbol.replace(/USDT$/,'-USDT-SWAP'),series,expectedIntervalSeconds:result.expectedIntervalSeconds??300,latestAgeSeconds:result.latestAgeSeconds??null,stale:result.stale??true});const crowdingLabel=crowding.state==='crowded_long'?'历史高位·多头拥挤':crowding.state==='crowded_short'?'历史低位·空头拥挤':crowding.state==='neutral'?'历史常见区间':crowding.state==='insufficient'?'样本不足':'不可用';return <div key={series}><span>{ratioLabels[series]}</span><strong>{point?point.ratio.toFixed(3)+' : 1':'—'}</strong><small>{point?.longShare===null||point?.longShare===undefined?'占比不可用':`多头 ${ (point.longShare*100).toFixed(1)}% · 空头 ${((point.shortShare??0)*100).toFixed(1)}%`}</small><small>{point?.shareBasis==='derived_from_ratio'?'占比由比值换算':point?'交易所返回占比':'等待数据'}</small><small>拥挤诊断：{crowdingLabel}{crowding.percentile===null?'':` · ${crowding.percentile.toFixed(1)}分位`}</small><small>{crowding.trend==='rising'?'近6样本上升':crowding.trend==='falling'?'近6样本下降':crowding.trend==='flat'?'近6样本变化较小':'趋势样本不足'}</small><small>{crowding.reason}</small>{result.gapCount? <small>历史缺口 {result.gapCount} 处</small>:null}{result.latestAgeSeconds!==null&&result.latestAgeSeconds!==undefined?<small>{result.stale?'过期 · ':''}数据距今 {Math.floor(result.latestAgeSeconds/60)} 分钟</small>:null}</div>;})}{venue==='Binance'&&<div><span>大户账户/持仓比例</span><strong>未接入</strong><small>交易所接口需要 API Key；当前只使用免密公开数据。</small></div>}</div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
    {error&&<p className="perpetual-context-note">{error}</p>}
    {oi?.warnings.map((warning,i)=><p className="perpetual-context-note" key={'oi-'+i}>{warning}</p>)}
@@ -71,7 +72,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
    {venue==='OKX'&&<p className="perpetual-context-note">OKX 历史 OI 时间戳语义尚未确认，不参与价格/OI 对齐评分。</p>}
    {oi?.limited&&<p className="perpetual-context-note">已达到接口返回数量上限，历史窗口可能不完整。</p>}
    {oi&&oi.gapCount!==undefined&&oi.gapCount>0&&<p className="perpetual-context-note">OI 历史存在 {oi.gapCount} 处时间缺口，估算缺失 {oi.missingSlots??0} 个周期；不插值、不拼接变化率。</p>}
-   <p className="perpetual-context-note">账户多空比统计净多/净空账户比例，不等于资金量；大户账户比与大户持仓比是不同统计口径。它们均为情绪背景，不单独构成交易信号。OKX 多空比时间戳语义尚未确认，不与K线精确对齐；卡片显示的是原始时间戳距今时长，不能视为已验证的周期结束时间。</p>
+   <p className="perpetual-context-note">账户多空比统计净多/净空账户比例，不等于资金量；大户账户比与大户持仓比是不同统计口径。拥挤诊断至少需要100条同口径、连续样本，按该合约自身历史分位计算，不使用跨币种固定阈值；它们均为情绪背景，不单独构成交易信号。OKX 多空比时间戳语义尚未确认，不与K线精确对齐；卡片显示的是原始时间戳距今时长，不能视为已验证的周期结束时间。</p>
   </>}
  </section>;
 }
