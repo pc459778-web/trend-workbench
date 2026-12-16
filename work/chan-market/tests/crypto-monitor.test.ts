@@ -14,6 +14,7 @@ test('confirmed long signal requires a close crossing the trigger inside the zon
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:99.99}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:102.01}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:100.5,lastClose:101.5}),false,'an earlier crossing must not remain active on later candles');
 });
 
 test('confirmed short signal requires a close crossing the trigger inside the zone',()=>{
@@ -22,6 +23,7 @@ test('confirmed short signal requires a close crossing the trigger inside the zo
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:100.01}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:97.99}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:99.5,lastClose:98.5}),false,'an earlier breakdown must not remain active on later candles');
 });
 
 test('invalid, neutral and malformed zones never create a signal',()=>{
