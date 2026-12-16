@@ -51,8 +51,10 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
             for(const candidate of newSignals){
               const title=`${candidate.symbol} ${candidate.interval} ${candidate.side==='long'?'偏多':'偏空'}新信号`;
               const body=`${familyLabel(candidate.family)} · 证据分 ${candidate.score}/${candidate.coveragePct}% · 风险回报 1:${candidate.riskReward.toFixed(2)}`;
-              const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`,renotify:false});
-              notice.onclick=()=>{window.focus();document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'});notice.close();};
+              try{
+                const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`,renotify:false});
+                notice.onclick=()=>{window.focus();document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'});notice.close();};
+              }catch{setNotificationPermission('unsupported');}
             }
           }
           setCandidateRows(previous=>({...previous,[key]:snapshot.candidates??[]}));
