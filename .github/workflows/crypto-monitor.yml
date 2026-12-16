@@ -3,6 +3,12 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      test_push:
+        description: '仅发送一条手机测试通知，不扫描市场'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -29,7 +35,14 @@ jobs:
       - name: Install dependencies
         working-directory: work/chan-market
         run: npm ci
+      - name: Send manual phone test notification
+        if: ${{ inputs.test_push }}
+        working-directory: work/chan-market
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node --experimental-strip-types scripts/test-phone-push.ts
       - name: Scan multiple crypto markets
+        if: ${{ !inputs.test_push }}
         working-directory: work/chan-market
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
