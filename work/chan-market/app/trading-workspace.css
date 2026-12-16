@@ -472,3 +472,73 @@
   .trading-workspace .watch-candidate { padding: 10px; }
   .trading-workspace .watch-candidate-metrics span { font-size: 9px; }
 }
+
+/* AI analysis rail: make structural evidence cards read like a cohesive command console. */
+.trading-workspace .analysis-rail > .panel,
+.trading-workspace .outlook-panel {
+  border: 1px solid #2d3c5e; border-radius: 12px;
+  background: linear-gradient(150deg, rgb(19 29 49 / 98%), rgb(11 20 36 / 98%));
+  box-shadow: 0 9px 24px rgb(0 0 0 / 17%), inset 0 1px 0 rgb(192 201 255 / 4%);
+}
+.trading-workspace .analysis-rail .card-top {
+  padding-bottom: 9px; border-bottom: 1px solid rgb(132 148 193 / 15%);
+}
+.trading-workspace .analysis-rail .card-top > span:first-child {
+  color: #d8d4ff; font-size: 12px; font-weight: 750; letter-spacing: .02em;
+}
+.trading-workspace .analysis-rail .mini-tag,
+.trading-workspace .analysis-rail .sample-n {
+  border: 1px solid rgb(155 140 255 / 25%); border-radius: 5px;
+  background: rgb(117 101 226 / 12%); color: #c9c0ff; padding: 2px 6px;
+  font-size: 9px;
+}
+.trading-workspace .bias-card .bias-label { color: #e3eaff; font-size: 12px; }
+.trading-workspace .bias-card .bias-label small { color: var(--muted-foreground); }
+.trading-workspace .bias-card .bias-numbers strong { font-size: 23px; font-weight: 760; }
+.trading-workspace .bias-card .bias-bar {
+  height: 7px; overflow: hidden; border-radius: 99px; background: #27334c;
+}
+.trading-workspace .bias-card .bias-bar span:first-child { background: linear-gradient(90deg,#2fc8a9,#6fe5c7); }
+.trading-workspace .bias-card .bias-bar span:last-child { background: linear-gradient(90deg,#ff9aab,#f15f83); }
+.trading-workspace .bias-card .bias-note,
+.trading-workspace .analysis-rail .micro-copy { color: var(--muted-foreground); font-size: 10px; }
+.trading-workspace .factor-list .factor { color: #b8c5df; font-size: 10px; }
+.trading-workspace .factor-list .factor-track { background: #202d45; border-radius: 99px; overflow: hidden; }
+.trading-workspace .center-card .structure-stats > div {
+  border: 1px solid rgb(132 148 193 / 15%); border-radius: 8px;
+  background: rgb(8 17 31 / 35%); padding: 8px;
+}
+.trading-workspace .center-card .structure-stats small { color: var(--muted-foreground); font-size: 9px; }
+.trading-workspace .center-card .structure-stats b { color: #e4eaff; font-size: 18px; }
+.trading-workspace .center-card .boundary {
+  border-bottom-color: rgb(132 148 193 / 13%); color: #aebbd5; font-size: 10px;
+}
+.trading-workspace .center-card .boundary strong { color: #e0e7fa; }
+.trading-workspace .sample-card .sample-bar { height: 8px; border-radius: 99px; overflow: hidden; background: #202d45; }
+.trading-workspace .sample-card .sample-values { font-size: 10px; color: #b9c5dd; }
+.trading-workspace .sample-card .sample-confidence {
+  border: 1px solid rgb(255 210 124 / 18%); border-radius: 7px;
+  background: rgb(255 210 124 / 6%); color: #e7c98f; padding: 7px 8px; font-size: 9px;
+}
+.trading-workspace .outlook-panel { padding: 14px; }
+.trading-workspace .outlook-heading { border-bottom-color: rgb(132 148 193 / 16%); }
+.trading-workspace .outlook-tabs button { color: #aab8d4; font-size: 11px; }
+.trading-workspace .outlook-tabs button.active {
+  color: #d8d1ff; border-bottom-color: #a99aff;
+}
+.trading-workspace .outlook-tabs button span { color: #8e9fbd; }
+.trading-workspace .scenario {
+  border: 1px solid rgb(132 148 193 / 20%); border-radius: 10px;
+  background: linear-gradient(145deg, rgb(104 114 172 / 9%), rgb(8 18 32 / 45%));
+}
+.trading-workspace .scenario-title h3 { color: #e4eaff; font-size: 12px; }
+.trading-workspace .scenario-line > span,
+.trading-workspace .scenario-invalidation { color: #9cacc9; font-size: 10px; }
+.trading-workspace .scenario-line p { color: #d0daef; font-size: 11px; }
+.trading-workspace .scenario-footer { border-top-color: rgb(132 148 193 / 14%); color: var(--muted-foreground); font-size: 9px; }
+@media (max-width: 700px) {
+  .trading-workspace .analysis-rail > .panel,
+  .trading-workspace .outlook-panel { border-radius: 10px; }
+  .trading-workspace .outlook-panel { padding: 11px; }
+  .trading-workspace .bias-card .bias-numbers strong { font-size: 20px; }
+}
