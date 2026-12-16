@@ -8,6 +8,7 @@ import { createHistoryCache } from './history-cache.mjs';
 import { analyzeConsensus } from './ai-consensus.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
+import { detectSupportResistance } from './support-resistance.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -43,22 +44,23 @@ async function readJsonBody(req,maxBytes=8192){
   try{return JSON.parse(body||'{}');}catch{throw new MarketError('请求必须是有效JSON。',400);}
 }
 function urlPath(req){try{return new URL(req.url||'/',origin||'http://127.0.0.1').pathname;}catch{return '';}}
-function percentile(values,p){const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.min(sorted.length-1,Math.max(0,Math.floor((sorted.length-1)*p)))];}
 function buildAiEvidence(data,perpetual){
   const candles=data.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if(candles.length<30)throw new MarketError('有效已收盘K线不足30根，暂不进行大模型研判。',422);
   const last=candles.at(-1),recent=candles.slice(-20),prior=candles.slice(-50,-20);
-  const highs=recent.map(c=>c.high),lows=recent.map(c=>c.low),closes=candles.slice(-21).map(c=>c.close);
+  const closes=candles.slice(-21).map(c=>c.close);
   const returns=closes.slice(1).map((v,i)=>(v/closes[i]-1)*100);
   const avg=(a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
   const recentVol=avg(recent.map(c=>c.volume)),priorVol=avg(prior.map(c=>c.volume));
-  const support=percentile(lows,.15),resistance=percentile(highs,.85);
+  const levels=detectSupportResistance(candles);
+  const support=levels?.support??null,resistance=levels?.resistance??null;
   const technicalEvidence=[
-    `最近20根已收盘K线区间支撑参考=${support}，压力参考=${resistance}（分位数估算，不是保证有效的价位）`,
+    support? `确认摆动低点支撑区=${support.low}–${support.high}；中位=${support.midpoint}；触及次数=${support.touches}；强度=${support.strength}/100` : '未识别到满足重复触及条件的有效支撑区；不得臆造支撑价位。',
+    resistance? `确认摆动高点压力区=${resistance.low}–${resistance.high}；中位=${resistance.midpoint}；触及次数=${resistance.touches}；强度=${resistance.strength}/100` : '未识别到满足重复触及条件的有效压力区；不得臆造压力价位。',
+    `支撑压力计算ATR=${levels?.atr??'不可用'}；级别时间戳=${levels?.asOf??'不可用'}`,
     `最近20根收盘价变化=${((last.close/recent[0].close-1)*100).toFixed(3)}%`,
     `最近20根平均成交量=${recentVol}；此前30根平均成交量=${priorVol}；量能比=${priorVol>0?(recentVol/priorVol).toFixed(3):'不可用'}`,
     `最近20根单根收益率均值=${avg(returns).toFixed(4)}%；收益率样本数=${returns.length}`,
-    `最近20根最高价=${Math.max(...highs)}；最低价=${Math.min(...lows)}`,
   ];
   return {symbol:data.instrument.symbol,timeframe:data.interval,asOf:Date.parse(data.asOf)||Date.now(),snapshot:{market:'crypto',source:data.source,delayNotice:data.delayNotice,lastCandle:{time:last.time,open:last.open,high:last.high,low:last.low,close:last.close,volume:last.volume},candlesUsed:candles.length,supportReference:support,resistanceReference:resistance,perpetual:perpetual??null,warnings:[...data.warnings,...(perpetual?.warnings??[])]},technicalEvidence};
 }
