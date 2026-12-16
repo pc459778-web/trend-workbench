@@ -228,7 +228,8 @@ function HomeContent(){
   },[candles,penMode,live,planKey,analysisContext,pendingContext]);
   // Legacy plan sessions are read-only archives; forward outlooks have a separate observation journal.
   const analysis=useMemo(()=>rawAnalysis?translateAnalysis(rawAnalysis,language):null,[rawAnalysis,language]);
-  const comprehensiveAssessment=useMemo(()=>buildComprehensiveAssessment({analysis:rawAnalysis,candles,market:selected.market,interval,asOf:candles.at(-1)?.time??null}),[rawAnalysis,candles,selected.market,interval]);
+  const assessmentPrice=replay===null?(quote?.price??(push.streaming?push.candles?.at(-1)?.close??null:null)):null;
+  const comprehensiveAssessment=useMemo(()=>buildComprehensiveAssessment({analysis:rawAnalysis,candles,market:selected.market,interval,asOf:candles.at(-1)?.time??null,observedPrice:assessmentPrice}),[rawAnalysis,candles,selected.market,interval,assessmentPrice]);
   const strokeCenters=useMemo(()=>rawAnalysis?buildStrokeCenters(rawAnalysis.strokes):[],[rawAnalysis]);
   const rawForecast=useMemo(()=>rawAnalysis&&data?buildForecast(candles,rawAnalysis,{market:data.instrument.market,symbol:data.instrument.symbol,interval:data.interval,source:data.source,adjustment:data.adjustment,...(live?{asOf:cutoff}:{})}):null,[rawAnalysis,data,candles,live,cutoff]);
   const health=useMemo(()=>getFeedHealth(data,{nowMs:healthClock,lastSuccessAtMs:feedSuccess?.key===selectionKey?feedSuccess.at:undefined,error}),[data,healthClock,feedSuccess,selectionKey,error]);
