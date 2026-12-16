@@ -6,10 +6,11 @@ import { availableForecastCandles, buildForecast, marketSnapshotCutoff } from '.
 import { getFeedHealth, type FeedHealth } from './feed-health.ts';
 import { higherInterval } from './timeframe-context.ts';
 import { deriveHigherFromPrimary } from './higher-from-primary.ts';
+import { scanShortTermCandidates, type SignalCandidate } from './short-term-candidate-scan.ts';
 
 export const MAX_WATCH_INSTRUMENTS=12;
 export const WATCH_POLL_MS=60000;
-export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth}
+export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[]}
 export interface WatchRow {
   instrument:Instrument;interval:Interval;state:'waiting'|'loading'|'ready'|'error';
   health?:FeedHealth;price?:number;source?:string;checkedAtMs?:number;error?:string;
@@ -68,10 +69,14 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const derived=deriveHigherFromPrimary(snapshot);
       const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:derived?{interval:higher,status:'ready',data:derived}:{interval:higher,status:higher?'error':'none'}}});
       const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
+      const candidates=(interval==='5m'||interval==='15m')
+        ?scanShortTermCandidates({symbol:instrument.symbol,interval,candles:snapshot.candles,
+          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[]})
+        :undefined;
       if(!active||epoch!==generation||controller.signal.aborted)return;
       lastGood.set(key,{data:snapshot,at});
       status({instrument,interval,state:'ready',health,price:snapshot.candles.at(-1)?.close,source:snapshot.source,checkedAtMs:at},epoch);
-      options.onSnapshot({data:snapshot,analysis,forecast,health});
+      options.onSnapshot({data:snapshot,analysis,forecast,health,...(candidates?{candidates}:{})});
     }catch(error) {
       if(!active||epoch!==generation)return;
       const message=controller.signal.aborted?'行情请求超时':error instanceof Error?error.message:'行情请求失败';
