@@ -113,7 +113,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const components=[{value:structure,weight:35},{value:relVol>=1.5?1:relVol>=1?0.6:0.25,weight:20}];
     const indicator=technical.latest;
     let technicalScore:number|null=null;
-    if(technical.status==='ready'&&indicator?.ema9!==null&&indicator?.ema21!==null&&indicator?.ema55!==null&&indicator?.rsi14!==null&&indicator?.bollinger){
+    if(technical.status==='ready'&&indicator&&indicator.ema9!==null&&indicator.ema21!==null&&indicator.ema55!==null&&indicator.rsi14!==null&&indicator.bollinger){
       const trendAligned=side==='long'?technical.trend==='bullish':technical.trend==='bearish';
       const trendOpposed=side==='long'?technical.trend==='bearish':technical.trend==='bullish';
       const emaScore=trendAligned?1:trendOpposed?0:0.5;
