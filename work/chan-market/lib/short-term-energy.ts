@@ -23,6 +23,7 @@ export interface ShortTermEnergyResult {
   status: 'ready' | 'insufficient' | 'invalid';
   direction: 'up' | 'down' | 'mixed' | 'unknown';
   score: number | null;
+  coveragePct: number;
   scoreMeaning: 'evidence_alignment_not_win_probability';
   sampleCount: number;
   latestCloseTime: number | null;
@@ -58,7 +59,7 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
     || !Number.isFinite(bar.volume) || bar.volume < 0
     || !Number.isFinite(bar.high) || !Number.isFinite(bar.low)
     || bar.high < bar.low)) {
-    return { ...base, status: 'invalid', direction: 'unknown', score: null,
+    return { ...base, status: 'invalid', direction: 'unknown', score: null, coveragePct: 0,
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
@@ -115,9 +116,9 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
   if (relativeVolume !== null) components.push({ value: clamp(relativeVolume / 1.5, 0, 1), weight: 20 });
   if (flowDirection !== null) components.push({ value: flowDirection === 'mixed' ? 0.5 : flowDirection === priceDirection ? 1 : 0, weight: 25 });
   if (oiDirection !== null) components.push({ value: oiDirection === priceDirection ? 1 : 0.5, weight: 20 });
-  const score = Math.round(components.reduce((sum, part) => sum + part.value * part.weight, 0)
-    / components.reduce((sum, part) => sum + part.weight, 0) * 100);
+  const score = Math.round(components.reduce((sum, part) => sum + part.value * part.weight, 0));
+  const coveragePct = components.reduce((sum, part) => sum + part.weight, 0);
   if (direction === 'mixed') evidence.push('价格与主动成交方向不一致或价格处于横盘状态，方向确认不足。');
   return { ...base, status: 'ready', direction, score, priceChangePct, relativeVolume,
-    takerImbalance, oiChangePct, oiAligned };
+    takerImbalance, oiChangePct, oiAligned, coveragePct };
 }
