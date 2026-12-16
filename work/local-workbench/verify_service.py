@@ -22,6 +22,74 @@ def read_local(port, path):
         conn.close()
 
 
+def audit_series(samples, interval_seconds, basis_key=None):
+    """Return a transparent integrity summary without treating sparse evidence as complete."""
+    times = [sample.get("time") for sample in samples]
+    numeric = [value for value in times if isinstance(value, (int, float))]
+    ordered = numeric == sorted(numeric)
+    unique = len(set(numeric)) == len(numeric)
+    off_grid = sum(1 for value in numeric if value <= 0 or value % interval_seconds != 0)
+    missing_slots = 0
+    for left, right in zip(numeric, numeric[1:]):
+        steps = round((right - left) / interval_seconds)
+        if steps > 1:
+            missing_slots += steps - 1
+    basis_counts = {}
+    if basis_key:
+        for sample in samples:
+            basis = sample.get(basis_key, "missing")
+            basis_counts[basis] = basis_counts.get(basis, 0) + 1
+    latest_age_seconds = round(time.time() - max(numeric), 1) if numeric else None
+    return {
+        "rows": len(samples),
+        "ordered": ordered,
+        "unique_timestamps": unique,
+        "off_interval_grid": off_grid,
+        "missing_slots_between_rows": missing_slots,
+        "latest_sample_age_seconds": latest_age_seconds,
+        "timestamp_basis": basis_counts,
+    }
+
+
+def audit_perpetual_metrics(metrics, venue, interval_seconds):
+    flow = metrics["flow"]
+    oi = metrics["openInterest"]
+    flow_audit = audit_series(flow, interval_seconds)
+    oi_audit = audit_series(oi, interval_seconds, "timestampBasis")
+    assert flow_audit["ordered"] and flow_audit["unique_timestamps"]
+    assert oi_audit["ordered"] and oi_audit["unique_timestamps"]
+    assert flow_audit["off_interval_grid"] == 0
+    assert oi_audit["off_interval_grid"] == 0
+    for sample in flow:
+        assert sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
+    for sample in oi:
+        assert sample["openInterestUsd"] > 0
+    if venue == "OKX USDT-SWAP":
+        assert all(sample["timestampBasis"] == "unknown" for sample in oi)
+        if oi:
+            assert metrics["status"] != "ready"
+            assert any("时间戳" in warning or "timestamp" in warning.lower() for warning in metrics["warnings"])
+    else:
+        assert all(sample["timestampBasis"] == "candle_close" for sample in oi)
+    if metrics["status"] == "ready":
+        assert len(flow) >= 1 and len(oi) >= 2 and metrics["fundingRate"] is not None
+        assert all(sample["timestampBasis"] != "unknown" for sample in oi)
+    as_of_age = round(time.time() - metrics["asOf"] / 1000, 1)
+    report = {
+        "venue": venue,
+        "symbol": metrics["symbol"],
+        "interval": metrics["interval"],
+        "status": metrics["status"],
+        "response_age_seconds": as_of_age,
+        "funding_rate_present": metrics["fundingRate"] is not None,
+        "flow": flow_audit,
+        "open_interest": oi_audit,
+        "warnings": metrics["warnings"],
+    }
+    print("DERIVATIVES_AUDIT " + json.dumps(report, ensure_ascii=False, sort_keys=True))
+    return report
+
+
 def check_server(resources, host_node, check_feed):
     process = subprocess.Popen(
         [host_node, str(resources / "server.mjs"), "--port", "0", "--announce-ready"],
@@ -71,15 +139,7 @@ def check_server(resources, host_node, check_feed):
                 assert metrics["interval"] == "5m" and metrics["status"] in ("ready", "partial", "unavailable")
                 assert isinstance(metrics["asOf"], (int, float))
                 assert isinstance(metrics["flow"], list) and isinstance(metrics["openInterest"], list)
-                for sample in metrics["flow"]:
-                    assert sample["time"] > 0 and sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
-                for sample in metrics["openInterest"]:
-                    assert sample["time"] > 0 and sample["openInterestUsd"] > 0
-                    assert sample["timestampBasis"] == "candle_close"
-                if metrics["status"] == "ready":
-                    assert metrics["flow"] and len(metrics["openInterest"]) >= 2
-                    assert metrics["fundingRate"] is not None
-                print(f"Perpetual metrics: {metrics['status']}, flow={len(metrics['flow'])}, OI={len(metrics['openInterest'])}")
+                audit_perpetual_metrics(metrics, "Binance USDⓈ-M", 300)
                 okx = json.loads(read_local(port, "/api/perpetual-metrics?symbol=BTCUSDT&interval=5m&venue=okx"))
                 assert okx["symbol"] == "BTCUSDT" and okx["venue"] == "OKX USDT-SWAP"
                 assert okx["interval"] == "5m" and okx["status"] in ("ready", "partial", "unavailable")
@@ -89,21 +149,8 @@ def check_server(resources, host_node, check_feed):
                 oi_times = [sample["time"] for sample in okx["openInterest"]]
                 assert flow_times == sorted(set(flow_times)) and all(t > 0 and t % 300 == 0 for t in flow_times)
                 assert oi_times == sorted(set(oi_times)) and all(t > 0 and t % 300 == 0 for t in oi_times)
-                for sample in okx["flow"]:
-                    assert sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
-                for sample in okx["openInterest"]:
-                    assert sample["openInterestUsd"] > 0 and sample["timestampBasis"] == "unknown"
-                # OKX Rubik docs do not define OI ts as candle-open or candle-close.
-                # Until a live sample validates the boundary, unknown OI must never
-                # promote the feed to ready or enter energy scoring.
-                if okx["openInterest"]:
-                    assert okx["status"] != "ready"
-                    assert any("时间戳" in warning or "timestamp" in warning.lower() for warning in okx["warnings"])
-                if okx["status"] == "ready":
-                    assert len(okx["flow"]) >= 5 and len(okx["openInterest"]) >= 2
-                    assert all(sample["timestampBasis"] != "unknown" for sample in okx["openInterest"])
-                    assert okx["fundingRate"] is not None
-                print(f"OKX perpetual metrics: {okx['status']}, flow={len(okx['flow'])}, OI={len(okx['openInterest'])}")
+                # OKX Rubik OI timestamps remain unknown until the boundary is validated.
+                audit_perpetual_metrics(okx, "OKX USDT-SWAP", 300)
         finally:
             session.close()
             lease.close()
