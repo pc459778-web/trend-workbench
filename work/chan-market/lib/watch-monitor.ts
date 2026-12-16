@@ -22,7 +22,7 @@ export interface WatchMonitorOptions {
   watchlist:Instrument[];interval:Interval;onSnapshot:(snapshot:WatchSnapshot)=>void;
   onStatus?:(row:WatchRow)=>void;
   fetcher?:(url:string,init:{signal:AbortSignal})=>Promise<Response>;
-  now?:()=>number;pollMs?:number;
+  now?:()=>number;pollMs?:number;perpetualVenue?:'binance'|'okx';
   setTimer?:(callback:()=>void,ms:number)=>Timer;clearTimer?:(timer:Timer)=>void;
 }
 export function selectWatchInstruments(watchlist:Instrument[]):Instrument[] {
@@ -41,6 +41,7 @@ export function selectWatchInstruments(watchlist:Instrument[]):Instrument[] {
 export function createWatchMonitor(options:WatchMonitorOptions) {
   const instruments=selectWatchInstruments(options.watchlist),interval=options.interval;
   const fetcher=options.fetcher??((url,init)=>fetch(url,init)),now=options.now??Date.now;
+  const perpetualVenue=options.perpetualVenue??'binance';
   const schedule=options.setTimer??setTimeout,cancel=options.clearTimer??clearTimeout;
   const pollMs=Math.max(WATCH_POLL_MS,Number.isFinite(options.pollMs)?options.pollMs!:WATCH_POLL_MS);
   const controllers=new Set<AbortController>(),timers=new Set<Timer>();
@@ -75,12 +76,12 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const shortCrypto=health.allowSignals&&instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&(interval==='5m'||interval==='15m');
       if(shortCrypto){
         try{
-          const response=await fetcher(`/api/perpetual-metrics?symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}`,{signal:controller.signal});
+          const response=await fetcher(`/api/perpetual-metrics?symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}&venue=${perpetualVenue}`,{signal:controller.signal});
           if(response.ok){
             const value=await response.json() as PerpetualMetrics;
             const metricsAgeMs=at-value.asOf;
             const maxMetricsAgeMs=(interval==='5m'?300:900)*2000;
-            if(value.symbol===instrument.symbol&&value.venue==='Binance USDⓈ-M'&&value.interval===interval
+            if(value.symbol===instrument.symbol&&value.venue===(perpetualVenue==='okx'?'OKX USDT-SWAP':'Binance USDⓈ-M')&&value.interval===interval
               &&['ready','partial','unavailable'].includes(value.status)
               &&Number.isFinite(value.asOf)&&metricsAgeMs>=-60000&&metricsAgeMs<=maxMetricsAgeMs
               &&Array.isArray(value.flow)&&Array.isArray(value.openInterest)){
