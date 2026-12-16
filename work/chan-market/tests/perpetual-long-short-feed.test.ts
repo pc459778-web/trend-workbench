@@ -39,3 +39,10 @@ test('detects gaps in public ratio history',async()=>{
  ]})});
  assert.equal(result.gapCount,1);assert.equal(result.missingSlots,1);
 });
+
+test('marks ratios stale when the latest observation exceeds two source periods',async()=>{
+ const staleBinance=await fetchBinanceGlobalLongShortRatio({instrumentId:'BTCUSDT',period:'5m',asOf,fetcher:fakeFetch([{symbol:'BTCUSDT',timestamp:(asOf-1201)*1000,longShortRatio:'1',longAccount:'0.5',shortAccount:'0.5'}])});
+ assert.equal(staleBinance.stale,true);assert.ok((staleBinance.latestAgeSeconds??0)>600);assert.ok(staleBinance.warnings.some(x=>x.includes('过期')));
+ const freshOkx=await fetchOkxLongShortRatio({instrumentId:'BTC-USDT-SWAP',period:'5m',asOf,fetcher:fakeFetch({code:'0',data:[[(asOf-300)*1000,'1']]})});
+ assert.equal(freshOkx.stale,false);assert.equal(freshOkx.latestAgeSeconds,300);
+});
