@@ -7,7 +7,7 @@ export function isConfirmedCloseTrigger(input: {
   lastHigh: number;
   lastLow: number;
   triggerPrice: number;
-  triggerRule?: 'close-above' | 'close-below' | 'touch-then-close-above' | 'touch-then-close-below';
+  triggerRule: 'close-above' | 'close-below' | 'touch-then-close-above' | 'touch-then-close-below';
   zoneLow: number;
   zoneHigh: number;
 }): boolean {
@@ -16,6 +16,7 @@ export function isConfirmedCloseTrigger(input: {
   if (lastHigh < Math.max(lastClose,lastLow) || lastLow > Math.min(lastClose,lastHigh)) return false;
   if ((direction !== 'long' && direction !== 'short') || zoneLow > zoneHigh) return false;
   if (triggerPrice < zoneLow || triggerPrice > zoneHigh) return false;
+  if (triggerRule !== 'close-above' && triggerRule !== 'close-below' && triggerRule !== 'touch-then-close-above' && triggerRule !== 'touch-then-close-below') return false;
   const retest = triggerRule === 'touch-then-close-above' || triggerRule === 'touch-then-close-below';
   if (direction === 'long' && triggerRule && triggerRule !== 'close-above' && triggerRule !== 'touch-then-close-above') return false;
   if (direction === 'short' && triggerRule && triggerRule !== 'close-below' && triggerRule !== 'touch-then-close-below') return false;
