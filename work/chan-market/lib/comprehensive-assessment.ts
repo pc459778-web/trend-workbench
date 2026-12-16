@@ -92,16 +92,19 @@ export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessm
   const totals = (side: 'long' | 'short') => evidence.reduce((sum,e) => sum + (e.direction === side ? e.weight : 0), 0);
   const bull = clamp(50 + totals('long') - totals('short') * 0.45, 0, 100);
   const bear = clamp(50 + totals('short') - totals('long') * 0.45, 0, 100);
-  const hasDirectionalEvidence = evidence.some(e => e.direction !== 'neutral' && e.weight > 0);
-  if (!hasDirectionalEvidence) return empty('当前可用证据没有明确方向，暂不强行评分。');
+  const directionalSources = new Set(evidence.filter(e => e.direction !== 'neutral' && e.weight > 0).map(e => e.source));
+  if (directionalSources.size < 2) return empty('独立方向证据不足两个来源，暂不输出多空评分。');
 
   const gap = Math.abs(bull - bear);
-  const decision: AssessmentDecision = gap < 12 ? 'WAIT' : bull > bear ? 'LONG' : 'SHORT';
+  const higherConflict = c?.higher.status === 'ready' && c.higher.direction !== 'neutral' &&
+    ((bull > bear && c.higher.direction === 'short') || (bear > bull && c.higher.direction === 'long'));
+  // A higher-timeframe contradiction must remain visible as WAIT; a weighted
+  // average must never silently wash out the larger-timeframe conflict.
+  const decision: AssessmentDecision = higherConflict ? 'WAIT' : gap < 12 ? 'WAIT' : bull > bear ? 'LONG' : 'SHORT';
   const riskReasons: string[] = [];
   if (candles.length < 60) riskReasons.push('历史样本偏短');
   if (c?.higher.status === 'stale' || c?.higher.status === 'mismatch' || c?.higher.status === 'error') riskReasons.push('高周期数据不可用或不匹配');
-  if (c?.higher.status === 'ready' && c.higher.direction !== 'neutral' &&
-      ((bull > bear && c.higher.direction === 'short') || (bear > bull && c.higher.direction === 'long'))) riskReasons.push('当前周期与高周期方向冲突');
+  if (higherConflict) riskReasons.push('当前周期与高周期方向冲突：综合结论降为观望，不以平均分掩盖冲突');
   if (c?.macd.status === 'ready' && c.macd.direction !== 'neutral' &&
       ((bull > bear && c.macd.direction === 'short') || (bear > bull && c.macd.direction === 'long'))) riskReasons.push('MACD 与综合方向冲突');
   if (analysis.warnings.length) riskReasons.push('结构分析存在数据或样本警告');
