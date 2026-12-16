@@ -6,7 +6,7 @@ import type {Market,Interval} from '@/lib/market-types';
 
 type Opinion={agentId:string;role:string;direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;reasons:string[];risks:string[];invalidation:string[]};
 type AiStatus={configuredModels:number;roles:string[];ready:boolean;warnings:string[]};
-type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string};
+type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR'|'RISK_BLOCKED';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string;riskGate?:{status:'PASS'|'BLOCKED'|'NOT_APPLICABLE';riskReward:number|null;stopDistanceAtr:number|null;reasons:string[];disclaimer:string}};
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
 export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
   const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
@@ -37,6 +37,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
       {result&&<>
         <div className="ai-result-head"><span className={result.status==='AGREED'?'ai-agreed':'ai-neutral'}>{result.status==='AGREED'?(result.direction==='LONG'?'多模型偏多':result.direction==='SHORT'?'多模型偏空':'中性'):'暂不形成方向'}</span><span>一致度 {result.agreement}% · 置信度 {result.confidence}</span></div>
         <p className="ai-summary">{result.summary}</p>
+        {result.riskGate&&<div className="ai-evidence"><b>独立风控：{result.riskGate.status==='PASS'?'通过基础过滤':result.riskGate.status==='BLOCKED'?'否决方向':'不适用'}</b>{result.riskGate.reasons.map((reason,i)=><p key={i}>{reason}</p>)}<small>{result.riskGate.disclaimer}</small></div>}
         <div className="ai-opinions">{result.opinions.map(o=><article key={o.agentId}><div><b>{roleNames[o.role]||o.role}</b><span className={o.direction==='LONG'?'positive':o.direction==='SHORT'?'negative':''}>{o.direction==='LONG'?'看多':o.direction==='SHORT'?'看空':'观望'} · {o.confidence}</span></div>{o.reasons.slice(0,2).map((r,i)=><p key={i}>{r}</p>)}{o.risks.length>0&&<small>风险：{o.risks.slice(0,2).join('；')}</small>}</article>)}</div>
         {result.evidence&&<details className="ai-evidence"><summary>行情证据与数据来源</summary><p>行情源：{result.evidence.source} · 合约能量：{result.evidence.perpetualStatus}</p>{result.evidence.technicalEvidence.map((x,i)=><p key={i}>{x}</p>)}</details>}
         {result.errors.length>0&&<p className="ai-muted">部分模型失败：{result.errors.map(x=>x.agentId).join('、')}</p>}
