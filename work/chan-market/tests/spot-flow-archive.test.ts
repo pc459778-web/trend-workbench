@@ -23,9 +23,9 @@ test('stores and replays bounded public spot snapshots for one venue and symbol'
     const result=archive.read({symbol:'BTCUSDT',source:'Binance',before:now+1,limit:20});
     assert.equal(result.reason,'ok');assert.equal(result.rows.length,2);
     assert.equal(result.rows[0].source,'Binance');assert.equal(result.rows[1].asOf,now);
-    assert.equal(result.rows[1].flow.windowSeconds,60);assert.equal(result.rows[1].flow.largest.price,100);
-    assert.equal(result.rows[1].book.bandBps,25);assert.equal(result.rows[1].book.bids,8);
-    assert.equal(result.rows[1].lastTrade.price,100.01);
+    assert.equal(result.rows[1].flow!.windowSeconds,60);assert.equal(result.rows[1].flow!.largest.price,100);
+    assert.equal(result.rows[1].book!.bandBps,25);assert.equal(result.rows[1].book!.bids,8);
+    assert.equal(result.rows[1].lastTrade!.price,100.01);
     assert.equal(archive.read({symbol:'BTCUSDT',source:'OKX',before:now+1}).rows.length,0);
   }finally{archive.close();}
 });
