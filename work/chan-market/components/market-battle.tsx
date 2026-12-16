@@ -11,6 +11,7 @@ import type {Analysis,Interval,Market} from '@/lib/market-types';
 import type {MarketForecast} from '@/lib/forecast-types';
 import BattleScenarios,{type BattleMode} from './battle-scenarios';
 import {priceText} from './terminal-chart';
+import {evaluateSpotOrderFlow} from '@/lib/spot-order-flow';
 
 interface Props {
   market:Market; symbol:string; interval:Interval; mode:BattleMode;
@@ -124,6 +125,8 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
   }
   const snap=enabled&&state.status==='ok'?state.data:undefined;
   const flow=snap?.flow,book=snap?.book;
+  const orderFlow=evaluateSpotOrderFlow(snap,Date.now()/1000);
+  const orderFlowLabel=orderFlow.state==='aligned'?t('成交与盘口同向','Flow and depth aligned'):orderFlow.state==='divergent'?t('成交与盘口背离','Flow-depth divergence'):orderFlow.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不可用','Unavailable');
   const battleActive=!!flow;
   useEffect(()=>{
     audio.setBattleActive(battleActive&&sound);
@@ -204,6 +207,20 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
           <small>{key==='bid'?t('买一','Best bid'):t('卖一','Best ask')} {priceText(key==='bid'?book.bestBid:book.bestAsk)} · {key==='bid'?book.bids:book.asks} {t('档','levels')}</small>
         </div>)}</div><p className="battle-caption">{book.limited?t('接口返回档位有限，以上为区间内已取得的挂单。','Depth is truncated. Totals include returned levels within the band.'):t('买卖中间价上下 0.25% 内的可见委托，挂单可随时撤销。','Visible orders within 0.25% of the midpoint. Orders may be cancelled.')}</p></>:
         <p className="battle-empty">{t('暂未取得同一来源的盘口快照。','Depth from the same venue is currently unavailable.')}</p>}
+      </section>}
+      {enabled&&<section className="battle-orderflow">
+        <div className="battle-section-head"><h3><Activity size={17}/>{t('真实现货资金力量','Spot order-flow confirmation')}</h3>
+          <b data-orderflow-state={orderFlow.state}>{orderFlowLabel}</b></div>
+        {orderFlow.state!=='unavailable'?<>
+          <div className="battle-orderflow-grid">
+            <div><span>{t('主动买入占比','Taker buy share')}</span><strong>{(orderFlow.takerBuyShare!*100).toFixed(1)}%</strong></div>
+            <div><span>{t('近价买盘深度占比','Near-price bid depth')}</span><strong>{(orderFlow.bidDepthShare!*100).toFixed(1)}%</strong></div>
+            <div><span>{t('买卖价差','Bid-ask spread')}</span><strong>{orderFlow.spreadBps!.toFixed(2)} bps</strong></div>
+            <div><span>{t('样本质量','Sample quality')}</span><strong>{orderFlow.sample==='partial'?t('部分样本','Partial'):t('完整样本','Complete')}</strong></div>
+          </div>
+          <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
+        </>:<p className="battle-empty">{orderFlow.reason}</p>}
+        <p className="battle-caption">{t('现货逐笔主动成交与 ±0.25% 可见盘口；不代表永续合约资金流，挂单可能撤销。','Spot taker prints and visible depth within ±0.25%; not perpetuals flow, and displayed orders can be cancelled.')}</p>
       </section>}
       <section className="battle-structure">
         <div className="battle-section-head"><h3>{interval} · {t('K线依据','Candle evidence')}</h3>
