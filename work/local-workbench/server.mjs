@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, scanBinanceUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
-import { analyzeConsensus } from './ai-consensus.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
 import { detectSupportResistance } from './support-resistance.mjs';
