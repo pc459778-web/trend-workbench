@@ -22,9 +22,8 @@ export interface ModelAgentConfig {
 }
 
 /**
- * Load model topology from TREND_AI_MODELS (JSON) and secrets from named
- * environment variables. The JSON config contains environment-variable names,
- * never API key values.
+ * Load model topology from TREND_AI_MODELS (JSON). Local-only mode never
+ * reads API keys and accepts only loopback Ollama-compatible endpoints.
  */
 export function loadModelAgents(
   serialized = process.env.TREND_AI_MODELS ?? '',
