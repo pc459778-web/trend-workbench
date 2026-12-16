@@ -6,7 +6,6 @@ import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSn
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import type { SignalCandidate } from '@/lib/short-term-candidate-scan';
-import './watch-candidates.css';
 
 export interface WatchMonitorProps {
   watchlist:Instrument[];interval:Interval;enabled?:boolean;
