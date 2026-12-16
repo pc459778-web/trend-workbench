@@ -48,17 +48,15 @@ async function renderHeader(language: 'zh' | 'en') {
 }
 
 for (const language of ['zh', 'en'] as const) {
-  test(`official header includes the product name, developer and community destinations (${language})`, async () => {
+  test(`official header keeps the product name and omits developer/community links (${language})`, async () => {
     const anchors = await renderHeader(language);
     // Expected official identities are independent of the application configuration.
-    const required = [
-      ['/', language === 'zh' ? '趋势判断工作台' : 'Trend Workbench'],
-      ['https://x.com/bi_9527zx', language === 'zh' ? '开发者（DeFi狙击手）' : 'Developer (DeFi狙击手)'],
-      ['https://t.me/jujishou9527', language === 'zh' ? '社区交流' : 'Community'],
-    ];
-    for (const [href, text] of required) {
-      assert.deepEqual(anchors.filter(link => link.href === href || link.text === text), [{href, text}],
-        `Missing or incorrect official header link for ${text} (${href}).`);
-    }
+    const productName = language === 'zh' ? '趋势判断工作台' : 'Trend Workbench';
+    assert.deepEqual(anchors.filter(link => link.href === '/'), [{href: '/', text: productName}],
+      'The workbench product link should remain in the header.');
+    assert.equal(anchors.some(link => link.href === 'https://x.com/bi_9527zx'), false,
+      'The developer link should be absent from the header.');
+    assert.equal(anchors.some(link => link.href === 'https://t.me/jujishou9527'), false,
+      'The community link should be absent from the header.');
   });
 }
