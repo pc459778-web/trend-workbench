@@ -25,7 +25,7 @@ test('notifies only newly observed fresh watch candidates and deduplicates each 
   gate.observe('crypto:BTCUSDT:5m',[existing],nowMs);
   const fresh=candidate('new');
   const filtered=candidate('filtered',{status:'filtered'});
-  const stale=candidate('stale',{asOf:1_800_000_000});
+  const stale=candidate('stale',{asOf:1_799_998_000});
   assert.deepEqual(gate.observe('crypto:BTCUSDT:5m',[existing,fresh,filtered,stale],nowMs).map(item=>item.id),['new']);
   assert.deepEqual(gate.observe('crypto:BTCUSDT:5m',[existing,fresh],nowMs),[]);
 });
