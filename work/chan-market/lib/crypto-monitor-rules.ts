@@ -48,7 +48,9 @@ export function cryptoMonitorNotificationId(parts: {
 }
 
 export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | null {
-  const closed = candles.filter(candle => !('closed' in candle) || (candle as {closed?: boolean}).closed !== false);
+  // The crypto adapters explicitly classify every candle. Unknown closure
+  // state is not sufficient evidence for an entry confirmation.
+  const closed = candles.filter(candle => 'closed' in candle && (candle as {closed?: boolean}).closed === true);
   if (closed.length < 2) return null;
   return [closed[closed.length - 2], closed[closed.length - 1]];
 }
