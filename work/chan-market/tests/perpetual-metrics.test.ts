@@ -102,7 +102,7 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
   assert.equal(result.flow[0].takerBuyBase,14);
   assert.equal(result.openInterest.length,2);
   assert.equal(result.openInterest[0].openInterestUsd,90000);
-  assert.equal(result.openInterest[0].timestampBasis,'candle_open');
+  assert.equal(result.openInterest[0].timestampBasis,'candle_close');
   assert.equal(result.fundingRate,0.0002);
   assert.equal(result.nextFundingTime,now+3600000);
   assert.ok(calls.some(url=>url.includes('unit=0')));
@@ -133,7 +133,7 @@ test('OKX drops unconfirmed and timestamp-mismatched flow/OI rows rather than sh
   assert.equal(result.flow.length,1);
   assert.equal(result.flow[0].time,t2/1000);
   assert.equal(result.openInterest.length,1);
-  assert.equal(result.openInterest[0].time,t2/1000);
+  assert.equal(result.openInterest[0].time,t2/1000+300);
   assert.ok(result.warnings.some(x=>x.includes('至少两根已收盘K线')));
 });
 
