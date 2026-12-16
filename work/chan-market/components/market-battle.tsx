@@ -217,6 +217,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
             <div><span>{t('近价买盘深度占比','Near-price bid depth')}</span><strong>{(orderFlow.bidDepthShare!*100).toFixed(1)}%</strong></div>
             <div><span>{t('买卖价差','Bid-ask spread')}</span><strong>{orderFlow.spreadBps!.toFixed(2)} bps</strong></div>
             <div><span>{t('样本质量','Sample quality')}</span><strong>{orderFlow.sample==='partial'?t('部分样本','Partial'):t('完整样本','Complete')}</strong></div>
+            <div><span>{t('10秒分桶同向数','Aligned 10s buckets')}</span><strong>{orderFlow.directionalBuckets}/{orderFlow.totalBuckets}</strong></div>
           </div>
           <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
         </>:<p className="battle-empty">{orderFlow.reason}</p>}
