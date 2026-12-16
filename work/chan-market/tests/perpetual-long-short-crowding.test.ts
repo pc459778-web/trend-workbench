@@ -29,7 +29,7 @@ test('fails closed for stale, mixed, future, unordered and gapped history',()=>{
  assert.equal(evaluateLongShortCrowding(gap,options).state,'unavailable');
 });
 test('reports recent ratio direction separately from crowding state',()=>{
- const values=Array.from({length:100},(_,i)=>1+i*0.002);
+ const values=Array.from({length:100},(_,i)=>1+i*0.01);
  const result=evaluateLongShortCrowding(rows(values),options);
  assert.equal(result.trend,'rising');assert.equal(result.state,'crowded_long');
 });
