@@ -25,6 +25,12 @@ test('detects a volatility expansion after a perfectly flat baseline',()=>{
  for(let i=145;i<157;i++)prices[i]=100+(i%2)*.1;
  assert.equal(classifySpotFlowRegime(rows(prices),156),'high_volatility');
 });
+test('ignores snapshots after the candidate timestamp',()=>{
+ const sample=rows(Array.from({length:157},(_,i)=>100+i*.01));
+ const baseline=classifySpotFlowRegime(sample,156);
+ const future=[...sample,...rows([500,1,900]).map((row,i)=>({...row,asOf:base+785+i*5,lastTrade:{time:base+785+i*5,price:row.lastTrade!.price}}))];
+ assert.equal(classifySpotFlowRegime(future,156),baseline);
+});
 test('returns unknown when history is insufficient or has gaps',()=>{
  const sample=rows(Array.from({length:30},(_,i)=>100+i*.01));
  assert.equal(classifySpotFlowRegime(sample,29),'unknown');
