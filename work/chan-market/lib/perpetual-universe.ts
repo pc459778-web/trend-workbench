@@ -16,7 +16,9 @@ const positive=(value:number)=>Number.isFinite(value)&&value>0;
 /** Read-only Binance USDⓈ-M universe scan. It never adds symbols to a user's watchlist. */
 export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)=>fetch(url,init),now:()=>number=Date.now){
   return async function scan(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number}={}):Promise<PerpetualUniverseCandidate[]>{
-    const limit=Math.max(1,Math.min(100,Math.floor(options.limit??100)));
+    const requestedLimit=options.limit??100;
+    if(!Number.isFinite(requestedLimit)||requestedLimit<1)throw new RangeError('合约扫描数量限制无效。');
+    const limit=Math.max(1,Math.min(100,Math.floor(requestedLimit)));
     const minVolume=options.minQuoteVolume24h??10_000_000;
     const minTrades=options.minTrades24h??500;
     if(!Number.isFinite(minVolume)||minVolume<0||!Number.isFinite(minTrades)||minTrades<0)throw new RangeError('合约扫描门槛无效。');
