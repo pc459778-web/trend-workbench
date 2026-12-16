@@ -327,6 +327,19 @@ function HomeContent(){
       <button className="add-symbol" onClick={()=>setSearchOpen(true)}><Search size={14}/>{t('搜索更多标的','Find instruments')} <span>/</span></button>
     </aside>
     <main className="workspace">
+      <section className="command-deck" aria-label={t('AI 行情驾驶舱','AI market command deck')}>
+        <div className="command-deck-heading">
+          <div className="command-deck-eyebrow"><span className="command-deck-pulse"/><span>AI MARKET INTELLIGENCE</span><span className="command-deck-separator">/</span><span>{t('智能行情驾驶舱','COMMAND DECK')}</span></div>
+          <h1>{t('洞察市场能量，追踪短期趋势','Read market energy. Track short-term trends.')}</h1>
+          <p>{displaySymbol(currentInstrument.symbol)} · {instrumentName(currentInstrument.name)} · {t(TIME_LABEL[interval],interval)} · {t('结构分析与风险监控','Structure analysis & risk monitoring')}</p>
+        </div>
+        <div className="command-deck-metrics">
+          <article><span>{t('当前市场','MARKET')}</span><strong>{t(MARKETS.find(m=>m.id===market)?.title||'加密货币',MARKETS.find(m=>m.id===market)?.en||'Crypto')}</strong><small>{marketVenueSuffix(currentInstrument.exchange,language)||'—'}</small></article>
+          <article><span>{t('AI 结构倾向','AI STRUCTURE BIAS')}</span><strong className={rawForecast?.direction==='long'?'deck-positive':rawForecast?.direction==='short'?'deck-negative':''}>{rawForecast?.status==='ready'?(rawForecast.direction==='long'?t('偏多','Bullish'):rawForecast.direction==='short'?t('偏空','Bearish'):t('中性','Neutral')):t('等待证据','Awaiting data')}</strong><small>{rawForecast?.status==='ready'?t('基于当前已收盘数据','Based on completed bars'):t('不生成虚假信号','No synthetic signals')}</small></article>
+          <article><span>{t('我的自选','WATCHLIST')}</span><strong>{watchlist.length}<i> / 100</i></strong><small>{t('已保存标的','Saved instruments')}</small></article>
+          <article><span>{t('行情连接','FEED STATUS')}</span><strong className={health.state==='error'||health.state==='stale'?'deck-negative':health.state==='healthy'?'deck-positive':''}>{health.state==='healthy'?t('正常','Healthy'):health.state==='stale'?t('过期','Stale'):health.state==='error'?t('异常','Error'):health.state==='closed'?t('休市','Closed'):health.state==='loading'?t('连接中','Connecting'):t('待确认','Checking')}</strong><small>{connectionLabel}</small></article>
+        </div>
+      </section>
       <div className="workspace-grid">
         <section className={`chart-panel panel${focused?' chart-focused':''}`}>
           <div className="quote-heading trading-quote"><div className="instrument-identity"><span className={`asset-big ${market}`}>{selected.symbol==='BTCUSDT'?'₿':selected.symbol==='ETHUSDT'?'Ξ':selected.symbol.slice(0,1)}</span><div><button className="instrument-selector" onClick={()=>setSearchOpen(true)}>{displaySymbol(currentInstrument.symbol)}<ChevronDown size={15}/></button><p>{instrumentName(currentInstrument.name)}<span>{marketVenueSuffix(currentInstrument.exchange,language)}{market==='commodity'&&!imported&&(' · '+(currentInstrument.symbol==='CL=F'?t('美元/桶','USD/bbl'):t('美元/盎司','USD/oz')))}</span></p></div><button className={`favorite-button ${watchlist.some(w=>w.id===selected.id)?'selected':''}`} disabled={imported} onClick={()=>star(selected)} aria-label={t("切换当前标的自选","Toggle watchlist")}><Star size={17} fill={watchlist.some(w=>w.id===selected.id)?'currentColor':'none'}/></button></div><div className="quote-price"><strong>{last?priceText(last.close):'—'}</strong><span className={change>=0?'positive':'negative'}>{last&&prior&&prior.close!==0?`${change>=0?'+':''}${change.toFixed(2)}%`:'—'} <small>{t("较前一根","vs previous bar")}</small></span></div>
