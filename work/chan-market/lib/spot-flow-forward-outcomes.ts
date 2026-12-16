@@ -39,7 +39,8 @@ export function evaluateSpotFlowForwardOutcomes(
   return empty('unavailable','价格样本存在时间乱序或过大缺口；不插值。');
  if(rows.length<3)return empty('insufficient','连续价格样本不足。');
  const events=candidates.filter(c=>c&&finite(c.asOf)&&finite(c.price)&&c.price>0&&
-  (c.direction==='bullish'||c.direction==='bearish')&&c.asOf<=options.now)
+  (c.direction==='bullish'||c.direction==='bearish')&&c.asOf<=options.now&&
+  (c.regime===undefined||['trend_up','trend_down','range','high_volatility','unknown'].includes(c.regime)))
   .sort((a,b)=>a.asOf-b.asOf);
  if(events.length!==candidates.length)return empty('unavailable','背离候选包含无效时间、方向或入场参考价。');
  const unique:SpotFlowDivergenceCandidate[]=[];
