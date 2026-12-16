@@ -128,9 +128,33 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
           // A derivative feed failure reduces evidence coverage; spot candidates remain visibly incomplete.
         }
       }
+      let candidateHigher: {interval:Interval;candles:MarketData['candles']}[] = derived
+        ? [{interval:derived.interval,candles:derived.candles}]
+        : [];
+      if(shortCrypto){
+        const nextHigher=derived?higherInterval(instrument.market,derived.interval):null;
+        const desired=interval==='5m'?['15m','1h'] as const:['1h','4h'] as const;
+        const missing=desired.filter(value=>!candidateHigher.some(feed=>feed.interval===value));
+        const fetchIntervals=missing.filter(value=>!nextHigher||value===nextHigher);
+        const extra=await Promise.all(fetchIntervals.map(async higherTf=>{
+          try{
+            const response=await fetcher(`/api/candles?market=crypto&symbol=${encodeURIComponent(instrument.symbol)}&interval=${higherTf}&limit=800`,{signal:controller.signal});
+            const higherData=await readMarketResponse(response,{market:'crypto',symbol:instrument.symbol,interval:higherTf},{empty:'高周期K线不可用',failed:'高周期行情请求失败'});
+            const higherContext={market:'crypto' as const,symbol:instrument.symbol,interval:higherTf,source:higherData.source,adjustment:higherData.adjustment};
+            const higherCutoff=marketSnapshotCutoff(higherData.asOf,at);
+            const candles=availableForecastCandles(higherData.candles,higherContext,higherCutoff)
+              .filter(bar=>bar.closed===true&&bar.time<=(Date.parse(asOf)/1000));
+            return candles.length?{interval:higherTf,candles}:null;
+          }catch(error){
+            if(controller.signal.aborted)throw error;
+            return null;
+          }
+        }));
+        candidateHigher=[...candidateHigher,...extra.filter((feed):feed is NonNullable<typeof feed>=>feed!==null)];
+      }
       const candidates=shortCrypto
         ?scanShortTermCandidates({symbol:instrument.symbol,interval:interval as '5m'|'15m',candles:snapshot.candles,
-          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[],energy,fundingRate:perpetual?.fundingRate,derivativeVenue:perpetual?.venue})
+          higher:candidateHigher,energy,fundingRate:perpetual?.fundingRate,derivativeVenue:perpetual?.venue})
         :undefined;
       if(!active||epoch!==generation||controller.signal.aborted)return;
       lastGood.set(key,{data:snapshot,at});
