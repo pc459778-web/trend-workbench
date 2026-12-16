@@ -8,11 +8,10 @@ export type Language='zh'|'en';
 type LanguageContextValue={language:Language;setLanguage:(language:Language)=>void;t:(zh:string,en:string)=>string;locale:string};
 const LanguageContext=createContext<LanguageContextValue>({language:'zh',setLanguage:()=>{},t:zh=>zh,locale:'zh-CN'});
 export function LanguageProvider({children}:{children:ReactNode}) {
-  const [language,updateLanguage]=useState<Language>('zh');
-  // The persisted preference belongs to the browser; SSR always starts in Chinese.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(()=>{try{if(localStorage.getItem('chan-language-v1')==='en')updateLanguage('en');}catch{}},[]);
-  const setLanguage=useCallback((next:Language)=>{updateLanguage(next);try{localStorage.setItem('chan-language-v1',next);}catch{}},[]);
+  // The workbench is intentionally Chinese-first and Chinese-only.
+  // Ignore any older browser preference that may have selected English.
+  const [language]=useState<Language>('zh');
+  const setLanguage=useCallback((_next:Language)=>{},[]);
   useEffect(()=>{document.documentElement.lang=language==='zh'?'zh-CN':'en';document.title=WORKBENCH_BRAND.name[language];},[language]);
   const t=useCallback((zh:string,en:string)=>language==='zh'?zh:en,[language]);
   const value=useMemo(()=>({language,setLanguage,t,locale:language==='zh'?'zh-CN':'en-US'}),[language,setLanguage,t]);
