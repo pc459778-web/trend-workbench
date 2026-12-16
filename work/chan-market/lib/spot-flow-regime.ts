@@ -30,9 +30,17 @@ export function classifySpotFlowRegime(
   !Number.isSafeInteger(minPoints)||minPoints<3||!finite(highVolRatio)||highVolRatio<=1||
   !finite(trendEfficiency)||trendEfficiency<=0||trendEfficiency>1)return 'unknown';
  const candidate=rows[candidateIndex];
- if(!candidate||!finite(candidate.asOf)||!candidate.lastTrade||!finite(candidate.lastTrade.price))return 'unknown';
- for(let i=1;i<=candidateIndex;i++)if(rows[i].symbol!==candidate.symbol||rows[i].source!==candidate.source||
-  rows[i].asOf<=rows[i-1].asOf||rows[i].asOf-rows[i-1].asOf>maxGap)return 'unknown';
+ if(!candidate||!finite(candidate.asOf)||candidate.asOf<=0||!candidate.lastTrade||
+  !finite(candidate.lastTrade.time)||candidate.lastTrade.time<=0||candidate.lastTrade.time>candidate.asOf+1.5||
+  !finite(candidate.lastTrade.price)||candidate.lastTrade.price<=0)return 'unknown';
+ for(let i=0;i<=candidateIndex;i++){
+  const row=rows[i];
+  if(!row||row.symbol!==candidate.symbol||row.source!==candidate.source||!finite(row.asOf)||row.asOf<=0||
+   !row.lastTrade||!finite(row.lastTrade.time)||row.lastTrade.time<=0||row.lastTrade.time>row.asOf+1.5||
+   !finite(row.lastTrade.price)||row.lastTrade.price<=0)return 'unknown';
+  if(i>0&&(row.asOf<=rows[i-1].asOf||row.asOf-rows[i-1].asOf>maxGap||
+   row.lastTrade.time<rows[i-1].lastTrade!.time))return 'unknown';
+ }
  const current=windowStats(rows.slice(0,candidateIndex+1),candidate.asOf-60,candidate.asOf,maxGap,minPoints);
  if(!current)return 'unknown';
  const baseline:number[]=[];
