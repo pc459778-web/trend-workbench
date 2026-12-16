@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Probe the running Android Trend Workbench against live candle and derivatives APIs.
+
+Run from the repository root while the Termux server is running:
+  python work/local-workbench/android/check-termux-feed.py
+"""
+import argparse
+import json
+import sys
+import time
+from urllib.error import URLError
+from urllib.request import urlopen
+
+
+def get_json(base_url, path):
+    with urlopen(base_url.rstrip("/") + path, timeout=30) as response:
+        if response.status != 200:
+            raise RuntimeError(f"HTTP {response.status} for {path}")
+        return json.loads(response.read().decode("utf-8"))
+
+
+def audit_series(rows, interval_seconds):
+    times = [row.get("time") for row in rows]
+    valid = [value for value in times if isinstance(value, (int, float))]
+    return {
+        "rows": len(rows),
+        "invalid_timestamp_rows": len(rows) - len(valid),
+        "ordered": valid == sorted(valid),
+        "unique_timestamps": len(set(valid)) == len(valid),
+        "off_interval_grid": sum(1 for value in valid if value <= 0 or value % interval_seconds != 0),
+        "missing_slots_between_rows": sum(
+            max(0, round((right - left) / interval_seconds) - 1)
+            for left, right in zip(valid, valid[1:])
+        ),
+        "latest_sample_age_seconds": round(time.time() - max(valid), 1) if valid else None,
+    }
+
+
+def check_candles(base_url, symbol):
+    path = f"/api/candles?market=crypto&symbol={symbol}&interval=1h&limit=800"
+    data = get_json(base_url, path)
+    candles = data.get("candles")
+    if data.get("instrument", {}).get("symbol") != symbol or data.get("interval") != "1h":
+        raise RuntimeError(f"Unexpected candle identity for {symbol}")
+    if not isinstance(candles, list) or not candles:
+        raise RuntimeError(f"No hourly candles returned for {symbol}")
+    times = [bar.get("time") for bar in candles]
+    if any(not isinstance(value, (int, float)) for value in times):
+        raise RuntimeError(f"Invalid candle timestamp for {symbol}")
+    if times != sorted(set(times)) or any(value % 3600 for value in times):
+        raise RuntimeError(f"Unordered, duplicate or off-grid candles for {symbol}")
+    return {"symbol": symbol, "rows": len(candles), "latest_age_seconds": round(time.time() - times[-1], 1)}
+
+
+def check_metrics(base_url, venue, query):
+    data = get_json(base_url, "/api/perpetual-metrics?symbol=BTCUSDT&interval=5m" + query)
+    if data.get("symbol") != "BTCUSDT" or data.get("interval") != "5m" or data.get("venue") != venue:
+        raise RuntimeError(f"Unexpected derivatives identity for {venue}")
+    if data.get("status") not in ("ready", "partial", "unavailable"):
+        raise RuntimeError(f"Invalid provider status for {venue}: {data.get('status')!r}")
+    flow, oi = data.get("flow"), data.get("openInterest")
+    if not isinstance(flow, list) or not isinstance(oi, list):
+        raise RuntimeError(f"Missing derivatives series for {venue}")
+    flow_audit, oi_audit = audit_series(flow, 300), audit_series(oi, 300)
+    for label, audit in (("flow", flow_audit), ("openInterest", oi_audit)):
+        if audit["invalid_timestamp_rows"] or not audit["ordered"] or not audit["unique_timestamps"] or audit["off_interval_grid"]:
+            raise RuntimeError(f"Invalid {label} timestamps from {venue}: {audit}")
+    if venue == "OKX USDT-SWAP" and any(row.get("timestampBasis") != "unknown" for row in oi):
+        raise RuntimeError("OKX OI timestamp basis changed; review the adapter before scoring it")
+    if venue == "Binance USDⓈ-M" and any(row.get("timestampBasis") != "candle_close" for row in oi):
+        raise RuntimeError("Unexpected Binance OI timestamp basis")
+    return {
+        "venue": venue,
+        "status": data["status"],
+        "response_age_seconds": round(time.time() - data["asOf"] / 1000, 1),
+        "flow": flow_audit,
+        "open_interest": oi_audit,
+        "funding_rate_present": data.get("fundingRate") is not None,
+        "warnings": data.get("warnings", []),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--base-url", default="http://127.0.0.1:43127")
+    args = parser.parse_args()
+    report = {"base_url": args.base_url, "candles": [], "derivatives": []}
+    try:
+        for symbol in ("XRPUSDT", "BTCUSDT"):
+            report["candles"].append(check_candles(args.base_url, symbol))
+        report["derivatives"].append(check_metrics(args.base_url, "Binance USDⓈ-M", ""))
+        report["derivatives"].append(check_metrics(args.base_url, "OKX USDT-SWAP", "&venue=okx"))
+    except (URLError, TimeoutError, ValueError, KeyError, TypeError, RuntimeError) as error:
+        print(json.dumps({"ok": False, "error": str(error), "partial_report": report}, ensure_ascii=False, indent=2))
+        return 1
+    report["ok"] = True
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    print("Note: partial/unavailable provider status is reported honestly; endpoint reachability is not a guarantee of complete evidence.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
