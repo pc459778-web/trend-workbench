@@ -9,6 +9,7 @@ export interface CandidateInput {
   candles: Candle[];
   higher: HigherTimeframeInput[];
   energy?: ShortTermEnergyResult;
+  fundingRate?: number | null;
   minRiskReward?: number;
 }
 export interface SignalCandidate {
@@ -92,6 +93,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const components=[{value:structure,weight:35},{value:relVol>=1.5?1:relVol>=1?0.6:0.25,weight:20}];
     if(known.length)components.push({value:aligned?1:opposing?0:0.5,weight:25});
     if(flowKnown)components.push({value:flow?1:0,weight:20});
+    if(energy?.oiAligned&&energy.oiChangePct!==null)components.push({value:energy.oiChangePct>0.2?0.8:0.5,weight:10});
     const score=Math.round(components.reduce((s,x)=>s+x.value*x.weight,0));
     const coveragePct=components.reduce((s,x)=>s+x.weight,0);
     const swing=bars.slice(-7,-1);
@@ -106,6 +108,8 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!flowKnown)warnings.push('缺少主动买卖流；未以K线颜色代替。');
     if(opposing)warnings.push('至少一个高周期方向与候选方向冲突。');
     if(relVol<1)warnings.push('成交量低于近期基准。');
+    if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
+    if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
     candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
   };
