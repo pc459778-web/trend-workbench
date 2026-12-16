@@ -103,3 +103,16 @@
 - https://github.com/Senpi-ai/senpi-skills/tree/main/strategies/hare
 - https://github.com/Senpi-ai/senpi-skills/tree/main/strategies/kite
 - https://github.com/Senpi-ai/senpi-skills/tree/main/strategies/salmon
+
+
+## 首轮合约能量数据接入（Binance USDⓈ-M）
+
+当前工作台已加入只读的 Binance USDT 永续合约数据适配器，并通过本机服务的 `/api/perpetual-metrics` 暴露给 5m/15m 自选监测：
+
+- `GET /fapi/v1/klines`：仅读取已收盘合约K线；主动买入基础币量取字段 `[9]`，主动卖出量按总量 `[5]` 减主动买入量计算。按K线开盘时间与主图时间戳精确匹配。
+- `GET /futures/data/openInterestHist`：读取 `sumOpenInterestValue`，作为美元计价的未平仓价值；保留交易所周期结束时间语义，只在与目标K线收盘边界相差不超过30秒时参与计算。
+- `GET /fapi/v1/premiumIndex`：读取当前 `lastFundingRate` 与 `nextFundingTime`。资金费率用于提示持仓成本/拥挤风险，不独立决定方向。
+- 现货OHLCV仍来自主图标注的现货行情源；合约成交流、OI和资金费率以独立来源证据加入，绝不把合约成交量覆盖现货成交量。
+- 任一端点缺失、格式错误或时间未对齐时，只返回可用部分并降低证据覆盖度；不伪造数据，不将缺失字段归一化成满分。
+
+**当前限制：** 首轮只支持 Binance USDⓈ-M USDT 永续；OKX SWAP 适配、历史策略回放与实测表现报告仍未完成。当前评分是证据一致性分数，不是胜率。
