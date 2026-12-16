@@ -52,3 +52,14 @@ test('reports flat account ratio alongside expanding OI without inventing direct
  const f=fixture([100,101,102,103,104,106],[1,1,1,1,1,1]);
  assert.equal(evaluateOiRatioRelation(f.oi,f.ratios,options).state,'oi_expanding_ratio_flat');
 });
+
+test('rejects invalid age and non-integer analysis cutoffs',()=>{
+ const f=fixture([100,101,102,103,104,106],[1,1.01,1.02,1.03,1.04,1.06]);
+ assert.equal(evaluateOiRatioRelation(f.oi,f.ratios,{...options,latestRatioAgeSeconds:-1}).state,'unavailable');
+ assert.equal(evaluateOiRatioRelation(f.oi,f.ratios,{...options,asOf:now+0.5}).state,'unavailable');
+});
+test('rejects a mixed timestamp basis even when timestamps match',()=>{
+ const f=fixture([100,101,102,103,104,106],[1,1.01,1.02,1.03,1.04,1.06]);
+ const mixed=f.oi.map((p,i)=>i===4?{...p,timestampBasis:'unknown' as const}:p);
+ assert.equal(evaluateOiRatioRelation(mixed,f.ratios,options).state,'unavailable');
+});
