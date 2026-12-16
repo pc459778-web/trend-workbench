@@ -85,3 +85,41 @@ test('watch monitor enriches candidates with timestamp-aligned futures flow, OI 
   assert.equal(candidate.derivativeVenue,'Binance USDⓈ-M');
   assert.ok(candidate.warnings.some(x=>x.includes('资金费率偏正')));
 });
+
+
+test('mis-timestamped futures flow and OI never attach to neighboring spot candles',async()=>{
+  const snapshots:WatchSnapshot[]=[];
+  const data=feed();
+  const closed=data.candles.filter(bar=>bar.closed===true);
+  const metrics={
+    symbol:'BTCUSDT',venue:'Binance USDⓈ-M',interval:'5m',status:'partial',asOf:now,
+    // A one-minute offset is outside the exact candle-open join used for taker flow.
+    flow:closed.slice(-5).map(bar=>({time:bar.time+60,takerBuyBase:70,takerSellBase:30})),
+    // OI timestamps are deliberately more than the 30-second alignment tolerance away.
+    openInterest:[
+      {time:closed.at(-6)!.time+300+60,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:closed.at(-1)!.time+300+60,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
+    ],
+    fundingRate:null,nextFundingTime:null,warnings:['fixture partial data'],
+  };
+  const monitor=createWatchMonitor({
+    watchlist:[instrument],interval:'5m',now:()=>now,onSnapshot:s=>snapshots.push(s),
+    fetcher:async url=>url.startsWith('/api/perpetual-metrics')
+      ?new Response(JSON.stringify(metrics))
+      :new Response(JSON.stringify(data)),
+  });
+  monitor.start();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  monitor.stop();
+  assert.equal(snapshots.length,1);
+  const snapshot=snapshots[0];
+  assert.equal(snapshot.energy?.takerImbalance,null);
+  assert.equal(snapshot.energy?.oiAligned,false);
+  assert.ok(snapshot.energy?.coveragePct!==100);
+  assert.ok(snapshot.energy?.warnings.some(x=>x.includes('主动买卖成交量')));
+  assert.ok(snapshot.energy?.warnings.some(x=>x.includes('OI样本不足')));
+  for(const candidate of snapshot.candidates??[]){
+    assert.ok(candidate.warnings.some(x=>x.includes('主动买卖流')));
+    assert.ok(candidate.warnings.some(x=>x.includes('OI数据缺失')));
+  }
+});
