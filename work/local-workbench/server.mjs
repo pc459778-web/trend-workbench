@@ -6,7 +6,7 @@ import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJou
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 import { createSpotFlowArchive } from './spot-flow-archive.mjs';
-import { fetchBinanceOpenInterestHistory, fetchOkxOpenInterestHistory, fetchBinanceFundingHistory, fetchOkxFundingHistory } from './perpetual-data.mjs';
+import { fetchBinanceOpenInterestHistory, fetchOkxOpenInterestHistory, fetchBinanceFundingHistory, fetchOkxFundingHistory, parsePerpetualApiRequest } from './perpetual-data.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -81,21 +81,15 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await marketRequest(()=>searchInstruments(market,q)));
     }
     if(url.pathname==='/api/perpetual/open-interest'||url.pathname==='/api/perpetual/funding-history'){
-      const venue=url.searchParams.get('venue');
-      const instrumentId=url.searchParams.get('instrumentId')||'';
-      const limitValue=url.searchParams.get('limit');
-      const limit=limitValue===null?100:Number(limitValue);
-      if(!['Binance','OKX'].includes(venue)||!Number.isSafeInteger(limit)||limit<1||limit>(url.pathname.endsWith('open-interest')?(venue==='Binance'?500:100):(venue==='Binance'?1000:400)))
-        throw new MarketError('永续行情请求参数无效。',400);
-      if(url.pathname.endsWith('open-interest')){
-        const period=url.searchParams.get('period')||'5m';
-        const validPeriods=venue==='Binance'?['5m','15m','30m','1h','2h','4h']:['5m','15m','30m','1H','2H','4H'];
-        if(!validPeriods.includes(period))throw new MarketError('不支持的 OI 周期。',400);
-        const load=venue==='Binance'?fetchBinanceOpenInterestHistory:fetchOkxOpenInterestHistory;
-        return json(res,200,await marketRequest(()=>load({instrumentId,period,limit})));
+      const parsed=parsePerpetualApiRequest(url.pathname,url.searchParams);
+      if(!parsed.request)throw new MarketError(parsed.error.message,parsed.error.status);
+      const request=parsed.request,options={instrumentId:request.instrumentId,limit:request.limit,asOf:Math.floor(Date.now()/1000),signal:AbortSignal.timeout(12000)};
+      if(request.kind==='open-interest'){
+        const load=request.venue==='Binance'?fetchBinanceOpenInterestHistory:fetchOkxOpenInterestHistory;
+        return json(res,200,await marketRequest(()=>load({...options,period:request.period})));
       }
-      const load=venue==='Binance'?fetchBinanceFundingHistory:fetchOkxFundingHistory;
-      return json(res,200,await marketRequest(()=>load({instrumentId,limit})));
+      const load=request.venue==='Binance'?fetchBinanceFundingHistory:fetchOkxFundingHistory;
+      return json(res,200,await marketRequest(()=>load(options)));
     }
     if(url.pathname==='/api/live-quote')return json(res,200,await marketRequest(()=>getWorkbenchLiveQuote(url.searchParams)));
     if(url.pathname==='/api/spot-flow-snapshot'){
