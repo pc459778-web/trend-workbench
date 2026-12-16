@@ -12,11 +12,15 @@ export function formatCryptoMonitorSummary(results: CryptoMonitorResult[], check
     noTopic: results.filter(x => x.status === 'confirmed-no-topic').length,
     paused: results.filter(x => x.status === 'paused').length,
   };
+  const durations = results.flatMap(result => result.durationMs === undefined || !Number.isFinite(result.durationMs) ? [] : [Math.max(0, result.durationMs)]);
+  const averageDuration = durations.length ? `${Math.round(durations.reduce((sum, value) => sum + value, 0) / durations.length)} ms` : '—';
+  const maxDuration = durations.length ? `${Math.round(Math.max(...durations))} ms` : '—';
   const lines = [
     '## Trend Workbench 自动监测摘要',
     '',
     `- 检查时间：${cell(checkedAt)}`,
     `- 扫描币种：${results.length}`,
+    `- 单币种耗时：平均 ${averageDuration} · 最慢 ${maxDuration}`,
     `- 已推送：${counts.pushed} · 无信号：${counts.noSignal} · 重复跳过：${counts.duplicate} · 通知未配置：${counts.noTopic} · 暂停：${counts.paused}`,
     '',
     '| 币种 | 结果 | 耗时 | 说明 |',
