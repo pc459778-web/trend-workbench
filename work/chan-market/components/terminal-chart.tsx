@@ -14,6 +14,7 @@ import { placePriceTags } from '@/lib/chart-level-layout';
 import { chartWindow, endAtTime } from '@/lib/chart-viewport';
 import { buildStrokeCenters, type StrokeCenter } from '@/lib/center-layers';
 import { analyze } from '@/lib/chan';
+import { calculateTechnicalIndicators } from '@/lib/technical-indicators';
 import { translateAnalysis } from '@/lib/analysis-i18n';
 import type {CenterLayerMode} from './center-layer-selector';
 
@@ -68,6 +69,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const planContext=`${market}:${symbol}:${interval}:${source}`;
   const planSide=planSelection?.context===planContext?planSelection.side:null;
   const [zoom,setZoom]=useState(1);
+  const [indicatorPanel,setIndicatorPanel]=useState<'rsi'|'macd'>('rsi');
   const [anchor,setAnchor] = useState<{context:string;time:number}|null>(null);
   const [hoverState, setHover] = useState<{index: number; y: number; context: string} | null>(null);
   const drag = useRef<{x:number;endTime:number;step:number}|null>(null);
@@ -158,6 +160,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     return [...delivered,visibleTick];
   },[delivered,visibleTick]);
   const snapshots=useMemo(()=>offset||sliceEnd!==undefined?snapshotCandles.slice(offset,sliceEnd):snapshotCandles,[snapshotCandles,offset,sliceEnd]);
+  const technical=useMemo(()=>calculateTechnicalIndicators(snapshots),[snapshots]);
   const pastAnalysis=useMemo(()=>browsingArchive?analyze(snapshots,{penMode,skipCalibration:true,skipTradePlans:true,context:{market,interval,symbol,source}}):null,
     [browsingArchive,snapshots,penMode,market,interval,symbol,source]);
   const analysis=useMemo(()=>pastAnalysis?translateAnalysis(pastAnalysis,language):currentAnalysis,[pastAnalysis,language,currentAnalysis]);
@@ -227,8 +230,14 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     return indices;
   },[candles,start,end]);
   const macd = (analysis?.macd||[]).filter(m=>candleIndices.has(m.time));
+  const technicalPoints=technical.status==='ready'?technical.points.filter(p=>candleIndices.has(p.time)):[];
+  const indicatorPolyline=(key:'ema9'|'ema21'|'ema55')=>technicalPoints.filter(p=>p[key]!==null).map(p=>`${x(candleIndices.get(p.time)!)},${y(p[key]!)}`).join(' ');
+  const bollingerPoints=technicalPoints.filter(p=>p.bollinger!==null);
+  const rsiPoints=technicalPoints.filter(p=>p.rsi14!==null);
+  const selectedTechnical=technical.points.find(p=>p.time===candles[selectedIndex]?.time);
   const maxMacd = Math.max(...macd.flatMap(m=>[Math.abs(m.hist),Math.abs(m.dif),Math.abs(m.dea)]),.00001);
   const my = (v:number)=>MID-v/maxMacd*MP;
+  const ry = (v:number)=>MID-(v-50)/50*MP;
   const selected = hover ? candles[hover.index] : visible.at(-1);
   const selectedIndex=hover?.index??end-1;
   const last=candles.at(-1);
@@ -307,6 +316,8 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
               disabled={forecast?forecast[side].status!=='ready':!availablePlans.some(p=>p.side===side)}>{side==='long'?t('做多','Long'):t('做空','Short')}</button>;
           })}
         </div>}
+        <button type="button" className={indicatorPanel==='rsi'?'active':''} aria-pressed={indicatorPanel==='rsi'} title={t('显示RSI副图','Show RSI panel')} onClick={()=>setIndicatorPanel('rsi')}>RSI</button>
+        <button type="button" className={indicatorPanel==='macd'?'active':''} aria-pressed={indicatorPanel==='macd'} title={t('显示MACD副图','Show MACD panel')} onClick={()=>setIndicatorPanel('macd')}>MACD</button>
         <button type="button" aria-label={t('缩小图表','Zoom out')} title={t('缩小图表','Zoom out')} onClick={()=>zoomBy(1/1.25)}><Minus size={15}/></button>
         <button type="button" aria-label={t('放大图表','Zoom in')} title={t('放大图表','Zoom in')} onClick={()=>zoomBy(1.25)}><Plus size={15}/></button>
         <button type="button" title={t('回到最新','Latest')} aria-label={t('图表回到最新','Return chart to latest')} onClick={()=>{setAnchor(null);setZoom(1);}}><ScanLine size={15}/></button>
@@ -378,11 +389,18 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       <text x={LEFT+2} y={TOP+PH+20} fill="var(--chart-ink)" fontSize="12">{t('成交量','VOL')} {selected?.volume.toLocaleString(locale,{maximumFractionDigits:2})}</text>
       {visible.map((c,i)=><rect key={c.time} x={x(i+start)-candleWidth/2} y={VOL-c.volume/maxVol*31} width={candleWidth} height={c.volume/maxVol*31} fill={c.close>=c.open?upColor:downColor} fillOpacity=".65"/>)}
       <line x1="0" x2={W} y1={MACD_TOP} y2={MACD_TOP} stroke="var(--chart-line)"/>
-      <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">MACD 12 / 26 / 9</text>
-      {selectedMacd&&W>=355&&<text x="132" y={MACD_TOP+18} fill="var(--chart-macd-fast)" fontSize="12" fontFamily="monospace">DIF {selectedMacd.dif.toFixed(2)}　<tspan fill="var(--chart-macd-slow)">DEA {selectedMacd.dea.toFixed(2)}</tspan></text>}
-      <line x1={LEFT} x2={W-RIGHT} y1={MID} y2={MID} stroke="var(--chart-line)" strokeDasharray="2 4"/>
-      {macd.map(m=><rect key={m.time} x={x(candleIndices.get(m.time)!)-Math.max(1,step*.55)/2} y={Math.min(my(m.hist),MID)} width={Math.max(1,step*.55)} height={Math.max(.4,Math.abs(my(m.hist)-MID))} fill={m.hist>=0?'var(--chart-long)':'var(--chart-short)'} opacity=".65"/>)}
-      <polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dif)}`).join(' ')} stroke="var(--chart-macd-fast)" fill="none" strokeWidth="1"/><polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dea)}`).join(' ')} stroke="var(--chart-macd-slow)" fill="none" strokeWidth="1"/>
+      {indicatorPanel==='rsi'?<>
+        <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">RSI 14</text>
+        {selectedTechnical?.rsi14!==null&&selectedTechnical?.rsi14!==undefined&&W>=355&&<text x="82" y={MACD_TOP+18} fill="var(--chart-rsi)" fontSize="12" fontFamily="monospace">{selectedTechnical.rsi14.toFixed(1)}</text>}
+        {[30,50,70].map(level=><g key={level}><line x1={LEFT} x2={W-RIGHT} y1={ry(level)} y2={ry(level)} stroke="var(--chart-line)" strokeDasharray={level===50?'2 4':'4 4'} opacity={level===50?.45:.75}/><text x={W-RIGHT+5} y={ry(level)+4} fill="var(--chart-muted)" fontSize="10">{level}</text></g>)}
+        <polyline data-testid="rsi-line" points={rsiPoints.map(p=>`${x(candleIndices.get(p.time)!)},${ry(p.rsi14!)}`).join(' ')} stroke="var(--chart-rsi)" fill="none" strokeWidth="1.6"/>
+      </>:<>
+        <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">MACD 12 / 26 / 9</text>
+        {selectedMacd&&W>=355&&<text x="132" y={MACD_TOP+18} fill="var(--chart-macd-fast)" fontSize="12" fontFamily="monospace">DIF {selectedMacd.dif.toFixed(2)}　<tspan fill="var(--chart-macd-slow)">DEA {selectedMacd.dea.toFixed(2)}</tspan></text>}
+        <line x1={LEFT} x2={W-RIGHT} y1={MID} y2={MID} stroke="var(--chart-line)" strokeDasharray="2 4"/>
+        {macd.map(m=><rect key={m.time} x={x(candleIndices.get(m.time)!)-Math.max(1,step*.55)/2} y={Math.min(my(m.hist),MID)} width={Math.max(1,step*.55)} height={Math.max(.4,Math.abs(my(m.hist)-MID))} fill={m.hist>=0?'var(--chart-long)':'var(--chart-short)'} opacity=".65"/>)}
+        <polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dif)}`).join(' ')} stroke="var(--chart-macd-fast)" fill="none" strokeWidth="1"/><polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dea)}`).join(' ')} stroke="var(--chart-macd-slow)" fill="none" strokeWidth="1"/>
+      </>}
       {hover&&selected&&<g pointerEvents="none">
         <line x1={x(hover.index)} x2={x(hover.index)} y1={TOP} y2={H-28} stroke="var(--chart-cross-line)" strokeWidth=".7" strokeDasharray="3 3"/>
         {hoverPrice!==null&&<>
