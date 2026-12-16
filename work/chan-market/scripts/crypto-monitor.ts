@@ -1,4 +1,4 @@
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import { createCryptoClient } from '../lib/crypto-sources.ts';
 import { analyze } from '../lib/chan.ts';
 import { buildForecast, availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.ts';
@@ -7,6 +7,7 @@ import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
 import { runCryptoMonitor } from '../lib/crypto-monitor-runner.ts';
 import { formatCryptoMonitorMessage } from '../lib/crypto-monitor-format.ts';
+import { formatCryptoMonitorSummary } from '../lib/crypto-monitor-summary.ts';
 import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle, onlyClosedMonitorCandles } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
@@ -77,4 +78,8 @@ const results=await runCryptoMonitor({
     return {id,title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high' as const};
   }
 });
-console.log(JSON.stringify({checkedAt:new Date().toISOString(),interval,symbols:results},null,2));
+const checkedAt=new Date().toISOString();
+console.log(JSON.stringify({checkedAt,interval,symbols:results},null,2));
+if(process.env.GITHUB_STEP_SUMMARY) {
+  await appendFile(process.env.GITHUB_STEP_SUMMARY,formatCryptoMonitorSummary(results,checkedAt)+'\\n','utf8');
+}
