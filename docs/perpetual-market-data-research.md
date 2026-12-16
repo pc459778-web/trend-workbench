@@ -122,3 +122,16 @@ The Binance USDⓈ-M Open Interest Statistics documentation explicitly defines `
 The UI suppresses the first-to-last OI percentage change whenever the returned history contains a missing interval. It still shows the latest OI USD observation, with a visible warning about gaps. Reaching the API row limit is flagged as a potentially truncated history window. The actual exchange OI period is displayed separately from the selected chart interval (for example, a 1m chart uses a 5m OI series).
 
 OKX OI remains timestamp-basis unknown. Its timestamps may be used for same-source interval-gap diagnostics only; they are not aligned to candles or used in the price/OI quadrant evaluator. No score contribution is made by the panel.
+
+### Public futures long/short ratio adapters
+
+The workbench now has a read-only `GET /api/perpetual/long-short-ratio` endpoint.
+
+- Binance uses `GET /futures/data/globalLongShortAccountRatio`, which is public and returns the all-trader account ratio plus long/short account shares. The adapter only uses this public series. Binance top-trader account and position ratio endpoints require an `X-MBX-APIKEY`; they are intentionally not requested and the UI does not ask the user for a key.
+- OKX supports three separate public series: contract-wide account ratio (`long-short-account-ratio-contract`), top-trader account ratio (`long-short-account-ratio-contract-top-trader`), and top-trader position ratio (`long-short-position-ratio-contract-top-trader`). Top traders are defined by OKX as the top 5% by open position value. These are different statistical populations and must not be merged.
+- OKX returns a ratio rather than raw account shares. The UI derives long/short proportions mathematically from the ratio and labels them as derived; Binance shares are labelled exchange-reported.
+- Binance timestamps are documented as period end. OKX documents millisecond timestamps but this adapter conservatively labels their interval alignment unknown. Neither OKX ratios nor their derived shares are joined to candle closes or fed into the trend score.
+- The adapters reject future, malformed, duplicate, non-positive and wrong-instrument records, retain gaps, estimate missing intervals, and never interpolate. Binance history is limited to the latest 30 days and up to 500 records. OKX top-trader endpoints document a maximum of 100 rows per request and up to 1,440 recent entries; historical availability varies by series and period.
+- The panel refreshes these read-only series alongside OI and funding. Binance top-trader series are explicitly shown as not connected because the official endpoints require an API key. No API credentials, wallet, account positions, or trading permissions are requested.
+
+These ratios measure account counts or aggregate position ratios, not net market-wide capital flow, and can remain crowded in one direction for long periods. They are sentiment context only; no directional score contribution is enabled before independent out-of-sample validation.
