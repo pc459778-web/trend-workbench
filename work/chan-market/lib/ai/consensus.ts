@@ -15,6 +15,8 @@ export interface ModelAgent {
   apiKey: string;
   weight?: number;
   timeoutMs?: number;
+  /** Conservative per-call USD estimate required by the debate budget. */
+  estimatedCostUsdPerCall?: number;
 }
 
 export interface MarketEvidence {
