@@ -9,7 +9,7 @@ const seconds=300;
 const candidate=(overrides:Partial<SignalCandidate>={}):SignalCandidate=>({
   id:'BTCUSDT:5m:momentum:signal:long',symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',
   side:'long',score:85,coveragePct:100,triggerPrice:100,invalidationPrice:95,targetPrice:110,
-  riskReward:2,asOf:start,reasons:[],warnings:[],status:'watch',...overrides,
+  riskReward:2,asOf:start,reasons:[],warnings:[],status:'watch',entryStatus:'waiting',...overrides,
 });
 const candle=(i:number,open=100,high=102,low=99,close=101,closed=true):Candle=>({
   time:start+i*seconds,open,high,low,close,volume:100,closed,
