@@ -6,6 +6,7 @@ Run from the repository root while the Termux server is running:
 """
 import argparse
 import json
+import math
 import sys
 import time
 from urllib.error import URLError
@@ -20,18 +21,23 @@ def get_json(base_url, path):
 
 
 def audit_series(rows, interval_seconds):
-    times = [row.get("time") for row in rows]
-    valid = [value for value in times if isinstance(value, (int, float))]
+    times = [row.get("time") if isinstance(row, dict) else None for row in rows]
+    valid = [
+        value for value in times
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    ]
+    missing_slots = 0
+    for left, right in zip(valid, valid[1:]):
+        delta = right - left
+        if delta > interval_seconds:
+            missing_slots += max(0, round(delta / interval_seconds) - 1)
     return {
         "rows": len(rows),
         "invalid_timestamp_rows": len(rows) - len(valid),
         "ordered": valid == sorted(valid),
         "unique_timestamps": len(set(valid)) == len(valid),
         "off_interval_grid": sum(1 for value in valid if value <= 0 or value % interval_seconds != 0),
-        "missing_slots_between_rows": sum(
-            max(0, round((right - left) / interval_seconds) - 1)
-            for left, right in zip(valid, valid[1:])
-        ),
+        "missing_slots_between_rows": missing_slots,
         "latest_sample_age_seconds": round(time.time() - max(valid), 1) if valid else None,
     }
 
