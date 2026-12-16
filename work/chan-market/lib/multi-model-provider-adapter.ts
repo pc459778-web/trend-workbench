@@ -43,7 +43,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
   const providers: ChallengeProviderAdapter[] = agents.map(agent => {
     const id = identity(agent);
     return {
-      ...id, estimatedCostUsdPerCall: 0,
+      ...id, estimatedCostUsdPerCall: agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY,
       async invoke(request, signal) {
         const value = await callProvider(agent, '你是独立加密市场分析员。只依据证据，不得编造。置信度为0到1的主观证据置信度，不是胜率。只返回JSON。',
           `阶段：独立分析。快照：${request.snapshotId}\n职责：${roleFor(agent.role)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","confidence":0.0,"thesis":"...","evidenceIds":["证据ID"],"risks":["..."]}`, signal);
@@ -75,7 +75,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
   if (!agent) throw new Error('No adjudicator model configured.');
   const id = identity(agent);
   const adjudicator: AdjudicatorAdapter = {
-    ...id, estimatedCostUsdPerCall: 0,
+    ...id, estimatedCostUsdPerCall: agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY,
     async invoke(request, signal) {
       const value = await invoke(agent, '你是中央裁决员。你只能在独立报告和交叉质疑基础上提出研究裁决。硬门槛由本地程序计算，绝不能修改。只返回JSON。',
         `快照：${request.snapshotId}\n独立报告：${JSON.stringify(request.reports)}\n交叉质疑：${JSON.stringify(request.challenges)}\n本地硬门槛（只读）：${JSON.stringify(request.gates)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","decision":"observe|waiting|ready|reject","rationale":"...","acceptedEvidenceIds":["证据ID"],"unresolvedConflicts":["..."]}`, signal);
