@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay,MIN_SHORT_TERM_REPLAY_BARS} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay,runShortTermCostSensitivityReplay,SHORT_TERM_REPLAY_COST_SCENARIOS,MIN_SHORT_TERM_REPLAY_BARS} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -227,4 +227,41 @@ test('historical replay publishes and enforces the minimum candle count',()=>{
 test('historical discovery rejects unsupported market intervals and malformed capture time',()=>{
   assert.throws(()=>runShortTermHistoricalReplay({...data(twelve()),interval:'1h' as any}),/supports crypto 5m and 15m/);
   assert.throws(()=>runShortTermHistoricalReplay({...data(twelve()),asOf:'invalid'}),/valid capture timestamp/);
+});
+
+
+test('cost sensitivity keeps frozen signals identical and net R degrades as costs rise',()=>{
+  const rows=twelve();rows[1]=candle(1,100,103,99,102);rows[2]=candle(2,102,111,101,110);
+  const results=runShortTermCostSensitivityReplay([candidate()],[data(rows)]);
+  assert.deepEqual(results.map(x=>x.id),['low','base','stress']);
+  assert.deepEqual(results.map(x=>x.outcomes.map(y=>y.id)),[
+    [candidate().id],[candidate().id],[candidate().id],
+  ]);
+  assert.ok(results.every(x=>x.summary.completed===1));
+  assert.ok((results[0].outcomes[0].netR??0)>(results[1].outcomes[0].netR??0));
+  assert.ok((results[1].outcomes[0].netR??0)>(results[2].outcomes[0].netR??0));
+  assert.equal(results[0].outcomes[0].entryAt,results[2].outcomes[0].entryAt);
+  assert.equal(results[0].outcomes[0].exitAt,results[2].outcomes[0].exitAt);
+  assert.equal(SHORT_TERM_REPLAY_COST_SCENARIOS[1].feeBps,5);
+  assert.equal(SHORT_TERM_REPLAY_COST_SCENARIOS[1].slippageBps,3);
+});
+
+test('extreme fees can turn a gross target winner into a net loser',()=>{
+  const rows=twelve();rows[1]=candle(1,100,103,99,102);rows[2]=candle(2,102,111,101,110);
+  const [plain,extreme]=runShortTermCostSensitivityReplay([candidate()],[data(rows)],[
+    {id:'zero',label:'Zero',feeBps:0,slippageBps:0},
+    {id:'extreme',label:'Extreme',feeBps:999,slippageBps:0},
+  ]);
+  assert.ok((plain.outcomes[0].netR??0)>0);
+  assert.ok((extreme.outcomes[0].netR??0)<0);
+});
+
+test('cost sensitivity rejects duplicate scenarios and invalid cost inputs',()=>{
+  assert.throws(()=>runShortTermCostSensitivityReplay([],[],[
+    {id:'same',label:'A',feeBps:1,slippageBps:1},
+    {id:'same',label:'B',feeBps:2,slippageBps:2},
+  ]),/unique/);
+  assert.throws(()=>runShortTermCostSensitivityReplay([],[],[
+    {id:'bad',label:'Bad',feeBps:-1,slippageBps:1},
+  ]),/between 0 and 1000/);
 });
