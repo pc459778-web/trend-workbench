@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -72,6 +72,14 @@ test('forming candles are excluded from the two-candle confirmation pair',()=>{
   assert.equal(latestTwoClosedCandles(mixed),null);
 });
 
+
+test('automated alerts require two real structural targets, never ATR estimates',()=>{
+  assert.equal(hasStructuralTargets([{price:110,estimated:false},{price:120,estimated:false}]),true);
+  assert.equal(hasStructuralTargets([{price:110,estimated:false},{price:120,estimated:true}]),false);
+  assert.equal(hasStructuralTargets([{price:110,estimated:true},{price:120,estimated:true}]),false);
+  assert.equal(hasStructuralTargets([{price:110,estimated:false}]),false);
+  assert.equal(hasStructuralTargets(null),false);
+});
 
 test('risk reward requires stop and both targets on the correct side of entry',()=>{
   assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:110,target2:120}),2);
