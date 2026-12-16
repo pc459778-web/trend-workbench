@@ -77,7 +77,6 @@ export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessm
     add('Chan structure bias', delta > 0.08 ? 'long' : delta < -0.08 ? 'short' : 'neutral',
       Math.abs(delta) * 30, `结构倾向：多方 ${round(bias.long)} / 空方 ${round(bias.short)}；不是胜率。`);
   }
-  const c = analysis.confluence;
   if (c) {
     if (c.macd.status === 'ready') add('MACD', c.macd.direction, c.macd.direction === 'neutral' ? 0 : 15,
       `MACD ${c.macd.direction}，动量${c.macd.momentum}。`);
