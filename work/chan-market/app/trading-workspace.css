@@ -542,3 +542,173 @@
   .trading-workspace .outlook-panel { padding: 11px; }
   .trading-workspace .bias-card .bias-numbers strong { font-size: 20px; }
 }
+
+/* Nebula shell polish: navigation, watchlist rail and chart controls. */
+.trading-workspace .topbar {
+  border-bottom: 1px solid #334064;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 24%);
+  background: linear-gradient(105deg, rgb(16 25 45 / 97%), rgb(18 22 48 / 96%) 58%, rgb(12 30 43 / 97%));
+  backdrop-filter: blur(18px);
+}
+.trading-workspace .topbar .brand-mark {
+  border: 1px solid #6f68bb; border-radius: 9px;
+  color: #c9c0ff;
+  background: linear-gradient(145deg, #302c65, #123e55);
+  box-shadow: 0 0 18px rgb(139 124 255 / 20%);
+}
+.trading-workspace .topbar .brand b { color: #f1efff; letter-spacing: .035em; }
+.trading-workspace .official-links { gap: 6px; }
+.trading-workspace .official-links a {
+  min-height: 32px; border: 1px solid rgb(132 148 193 / 13%);
+  border-radius: 7px; background: rgb(101 110 166 / 7%);
+  color: #b9c7e3; font-size: 11px;
+}
+.trading-workspace .official-links svg,
+.trading-workspace .official-links .official-x { color: #a99aff; }
+.trading-workspace .official-links a:hover {
+  border-color: #7168b5; background: rgb(115 99 220 / 14%); color: #eeeaff;
+}
+.trading-workspace .topbar .top-refresh {
+  min-height: 32px; border: 1px solid #5c5b9d; border-radius: 8px;
+  background: linear-gradient(120deg, #27264f, #153b4b);
+  color: #e2ddff; font-size: 11px; font-weight: 700;
+}
+.trading-workspace .topbar .top-refresh:hover:enabled {
+  border-color: #a99aff; background: linear-gradient(120deg, #37316d, #185365);
+}
+.trading-workspace .topbar .connection {
+  color: #a8b9d8; font-size: 10px; letter-spacing: .02em;
+}
+.trading-workspace .topbar .connection.warning { color: var(--gold); }
+.trading-workspace .topbar .language-switch {
+  padding: 2px; border: 1px solid rgb(132 148 193 / 20%);
+  border-radius: 8px; background: rgb(7 15 29 / 45%);
+}
+.trading-workspace .topbar .language-switch button {
+  min-width: 31px; border-radius: 6px; color: #9eacc9; font-size: 10px;
+}
+.trading-workspace .topbar .language-switch button[aria-pressed=true] {
+  background: linear-gradient(120deg, #6255ba, #235a70);
+  color: #fff; box-shadow: 0 0 12px rgb(139 124 255 / 18%);
+}
+.trading-workspace .sidebar {
+  background: linear-gradient(180deg, #0d172a 0%, #0b1322 100%);
+  border-right: 1px solid #293754;
+  box-shadow: 8px 0 28px rgb(0 0 0 / 12%);
+}
+.trading-workspace .sidebar-heading {
+  color: #8e9fbd; font-size: 9px; font-weight: 800; letter-spacing: .13em;
+}
+.trading-workspace .market-menu { gap: 4px; }
+.trading-workspace .market-menu button {
+  min-height: 43px; border: 1px solid transparent; border-radius: 8px;
+  color: #aab8d3; transition: background .18s,border-color .18s,transform .18s;
+}
+.trading-workspace .market-menu button:hover {
+  border-color: rgb(132 148 193 / 18%); background: rgb(109 119 174 / 10%);
+}
+.trading-workspace .market-menu button.active {
+  border-color: #6159a0;
+  background: linear-gradient(100deg, rgb(112 96 220 / 22%), rgb(36 164 179 / 9%));
+  color: #e4dfff; box-shadow: inset 2px 0 0 #9b8cff, 0 4px 16px rgb(0 0 0 / 10%);
+}
+.trading-workspace .market-menu button.active small { color: #a99aff; }
+.trading-workspace .market-icon { color: #8fa2c4; }
+.trading-workspace .sidebar-tabs {
+  border-bottom-color: rgb(132 148 193 / 17%);
+  margin-top: 14px;
+}
+.trading-workspace .sidebar-tabs button { color: #8e9fbd; font-size: 10px; }
+.trading-workspace .sidebar-tabs button.active { color: #e3eaff; }
+.trading-workspace .sidebar-tabs button.active::after {
+  height: 2px; background: linear-gradient(90deg,#a99aff,#43e0bf);
+  box-shadow: 0 0 9px rgb(169 154 255 / 45%);
+}
+.trading-workspace .watch-row {
+  min-height: 42px; border-radius: 7px;
+  transition: background .16s,border-color .16s;
+}
+.trading-workspace .watch-row:hover {
+  background: rgb(109 119 174 / 9%); border-color: rgb(132 148 193 / 17%);
+}
+.trading-workspace .watch-row.selected {
+  border-color: #6159a0;
+  background: linear-gradient(100deg, rgb(112 96 220 / 20%), rgb(36 164 179 / 8%));
+  box-shadow: inset 2px 0 0 #9b8cff;
+}
+.trading-workspace .watch-row b { color: #dce6fa; font-size: 11px; }
+.trading-workspace .watch-row small { color: #8193b4; font-size: 9px; }
+.trading-workspace .watch-row.selected b,
+.trading-workspace .watch-row.selected small { color: #d5ceff; }
+.trading-workspace .watch-star { color: #8595b5; }
+.trading-workspace .watch-star:hover { color: #ffd27c; }
+.trading-workspace .add-symbol {
+  border-color: #4d5680; border-radius: 8px;
+  background: linear-gradient(110deg, rgb(105 91 207 / 12%), rgb(27 113 132 / 9%));
+  color: #c9c0ff; font-size: 10px;
+}
+.trading-workspace .chart-panel {
+  overflow: hidden; border: 1px solid #2d3c5e; border-radius: 13px;
+  background: linear-gradient(155deg, #121d32, #0d1729);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 20%), inset 0 1px 0 rgb(192 201 255 / 4%);
+}
+.trading-workspace .chart-toolbar {
+  border-top-color: rgb(132 148 193 / 15%);
+  border-bottom-color: rgb(132 148 193 / 17%);
+  background: linear-gradient(90deg, rgb(21 32 54 / 96%), rgb(14 28 44 / 96%));
+}
+.trading-workspace .interval-buttons button {
+  border: 1px solid transparent; border-radius: 6px;
+  color: #9eafcd; font-size: 10px;
+}
+.trading-workspace .interval-buttons button:hover:not(:disabled) {
+  background: rgb(117 128 187 / 12%); color: #e2e9ff;
+}
+.trading-workspace .interval-buttons button.active {
+  border-color: rgb(169 154 255 / 40%);
+  background: linear-gradient(120deg, rgb(118 103 232 / 27%), rgb(34 142 166 / 17%));
+  color: #e0d9ff; box-shadow: inset 0 -2px 0 #a99aff, 0 0 12px rgb(139 124 255 / 9%);
+}
+.trading-workspace .layer-toolbar {
+  border-bottom-color: rgb(132 148 193 / 14%);
+  background: rgb(9 18 33 / 65%);
+}
+.trading-workspace .layer-toolbar button {
+  border-color: rgb(132 148 193 / 24%); border-radius: 6px;
+  background: rgb(104 116 169 / 7%); color: #aebbd5; font-size: 10px;
+}
+.trading-workspace .layer-toolbar button.active {
+  border-color: rgb(105 201 255 / 40%); background: rgb(105 201 255 / 10%);
+  color: #c5e9ff;
+}
+.trading-workspace .feed-status.compact,
+.trading-workspace .linked-timeframes,
+.trading-workspace .replay-toolbar,
+.trading-workspace .data-source {
+  border-color: rgb(132 148 193 / 14%);
+  background: rgb(10 19 34 / 82%); color: #a9b9d5;
+}
+.trading-workspace .workspace-footer {
+  border-top-color: rgb(132 148 193 / 14%); color: #8193b4; font-size: 9px;
+}
+@media (max-width: 960px) {
+  .trading-workspace .official-links { border-top-color: rgb(132 148 193 / 16%); }
+  .trading-workspace .official-links a { min-height: 30px; }
+}
+@media (max-width: 700px) {
+  .trading-workspace .topbar {
+    padding-inline: 9px; gap: 4px;
+    border-bottom-color: #3a426b;
+  }
+  .trading-workspace .topbar .brand b { font-size: 15px; }
+  .trading-workspace .topbar .top-right { gap: 6px; }
+  .trading-workspace .topbar .top-refresh { min-height: 30px; }
+  .trading-workspace .topbar .language-switch button { min-width: 27px; padding: 4px 6px; }
+  .trading-workspace .official-links { gap: 4px; }
+  .trading-workspace .official-links a {
+    min-height: 28px; padding: 3px 8px; font-size: 9px;
+  }
+  .trading-workspace .sidebar { display: none; }
+  .trading-workspace .chart-panel { border-radius: 0; border-inline: 0; }
+  .trading-workspace .chart-toolbar { background: #101a2d; }
+}
