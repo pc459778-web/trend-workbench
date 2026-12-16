@@ -123,3 +123,34 @@ test('mis-timestamped futures flow and OI never attach to neighboring spot candl
     assert.ok(candidate.warnings.some(x=>x.includes('OI数据缺失')));
   }
 });
+
+
+test('stale perpetual metrics are ignored instead of contributing old funding or energy evidence',async()=>{
+  const snapshots:WatchSnapshot[]=[];
+  const data=feed(),closed=data.candles.filter(bar=>bar.closed===true);
+  const metrics={
+    symbol:'BTCUSDT',venue:'Binance USDⓈ-M',interval:'5m',status:'ready',asOf:now-60*60*1000,
+    flow:closed.slice(-5).map(bar=>({time:bar.time,takerBuyBase:70,takerSellBase:30})),
+    openInterest:[
+      {time:closed.at(-6)!.time+300,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:closed.at(-1)!.time+300,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
+    ],
+    fundingRate:0.001,nextFundingTime:now+3600000,warnings:[],
+  };
+  const monitor=createWatchMonitor({
+    watchlist:[instrument],interval:'5m',now:()=>now,onSnapshot:s=>snapshots.push(s),
+    fetcher:async url=>url.startsWith('/api/perpetual-metrics')
+      ?new Response(JSON.stringify(metrics))
+      :new Response(JSON.stringify(data)),
+  });
+  monitor.start();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  monitor.stop();
+  assert.equal(snapshots.length,1);
+  assert.equal(snapshots[0].perpetual,undefined);
+  assert.equal(snapshots[0].energy,undefined);
+  const candidate=snapshots[0].candidates?.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(candidate);
+  assert.equal(candidate.fundingRate,undefined);
+  assert.ok(candidate.warnings.some(x=>x.includes('合约能量数据不可用')));
+});
