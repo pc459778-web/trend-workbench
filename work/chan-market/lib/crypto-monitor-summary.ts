@@ -19,8 +19,8 @@ export function formatCryptoMonitorSummary(results: CryptoMonitorResult[], check
     `- 扫描币种：${results.length}`,
     `- 已推送：${counts.pushed} · 无信号：${counts.noSignal} · 重复跳过：${counts.duplicate} · 通知未配置：${counts.noTopic} · 暂停：${counts.paused}`,
     '',
-    '| 币种 | 结果 | 说明 |',
-    '|---|---|---|',
+    '| 币种 | 结果 | 耗时 | 说明 |',
+    '|---|---:|---|---|',
     ...results.map(result => {
       const labels = {
         pushed: '已推送',
@@ -29,7 +29,8 @@ export function formatCryptoMonitorSummary(results: CryptoMonitorResult[], check
         'confirmed-no-topic': '已确认但未通知',
         paused: '暂停',
       } as const;
-      return `| ${cell(result.symbol)} | ${labels[result.status]} | ${cell(result.reason ?? (result.status === 'confirmed-no-topic' ? '尚未配置 NTFY_TOPIC' : '—'))} |`;
+      const duration = result.durationMs === undefined ? '—' : `${Math.max(0, Math.round(result.durationMs))} ms`;
+      return `| ${cell(result.symbol)} | ${labels[result.status]} | ${duration} | ${cell(result.reason ?? (result.status === 'confirmed-no-topic' ? '尚未配置 NTFY_TOPIC' : '—'))} |`;
     }),
     '',
     counts.paused > 0
