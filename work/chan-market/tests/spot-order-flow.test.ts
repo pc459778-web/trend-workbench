@@ -70,7 +70,8 @@ test('a stale later trade cannot be used as absorption evidence',()=>{
     lastTrade:{id:'1004',time:now-20,price:99.99}});
   assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
 });
-\ntest('absorption remains unavailable without a fresh later trade price',()=>{
+
+test('absorption remains unavailable without a fresh later trade price',()=>{
   const s=snapshot({lastTrade:null});
   assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
 });
