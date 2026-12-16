@@ -39,3 +39,20 @@ test('fails closed on HTTP errors, malformed payloads and unsafe query limits',a
  const limit=await fetchOkxOpenInterestHistory({instrumentId:'BTC-USDT-SWAP',period:'5m',limit:101,asOf,fetcher:fakeFetch({code:'0',data:[]})});
  assert.equal(limit.points.length,0);assert.match(limit.warnings[0],/参数无效/);
 });
+
+test('reports missing Binance OI periods instead of treating sparse samples as continuous',async()=>{
+ const result=await fetchBinanceOpenInterestHistory({instrumentId:'BTCUSDT',period:'5m',limit:3,asOf,
+  fetcher:fakeFetch([
+   {symbol:'BTCUSDT',timestamp:(asOf-900)*1000,sumOpenInterest:'10',sumOpenInterestValue:'1000000'},
+   {symbol:'BTCUSDT',timestamp:(asOf-600)*1000,sumOpenInterest:'11',sumOpenInterestValue:'1100000'},
+   {symbol:'BTCUSDT',timestamp:(asOf-300)*1000,sumOpenInterest:'12',sumOpenInterestValue:'1200000'}
+  ])});
+ assert.equal(result.gapCount,0);assert.equal(result.missingSlots,0);assert.equal(result.coveragePct,100);
+ const sparse=await fetchBinanceOpenInterestHistory({instrumentId:'BTCUSDT',period:'5m',limit:3,asOf,
+  fetcher:fakeFetch([
+   {symbol:'BTCUSDT',timestamp:(asOf-1200)*1000,sumOpenInterest:'10',sumOpenInterestValue:'1000000'},
+   {symbol:'BTCUSDT',timestamp:(asOf-600)*1000,sumOpenInterest:'11',sumOpenInterestValue:'1100000'},
+   {symbol:'BTCUSDT',timestamp:(asOf-300)*1000,sumOpenInterest:'12',sumOpenInterestValue:'1200000'}
+  ])});
+ assert.equal(sparse.gapCount,1);assert.equal(sparse.missingSlots,1);assert.equal(sparse.coveragePct,66.66666666666666);
+});
