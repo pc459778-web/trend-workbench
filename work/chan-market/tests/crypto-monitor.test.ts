@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -105,4 +105,13 @@ test('a persisted notification cannot be delivered twice in the same run',async(
     id:'signal-3',sent,send:async()=>{sends++;},persist:async()=>{}
   }),/already sent/);
   assert.equal(sends,0);
+});
+
+
+test('watch symbol configuration is normalized, deduplicated and safely bounded',()=>{
+  assert.deepEqual(parseMonitorSymbols(' btcusdt,ETHUSDT,BTCUSDT, solusdt '),['BTCUSDT','ETHUSDT','SOLUSDT']);
+  assert.equal(parseMonitorSymbols(undefined).length,5);
+  assert.equal(parseMonitorSymbols(Array.from({length:14},(_,i)=>'COIN'+i+'USDT').join(',')).length,12);
+  assert.throws(()=>parseMonitorSymbols('BTCUSDT,\nTitle: injected'),/无效交易对/);
+  assert.throws(()=>parseMonitorSymbols('BTCUSDT, BTC/USDT'),/无效交易对/);
 });
