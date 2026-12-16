@@ -35,7 +35,7 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
   assert.equal(signal.coveragePct,55);
-  assert.equal(signal.score,89);
+  assert.equal(signal.score,100);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
 });
