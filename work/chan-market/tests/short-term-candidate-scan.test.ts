@@ -13,6 +13,15 @@ function bars(count=80,trend=1):Candle[]{
 test('returns no candidate when the closed-bar sample is insufficient',()=>{
   assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(29),higher:[]}),[]);
 });
+test('rejects duplicate timestamps instead of silently keeping one candle',()=>{
+  const data=bars();
+  data[data.length-1]={...data.at(-1)!,time:data.at(-2)!.time};
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]}),[]);
+});
+test('rejects scans whose recent candle window contains a missing interval',()=>{
+  const data=bars().filter((_,index)=>index!==60);
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]}),[]);
+});
 test('ignores forming candles and malformed bars',()=>{
   const data=bars();data[data.length-1]={...data.at(-1)!,closed:false};
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]});
@@ -25,10 +34,51 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,55);
+  assert.equal(signal.coveragePct,70);
+  assert.ok(signal.score<100&&signal.score>0);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
+  assert.equal(signal.entryStatus,'observe');
+  assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
+  assert.ok(signal.warnings.some(x=>x.includes('未识别到当前及高周期上方多次确认的压力区域')));
 });
+
+test('uses confirmed higher-timeframe resistance when local resistance is unavailable',()=>{
+  const higher:Candle[]=Array.from({length:60},(_,i)=>{
+    let high=126,low=124;
+    if([10,20,30,40].includes(i))low=120;
+    if([15,25,35,45].includes(i))high=130;
+    return {time:1_800_000_000+i*3600,open:125,high,low,close:125,volume:100,closed:true};
+  });
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[{interval:'1h',candles:higher}]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.entryStatus,'observe');
+  assert.equal(signal.nearestResistance?.timeframe,'1h');
+  assert.equal(signal.nearestResistance?.touches,4);
+  assert.ok(signal.roomToOpposingZoneR!==null&&signal.roomToOpposingZoneR!>1.5);
+});
+
+test('reports neutral timeframe separately instead of treating it as direction confirmation',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,0)},
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.ok(signal.warnings.some(x=>x.includes('高周期15m方向尚未明确')));
+});
+
+test('does not mark a candidate ready with only one aligned higher timeframe',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.entryStatus,'waiting');
+  assert.ok(signal.warnings.some(x=>x.includes('至少需要两个已确认且同向的高周期方向')));
+});
+
 test('filters a candidate when a higher timeframe conflicts',()=>{
   const up=bars(80,1),down=bars(80,-1);
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:up,higher:[{interval:'1h',candles:down}]});
@@ -42,8 +92,9 @@ test('includes validated active flow as a score dimension',()=>{
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,75);
-  assert.ok(signal.score<=75);
+  assert.equal(signal.coveragePct,90);
+  assert.ok(signal.score>=0&&signal.score<=100);
+  assert.ok(signal.score>signal.coveragePct);
 });
 test('does not create a candidate when recent volume is below its baseline',()=>{
   const data=bars().map((b,i)=>({...b,volume:i>=75?10:100}));
@@ -55,7 +106,7 @@ test('adds aligned OI as a participation dimension and exposes funding context',
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy,fundingRate:0.0008});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,85);
+  assert.equal(signal.coveragePct,100);
   assert.equal(signal.oiChangePct,2);
   assert.equal(signal.takerImbalance,0.4);
   assert.equal(signal.fundingRate,0.0008);
@@ -102,4 +153,23 @@ test('filters candidates when the latest completed candle range is an ATR outlie
   assert.ok(result.length>0);
   assert.ok(result.every(signal=>signal.status==='filtered'));
   assert.ok(result.every(signal=>signal.warnings.some(x=>x.includes('ATR的3倍'))));
+});
+
+test('never marks a scanner candidate entry-ready without a journal-confirmed in-zone trigger',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,1)},
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  assert.ok(result.length>0);
+  assert.ok(result.every(signal=>signal.entryStatus!=='ready'));
+  assert.ok(result.every(signal=>signal.warnings.some(warning=>warning.includes('预测日志确认'))));
+});
+
+test('rejects entry confirmation when current price has left the planned zone',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,1)},
+    {interval:'1h',candles:bars(80,1)},
+  ],entryConfirmation:{currentPrice:110,zoneLow:100,zoneHigh:105,triggerConfirmed:true,forecastStatus:'condition-met'}});
+  assert.ok(result.length>0);
+  assert.ok(result.every(signal=>signal.entryStatus!=='ready'));
 });

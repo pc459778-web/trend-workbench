@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
+import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, scanBinanceUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 
@@ -91,6 +91,18 @@ const server=http.createServer(async(req,res)=>{
         return json(res,snapshot?200:404,snapshot??{error:'没有已保存的历史K线。'});
       }
       return json(res,200,await marketRequest(()=>archive.candles(market,normalized,interval,limit)));
+    }
+    if(url.pathname==='/api/perpetual-universe'){
+      const limit=Number(url.searchParams.get('limit')||'100');
+      const minQuoteVolume24h=Number(url.searchParams.get('minQuoteVolume24h')||'10000000');
+      const minTrades24h=Number(url.searchParams.get('minTrades24h')||'500');
+      const maxAbsPriceChangePct24h=Number(url.searchParams.get('maxAbsPriceChangePct24h')||'50');
+      try{return json(res,200,{source:'Binance USDⓈ-M exchangeInfo + 24h ticker + best bid/ask book ticker',asOf:Date.now(),candidates:await marketRequest(()=>scanBinanceUsdtPerpetuals({limit,minQuoteVolume24h,minTrades24h,maxAbsPriceChangePct24h}))});}
+      catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
+    }
+    if(url.pathname==='/api/perpetual-metrics'){
+      try{return json(res,200,await marketRequest(()=>getPerpetualMetrics(url.searchParams)));}
+      catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
     }
     if(url.pathname==='/api/spot-flow'||url.pathname==='/api/journal-minutes'){
       try{

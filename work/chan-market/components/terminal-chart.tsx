@@ -14,6 +14,7 @@ import { placePriceTags } from '@/lib/chart-level-layout';
 import { chartWindow, endAtTime } from '@/lib/chart-viewport';
 import { buildStrokeCenters, type StrokeCenter } from '@/lib/center-layers';
 import { analyze } from '@/lib/chan';
+import { calculateTechnicalIndicators } from '@/lib/technical-indicators';
 import { translateAnalysis } from '@/lib/analysis-i18n';
 import type {CenterLayerMode} from './center-layer-selector';
 
@@ -68,6 +69,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const planContext=`${market}:${symbol}:${interval}:${source}`;
   const planSide=planSelection?.context===planContext?planSelection.side:null;
   const [zoom,setZoom]=useState(1);
+  const [indicatorPanel,setIndicatorPanel]=useState<'rsi'|'macd'>('rsi');
   const [anchor,setAnchor] = useState<{context:string;time:number}|null>(null);
   const [hoverState, setHover] = useState<{index: number; y: number; context: string} | null>(null);
   const drag = useRef<{x:number;endTime:number;step:number}|null>(null);
@@ -158,6 +160,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     return [...delivered,visibleTick];
   },[delivered,visibleTick]);
   const snapshots=useMemo(()=>offset||sliceEnd!==undefined?snapshotCandles.slice(offset,sliceEnd):snapshotCandles,[snapshotCandles,offset,sliceEnd]);
+  const technical=useMemo(()=>calculateTechnicalIndicators(snapshots,{strictContinuity:market==='crypto'&&interval!=='1M'}),[snapshots,market,interval]);
   const pastAnalysis=useMemo(()=>browsingArchive?analyze(snapshots,{penMode,skipCalibration:true,skipTradePlans:true,context:{market,interval,symbol,source}}):null,
     [browsingArchive,snapshots,penMode,market,interval,symbol,source]);
   const analysis=useMemo(()=>pastAnalysis?translateAnalysis(pastAnalysis,language):currentAnalysis,[pastAnalysis,language,currentAnalysis]);
@@ -181,7 +184,9 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const vwapPrices=visibleVwap.map(p=>p.value);
   const planPrices=forecastSide?[forecastSide.zoneLow,forecastSide.zoneHigh,forecastSide.triggerPrice,forecastSide.invalidationPrice,...forecastSide.targets.map(item=>item.price)]
     :plan?[plan.entryLow,plan.entryHigh,plan.triggerPrice,plan.stopLoss,plan.target1,plan.target2]:[];
-  let lo = Math.min(...visible.map(c=>c.low),...scenarioPrices,...vwapPrices,...planPrices), hi=Math.max(...visible.map(c=>c.high),...scenarioPrices,...vwapPrices,...planPrices);
+  const visibleTimes=new Set(visible.map(bar=>bar.time));
+  const technicalPriceValues=technical.status==='ready'?technical.points.filter(point=>visibleTimes.has(point.time)).flatMap(point=>[point.ema9,point.ema21,point.ema55,point.bollinger?.upper,point.bollinger?.lower].filter((value):value is number=>typeof value==='number'&&Number.isFinite(value))):[];
+  let lo = Math.min(...visible.map(c=>c.low),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues), hi=Math.max(...visible.map(c=>c.high),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues);
   if (!Number.isFinite(lo)||!Number.isFinite(hi)){lo=0;hi=100;}
   const pad=Math.max((hi-lo)*.075,Math.max(Math.abs(hi),Math.abs(lo))*.0001,1e-12);
   lo=market==='commodity'?lo-pad:Math.max(0,lo-pad);
@@ -227,10 +232,16 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     return indices;
   },[candles,start,end]);
   const macd = (analysis?.macd||[]).filter(m=>candleIndices.has(m.time));
+  const technicalPoints=technical.status==='ready'?technical.points.filter(p=>candleIndices.has(p.time)):[];
+  const indicatorPolyline=(key:'ema9'|'ema21'|'ema55')=>technicalPoints.filter(p=>p[key]!==null).map(p=>`${x(candleIndices.get(p.time)!)},${y(p[key]!)}`).join(' ');
+  const bollingerPoints=technicalPoints.filter(p=>p.bollinger!==null);
+  const rsiPoints=technicalPoints.filter(p=>p.rsi14!==null);
   const maxMacd = Math.max(...macd.flatMap(m=>[Math.abs(m.hist),Math.abs(m.dif),Math.abs(m.dea)]),.00001);
   const my = (v:number)=>MID-v/maxMacd*MP;
+  const ry = (v:number)=>MID-(v-50)/50*MP;
   const selected = hover ? candles[hover.index] : visible.at(-1);
   const selectedIndex=hover?.index??end-1;
+  const selectedTechnical=technical.points.find(p=>p.time===candles[selectedIndex]?.time);
   const last=candles.at(-1);
   const hoverPrice=hover&&selected&&hover.y>=TOP&&hover.y<=TOP+PH
     ?hi-(hover.y-TOP)/PH*(hi-lo):null;
@@ -307,13 +318,15 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
               disabled={forecast?forecast[side].status!=='ready':!availablePlans.some(p=>p.side===side)}>{side==='long'?t('做多','Long'):t('做空','Short')}</button>;
           })}
         </div>}
+        <button type="button" className={`indicator-toggle ${indicatorPanel==='rsi'?'active':''}`} aria-pressed={indicatorPanel==='rsi'} title={t('显示RSI副图','Show RSI panel')} onClick={()=>setIndicatorPanel('rsi')}>RSI</button>
+        <button type="button" className={`indicator-toggle ${indicatorPanel==='macd'?'active':''}`} aria-pressed={indicatorPanel==='macd'} title={t('显示MACD副图','Show MACD panel')} onClick={()=>setIndicatorPanel('macd')}>MACD</button>
         <button type="button" aria-label={t('缩小图表','Zoom out')} title={t('缩小图表','Zoom out')} onClick={()=>zoomBy(1/1.25)}><Minus size={15}/></button>
         <button type="button" aria-label={t('放大图表','Zoom in')} title={t('放大图表','Zoom in')} onClick={()=>zoomBy(1.25)}><Plus size={15}/></button>
         <button type="button" title={t('回到最新','Latest')} aria-label={t('图表回到最新','Return chart to latest')} onClick={()=>{setAnchor(null);setZoom(1);}}><ScanLine size={15}/></button>
       </div>
     </div>
     <div className="chart-scroll" ref={scrollRef} tabIndex={0} role="region" aria-label={t('K线图，拖动查看历史，滚轮缩放','Candlestick chart; drag to pan and scroll to zoom')}>
-    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" role="img" aria-label={`${symbol} ${interval} ${t('K线、缠论结构、后续点位预判及MACD图，拖动查看历史，滚轮缩放','candlesticks, Chan structures, forward reference levels and MACD; drag to pan, scroll to zoom')}`} className="terminal-chart" onPointerMove={position} onPointerLeave={()=>{setHover(null);drag.current=null;}} onPointerDown={e=>{const bar=barAt(viewport.end-1);if(!bar)return;drag.current={x:e.clientX,endTime:bar.time,step:step*e.currentTarget.getBoundingClientRect().width/W};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{setHover(null);drag.current=null;}}>
+    <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" role="img" aria-label={`${symbol} ${interval} ${t('K线、EMA均线、布林带、RSI或MACD副图、缠论结构及预判点位，拖动查看历史，滚轮缩放','candlesticks, EMA, Bollinger bands, RSI or MACD, Chan structures and outlook levels; drag to pan, scroll to zoom')}`} className="terminal-chart" onPointerMove={position} onPointerLeave={()=>{setHover(null);drag.current=null;}} onPointerDown={e=>{const bar=barAt(viewport.end-1);if(!bar)return;drag.current={x:e.clientX,endTime:bar.time,step:step*e.currentTarget.getBoundingClientRect().width/W};e.currentTarget.setPointerCapture(e.pointerId);}} onPointerUp={()=>{drag.current=null;}} onPointerCancel={()=>{setHover(null);drag.current=null;}}>
       <defs><clipPath id={priceClipId}><rect x={LEFT} y={TOP} width={plotEnd-LEFT} height={PH}/></clipPath><clipPath id={centerClipId}><rect data-testid="chart-center-clip" x={LEFT} y={TOP} width={plotEnd-LEFT} height={PH}/></clipPath></defs>
       <rect width={W} height={H} fill="var(--chart-paper)"/>
       {priceTicks(lo,hi,PH).map(value=>{
@@ -344,6 +357,16 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       })}
       {layers.strokes&&analysis?.strokes.filter(s=>s.to.index>=start&&s.from.index<end).map((s,i)=><line key={i} x1={x(s.from.index)} x2={x(s.to.index)} y1={y(s.from.price)} y2={y(s.to.price)} stroke="var(--chart-pen)" strokeWidth="1.1" opacity=".72" strokeDasharray={s.confirmed?undefined:'4 4'}/>)}
       {layers.segments&&analysis?.segments.filter(s=>s.to.index>=start&&s.from.index<end).map((s,i)=><line key={i} x1={x(s.from.index)} x2={x(s.to.index)} y1={y(s.from.price)} y2={y(s.to.price)} stroke="var(--chart-segment)" strokeWidth="1.55" opacity=".86" strokeDasharray={s.confirmed?undefined:'5 4'}/>)}
+      {technical.status==='ready'&&<g data-testid="technical-overlays" fill="none" strokeLinejoin="round">
+        {bollingerPoints.length>1&&<g data-testid="bollinger-bands" stroke="var(--chart-segment)" strokeWidth="1" opacity=".72">
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.upper)}`).join(' ')}/>
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.middle)}`).join(' ')} strokeDasharray="3 3" opacity=".65"/>
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.lower)}`).join(' ')}/>
+        </g>}
+        <polyline data-testid="ema9-line" points={indicatorPolyline('ema9')} stroke="var(--chart-long)" strokeWidth="1.5"/>
+        <polyline data-testid="ema21-line" points={indicatorPolyline('ema21')} stroke="var(--chart-vwap)" strokeWidth="1.5"/>
+        <polyline data-testid="ema55-line" points={indicatorPolyline('ema55')} stroke="var(--chart-pen)" strokeWidth="1.7"/>
+      </g>}
       {visibleVwap.length>0&&<g data-testid="breakout-vwap-line" aria-label={t('中枢突破后的成交量加权均价','Volume-weighted average since the center breakout')} stroke="var(--chart-vwap)" fill="none">
         <polyline points={visibleVwap.map(p=>`${x(p.index)},${y(p.value)}`).join(' ')} strokeWidth="2" strokeLinejoin="round"/>
         <circle cx={x(visibleVwap[visibleVwap.length-1].index)} cy={y(visibleVwap[visibleVwap.length-1].value)} r="2.5" fill="var(--chart-vwap)"/>
@@ -378,11 +401,18 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       <text x={LEFT+2} y={TOP+PH+20} fill="var(--chart-ink)" fontSize="12">{t('成交量','VOL')} {selected?.volume.toLocaleString(locale,{maximumFractionDigits:2})}</text>
       {visible.map((c,i)=><rect key={c.time} x={x(i+start)-candleWidth/2} y={VOL-c.volume/maxVol*31} width={candleWidth} height={c.volume/maxVol*31} fill={c.close>=c.open?upColor:downColor} fillOpacity=".65"/>)}
       <line x1="0" x2={W} y1={MACD_TOP} y2={MACD_TOP} stroke="var(--chart-line)"/>
-      <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">MACD 12 / 26 / 9</text>
-      {selectedMacd&&W>=355&&<text x="132" y={MACD_TOP+18} fill="var(--chart-macd-fast)" fontSize="12" fontFamily="monospace">DIF {selectedMacd.dif.toFixed(2)}　<tspan fill="var(--chart-macd-slow)">DEA {selectedMacd.dea.toFixed(2)}</tspan></text>}
-      <line x1={LEFT} x2={W-RIGHT} y1={MID} y2={MID} stroke="var(--chart-line)" strokeDasharray="2 4"/>
-      {macd.map(m=><rect key={m.time} x={x(candleIndices.get(m.time)!)-Math.max(1,step*.55)/2} y={Math.min(my(m.hist),MID)} width={Math.max(1,step*.55)} height={Math.max(.4,Math.abs(my(m.hist)-MID))} fill={m.hist>=0?'var(--chart-long)':'var(--chart-short)'} opacity=".65"/>)}
-      <polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dif)}`).join(' ')} stroke="var(--chart-macd-fast)" fill="none" strokeWidth="1"/><polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dea)}`).join(' ')} stroke="var(--chart-macd-slow)" fill="none" strokeWidth="1"/>
+      {indicatorPanel==='rsi'?<>
+        <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">RSI 14</text>
+        {selectedTechnical?.rsi14!==null&&selectedTechnical?.rsi14!==undefined&&W>=355&&<text x="82" y={MACD_TOP+18} fill="var(--chart-vwap)" fontSize="12" fontFamily="monospace">{selectedTechnical.rsi14.toFixed(1)}</text>}
+        {[30,50,70].map(level=><g key={level}><line x1={LEFT} x2={W-RIGHT} y1={ry(level)} y2={ry(level)} stroke="var(--chart-line)" strokeDasharray={level===50?'2 4':'4 4'} opacity={level===50?.45:.75}/><text x={W-RIGHT+5} y={ry(level)+4} fill="var(--chart-muted)" fontSize="10">{level}</text></g>)}
+        <polyline data-testid="rsi-line" points={rsiPoints.map(p=>`${x(candleIndices.get(p.time)!)},${ry(p.rsi14!)}`).join(' ')} stroke="var(--chart-vwap)" fill="none" strokeWidth="1.6"/>
+      </>:<>
+        <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">MACD 12 / 26 / 9</text>
+        {selectedMacd&&W>=355&&<text x="132" y={MACD_TOP+18} fill="var(--chart-macd-fast)" fontSize="12" fontFamily="monospace">DIF {selectedMacd.dif.toFixed(2)}　<tspan fill="var(--chart-macd-slow)">DEA {selectedMacd.dea.toFixed(2)}</tspan></text>}
+        <line x1={LEFT} x2={W-RIGHT} y1={MID} y2={MID} stroke="var(--chart-line)" strokeDasharray="2 4"/>
+        {macd.map(m=><rect key={m.time} x={x(candleIndices.get(m.time)!)-Math.max(1,step*.55)/2} y={Math.min(my(m.hist),MID)} width={Math.max(1,step*.55)} height={Math.max(.4,Math.abs(my(m.hist)-MID))} fill={m.hist>=0?'var(--chart-long)':'var(--chart-short)'} opacity=".65"/>)}
+        <polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dif)}`).join(' ')} stroke="var(--chart-macd-fast)" fill="none" strokeWidth="1"/><polyline points={macd.map(m=>`${x(candleIndices.get(m.time)!)},${my(m.dea)}`).join(' ')} stroke="var(--chart-macd-slow)" fill="none" strokeWidth="1"/>
+      </>}
       {hover&&selected&&<g pointerEvents="none">
         <line x1={x(hover.index)} x2={x(hover.index)} y1={TOP} y2={H-28} stroke="var(--chart-cross-line)" strokeWidth=".7" strokeDasharray="3 3"/>
         {hoverPrice!==null&&<>
@@ -415,7 +445,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       {priceText(vwap.points[vwap.points.length-1].value)} · {vwap.crossing.level==='segment'?t('线段中枢','Segment center'):t('笔中枢','Stroke center')} {vwap.crossing.direction==='up'?t('上破','break above'):t('下破','break below')} {priceText(vwap.crossing.boundary)} · {t('起点','Anchor')} {stamp(candles[vwap.anchor].time,true,interval,locale)}
     </>:!vwap?t('正在查找最近一次中枢突破','Finding the latest center breakout'):vwap.status==='no-volume'?t('成交量不足，无法计算','Insufficient trading volume'):vwap.status==='incomplete'?t('连续行情不足，无法核对均价','Insufficient continuous history'):t('这段历史未出现已确认突破','No confirmed breakout in this history')}</span></div>}
     {loading&&<div className="chart-loading"><span className="spinner"/><span>{t('正在连接行情源','Connecting to market data')}</span></div>}
-    <div className="chart-bottom"><span style={{flexWrap:'wrap',whiteSpace:'normal'}}><i className="legend-dot blue"/>{t('笔','Strokes')} <i className="legend-dot gold"/>{t('线段','Segments')} {layers.centers&&<><i style={{width:9,height:9,border:'1px solid var(--chart-pen)',background:'var(--chart-pen-tint)',marginLeft:7}}/>{t('笔中枢（局部）','Stroke centers (local)')}<i style={{width:9,height:9,border:'1px solid var(--chart-segment)',background:'var(--chart-segment-tint)',marginLeft:7}}/>{t('线段中枢','Segment centers')}</>}{!unclear&&<><i className="legend-line"/>{forecast?t('预判参考位','Outlook reference levels'):t('推演路径','Projected path')}</>}</span><span>{back>0&&layers.setups&&!unclear?forecast?t('查看历史中 · 回到最新显示预判','Viewing history · return to latest for outlook'):t('查看历史中 · 回到最新显示交易计划','Viewing history · return to latest for trade plans'):t('本地时间','Local time')}</span></div>
+    <div className="chart-bottom"><span style={{flexWrap:'wrap',whiteSpace:'normal'}}><i className="legend-dot blue"/>{t('笔','Strokes')} <i className="legend-dot gold"/>{t('线段','Segments')} <i className="legend-line" style={{borderTopColor:'var(--chart-long)'}}/>EMA9 <i className="legend-line" style={{borderTopColor:'var(--chart-vwap)'}}/>EMA21 <i className="legend-line" style={{borderTopColor:'var(--chart-pen)'}}/>EMA55 <i className="legend-line" style={{borderTopColor:'var(--chart-segment)'}}/>BB {layers.centers&&<><i style={{width:9,height:9,border:'1px solid var(--chart-pen)',background:'var(--chart-pen-tint)',marginLeft:7}}/>{t('笔中枢（局部）','Stroke centers (local)')}<i style={{width:9,height:9,border:'1px solid var(--chart-segment)',background:'var(--chart-segment-tint)',marginLeft:7}}/>{t('线段中枢','Segment centers')}</>}{!unclear&&<><i className="legend-line"/>{forecast?t('预判参考位','Outlook reference levels'):t('推演路径','Projected path')}</>}</span><span>{technical.status!=='ready'?t('技术指标需至少55根有效已完成K线','Technical indicators need at least 55 valid closed candles'):back>0&&layers.setups&&!unclear?forecast?t('查看历史中 · 回到最新显示预判','Viewing history · return to latest for outlook'):t('查看历史中 · 回到最新显示交易计划','Viewing history · return to latest for trade plans'):t('本地时间','Local time')}</span><span data-testid="technical-summary">{technical.status==='ready'?<>EMA排列 {technical.trend==='bullish'?'多头':technical.trend==='bearish'?'空头':technical.trend==='mixed'?'混合':'未知'} · RSI {technical.latest?.rsi14?.toFixed(1)??'—'} · 相对量 {technical.latest?.relativeVolume==null?'—':`${technical.latest.relativeVolume.toFixed(2)}x`}</>:''}</span></div>
     {total>0&&<div className="chart-history-nav">
       {historyPaging&&<button type="button" onClick={()=>loadOlder(true)} disabled={historyStatus!=='ready'&&historyStatus!=='error'}>
         {historyStatus==='loading'?t('正在加载…','Loading…'):historyStatus==='end'?t('已到行情源的历史起点','Start of available history'):

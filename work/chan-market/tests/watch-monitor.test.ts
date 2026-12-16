@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWatchMonitor,selectWatchInstruments,type WatchRow,type WatchSnapshot} from '../lib/watch-monitor.ts';
+import {createWatchMonitor,selectWatchInstruments,selectDerivativeInstruments,prioritizeWatchPolling,type WatchRow,type WatchSnapshot} from '../lib/watch-monitor.ts';
 import type {Instrument,MarketData} from '../lib/market-types';
 const now=Date.parse('2026-11-13T10:00:30Z');
 const instrument=(n:number):Instrument=>({id:`crypto:T${n}USDT`,market:'crypto',symbol:`T${n}USDT`,name:`Test ${n}`,exchange:'Binance',currency:'USDT'});
@@ -13,28 +13,44 @@ function clock(){
   return {tasks,setTimer:(callback:()=>void,ms:number)=>{const token=++id as unknown as ReturnType<typeof setTimeout>;tasks.set(token,{callback,ms});return token;},clearTimer:(timer:ReturnType<typeof setTimeout>)=>{tasks.delete(timer);}};
 }
 const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
-test('watch list is deduplicated and bounded to twelve symbols',()=>{
-  const input=[instrument(0),instrument(0),...Array.from({length:20},(_,i)=>instrument(i+1))];
-  const selected=selectWatchInstruments(input);assert.equal(selected.length,12);assert.equal(new Set(selected.map(i=>i.symbol)).size,12);assert.equal(selected[0].symbol,'T0USDT');
+test('watch list is deduplicated and bounded to one hundred symbols',()=>{
+  const input=[instrument(0),instrument(0),...Array.from({length:120},(_,i)=>instrument(i+1))];
+  const selected=selectWatchInstruments(input);assert.equal(selected.length,100);assert.equal(new Set(selected.map(i=>i.symbol)).size,100);assert.equal(selected[0].symbol,'T0USDT');assert.equal(selected.at(-1)?.symbol,'T99USDT');
 });
-test('only two requests run concurrently and polling waits at least sixty seconds',async()=>{
-  const schedule=clock(),snapshots:WatchSnapshot[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
-  const monitor=createWatchMonitor({watchlist:Array.from({length:15},(_,i)=>instrument(i)),interval:'1m',pollMs:1,now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),fetcher:url=>{
+test('the 20-symbol derivatives tier is independent of the 100-symbol candle watchlist cap',()=>{
+  const nonCrypto:Instrument[]=[
+    {id:'us:SPY',market:'us',symbol:'SPY',name:'S&P 500',exchange:'NYSE',currency:'USD'},
+    {id:'commodity:CL',market:'commodity',symbol:'CL',name:'Crude Oil',exchange:'CME',currency:'USD'},
+  ];
+  const watchlist=[...nonCrypto,...Array.from({length:30},(_,i)=>instrument(i))];
+  const selected=selectWatchInstruments(watchlist);
+  const derivatives=selectDerivativeInstruments(selected);
+  const prioritized=prioritizeWatchPolling(selected);
+  assert.equal(selected.length,32);
+  assert.equal(derivatives.length,20);
+  assert.deepEqual(derivatives.map(item=>item.symbol),Array.from({length:20},(_,i)=>`T${i}USDT`));
+  assert.deepEqual(prioritized.slice(0,20).map(item=>item.symbol),derivatives.map(item=>item.symbol));
+  assert.deepEqual(prioritized.slice(20).map(item=>item.symbol),[...nonCrypto.map(item=>item.symbol),...Array.from({length:10},(_,i)=>`T${i+20}USDT`)]);
+});
+test('only four requests run concurrently and polling waits at least sixty seconds',async()=>{
+  const schedule=clock(),snapshots:WatchSnapshot[]=[],states:WatchRow[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
+  const monitor=createWatchMonitor({watchlist:Array.from({length:15},(_,i)=>instrument(i)),interval:'1m',pollMs:1,now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),onStatus:s=>states.push(s),fetcher:url=>{
     running++;calls++;maxRunning=Math.max(maxRunning,running);const params=new URL(url,'http://local').searchParams;assert.equal(params.get('limit'),'800');const symbol=params.get('symbol')!;
     return new Promise<Response>(resolve=>pending.push({symbol,resolve:r=>{running--;resolve(r);}}));
   }});
-  monitor.start();assert.equal(calls,2);
-  while(snapshots.length<12){const batch=pending.splice(0);assert.ok(batch.length);for(const item of batch)item.resolve(response(item.symbol));await flush();}
-  assert.equal(calls,12);assert.equal(maxRunning,2);assert.equal(snapshots.length,12);
+  monitor.start();assert.equal(calls,4);
+  const loading=states.find(row=>row.state==='loading');assert.ok(loading?.health);assert.equal(loading?.checkedAtMs,now);
+  while(snapshots.length<15){const batch=pending.splice(0);assert.ok(batch.length);for(const item of batch)item.resolve(response(item.symbol));await flush();}
+  assert.equal(calls,15);assert.equal(maxRunning,4);assert.equal(snapshots.length,15);
   assert.equal([...schedule.tasks.values()].filter(task=>task.ms>=60000).length,1);
   assert.equal([...schedule.tasks.values()][0].ms,60000);monitor.stop();assert.equal(schedule.tasks.size,0);
 });
 test('stop aborts every active request and late responses cannot publish snapshots or restart polling',async()=>{
   const schedule=clock(),signals:AbortSignal[]=[],finish:((r:Response)=>void)[]=[],snapshots:WatchSnapshot[]=[],states:WatchRow[]=[];
   const monitor=createWatchMonitor({watchlist:[instrument(0),instrument(1),instrument(2)],interval:'1m',now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),onStatus:s=>states.push(s),fetcher:(_url,{signal})=>{signals.push(signal);return new Promise(resolve=>finish.push(resolve));}});
-  monitor.start();const statesBefore=states.length;monitor.stop();assert.equal(signals.length,2);assert.ok(signals.every(s=>s.aborted));assert.equal(schedule.tasks.size,0);
+  monitor.start();const statesBefore=states.length;monitor.stop();assert.equal(signals.length,3);assert.ok(signals.every(s=>s.aborted));assert.equal(schedule.tasks.size,0);
   finish.forEach((resolve,i)=>resolve(response(instrument(i).symbol)));await flush();
-  assert.equal(snapshots.length,0);assert.equal(states.length,statesBefore);assert.equal(signals.length,2);assert.equal(schedule.tasks.size,0);
+  assert.equal(snapshots.length,0);assert.equal(states.length,statesBefore);assert.equal(signals.length,3);assert.equal(schedule.tasks.size,0);
 });
 test('mismatched symbols are rejected and stale bars remain non-alertable snapshots',async()=>{
   const schedule=clock(),states:WatchRow[]=[],snapshots:WatchSnapshot[]=[];

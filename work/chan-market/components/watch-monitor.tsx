@@ -1,38 +1,228 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Instrument, Interval } from '@/lib/market-types';
+import type { Instrument, Interval, MarketData } from '@/lib/market-types';
 import { useLanguage } from '@/lib/language';
-import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
+import { createWatchMonitor, selectWatchInstruments, selectDerivativeInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
+import { rankShortTermCandidates, type SignalCandidate } from '@/lib/short-term-candidate-scan';
+import { createShortTermSignalNotificationGate } from '@/lib/short-term-signal-notification';
+import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
-  watchlist:Instrument[];interval:Interval;enabled?:boolean;
+  watchlist:Instrument[];interval:Interval;enabled?:boolean;onAddInstrument?:(instrument:Instrument)=>void;
   onEnabledChange?:(enabled:boolean)=>void;onSnapshot?:(snapshot:WatchSnapshot)=>void;
 }
-export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot}:WatchMonitorProps) {
+function perpetualMarketScore(row:{quoteVolume24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number}):number {
+  const volume=Math.max(0,Math.min(1,Math.log10(Math.max(1,row.quoteVolume24h)/10_000_000)/2));
+  const trades=Math.max(0,Math.min(1,Math.log10(Math.max(1,row.tradeCount24h)/500)/2));
+  const spread=Math.max(0,Math.min(1,1-Math.max(0,row.spreadBps)/20));
+  const depthTotal=Math.max(1,row.bidNotionalUsdt+row.askNotionalUsdt);
+  const depthBalance=1-Math.abs(row.bidNotionalUsdt-row.askNotionalUsdt)/depthTotal;
+  return Math.round(volume*25+trades*25+spread*25+depthBalance*25);
+}
+export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
-  const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({});
+  const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
+  const [notificationPermission,setNotificationPermission]=useState<'default'|'granted'|'denied'|'unsupported'>('default');
+  const notificationGate=useRef(createShortTermSignalNotificationGate());
+  const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
+  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
+  const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
+  const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
+  useEffect(()=>{if(typeof window==='undefined')return;setNotificationPermission('Notification' in window?Notification.permission:'unsupported');},[]);
+  async function enableSignalNotifications(){
+    if(typeof window==='undefined'||!('Notification' in window)){setNotificationPermission('unsupported');return;}
+    try{setNotificationPermission(await Notification.requestPermission());}catch{setNotificationPermission('denied');}
+  }
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
+  const derivativeInstruments=useMemo(()=>selectDerivativeInstruments(instruments),[instruments]);
+  const derivativeKeys=useMemo(()=>new Set(derivativeInstruments.map(instrument=>instrument.market+':'+instrument.symbol)),[derivativeInstruments]);
   useEffect(()=>{
-    if(!enabled)return;
-    const monitor=createWatchMonitor({watchlist:instruments,interval,
-      onSnapshot:snapshot=>callback.current?.(snapshot),
-      onStatus:row=>setRows(previous=>{const next:Record<string,WatchRow>={};for(const i of instruments){const key=`${i.market}:${i.symbol}`;if(previous[key])next[key]=previous[key];}next[`${row.instrument.market}:${row.instrument.symbol}`]=row;return next;}),
-    });
-    monitor.start();return()=>monitor.stop();
-  },[enabled,instruments,interval]);
+    if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
+    setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);notificationGate.current.resetBaselines();
+    const monitors:ReturnType<typeof createWatchMonitor>[]=[];
+    const startMonitor=(scanInterval:Interval,primary=false)=>{
+      const monitor=createWatchMonitor({watchlist:instruments,interval:scanInterval,perpetualVenue,
+        onSnapshot:snapshot=>{
+          if(primary){
+            callback.current?.(snapshot);
+            const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}`;
+            setSnapshotRows(previous=>({...previous,[key]:snapshot}));
+          }
+          const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}:${scanInterval}`;
+          const newSignals=snapshot.candidates===undefined?[]:notificationGate.current.observe(key,snapshot.candidates,Date.now());
+          if(typeof window!=='undefined'&&'Notification' in window&&Notification.permission==='granted'){
+            for(const candidate of newSignals){
+              const title=`${candidate.symbol} ${candidate.interval} ${candidate.side==='long'?'偏多':'偏空'}新信号`;
+              const body=`${familyLabel(candidate.family)} · 评分 ${candidate.score}/100 · R:R 1:${candidate.riskReward.toFixed(2)} · 目标 ${priceText(candidate.targetPrice)} · ${candidate.side==='long'?'上方压力':'下方支撑'} ${candidate.side==='long'?(candidate.nearestResistance?priceText(candidate.nearestResistance.low):'未识别'):(candidate.nearestSupport?priceText(candidate.nearestSupport.high):'未识别')}`;
+              try{
+                const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`});
+                notice.onclick=()=>{window.focus();document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'});notice.close();};
+              }catch{setNotificationPermission('unsupported');}
+            }
+          }
+          setCandidateRows(previous=>({...previous,[key]:snapshot.candidates??[]}));
+        },
+        ...(primary?{onStatus:(row:WatchRow)=>setRows(previous=>{const next:Record<string,WatchRow>={};for(const i of instruments){const key=`${i.market}:${i.symbol}`;if(previous[key])next[key]=previous[key];}next[`${row.instrument.market}:${row.instrument.symbol}`]=row;return next;})}:{}),
+      });
+      monitor.start();monitors.push(monitor);
+    };
+    startMonitor(interval,true);
+    for(const scanInterval of ['5m','15m'] as const)if(scanInterval!==interval)startMonitor(scanInterval);
+    return()=>{for(const monitor of monitors)monitor.stop();};
+  },[enabled,instruments,interval,perpetualVenue]);
+  const candidates=rankShortTermCandidates(instruments.flatMap(instrument=>['5m','15m'].flatMap(scanInterval=>candidateRows[`${instrument.market}:${instrument.symbol}:${scanInterval}`]??[])),Date.now())
+    .map(candidate=>({instrument:instruments.find(item=>item.market==='crypto'&&item.symbol===candidate.symbol)!,candidate}));
+  const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
+  function runReplay(instrument:Instrument){
+    const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
+    if(!snapshot)return;
+    try{
+      // Bound the on-device calculation to the latest 250 completed candles.
+      // Candidate discovery remains causal; the full captured suffix is used for its forward window.
+      const data={...snapshot.data,candles:snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250)};
+      const outcomes=runShortTermHistoricalReplay(data);
+      setReplayRows(previous=>({...previous,[key]:{summary:summarizeShortTermReplays(outcomes),groups:groupShortTermReplays(outcomes)}}));
+    }catch(error){
+      setReplayRows(previous=>({...previous,[key]:{summary:summarizeShortTermReplays([]),groups:[],error:error instanceof Error?error.message:'Replay failed'}}));
+    }
+  }
+  function runBatchReplay(){
+    const eligible=instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`]);
+    const datasets:MarketData[]=[];
+    const errors:string[]=[],insufficientHistory:string[]=[];
+    let replayedSymbols=0;
+    for(const instrument of eligible){
+      const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
+      if(!snapshot)continue;
+      try{
+        const closedCandles=snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250);
+        if(closedCandles.length<MIN_SHORT_TERM_REPLAY_BARS){insufficientHistory.push(instrument.symbol);continue;}
+        datasets.push({...snapshot.data,candles:closedCandles});
+        replayedSymbols++;
+      }catch(error){errors.push(`${instrument.symbol}: ${error instanceof Error?error.message:'Replay failed'}`);}
+    }
+    try{
+      const scenarios=runShortTermHistoricalCostSensitivityReplay(datasets);
+      const base=scenarios.find(scenario=>scenario.id==='base')??scenarios[0];
+      const groups=base?.groups??[];
+      const maxGroupDrawdownR=groups.length?Math.max(...groups.map(group=>group.maxDrawdownR)):null;
+      setBatchReplay({summary:base?.summary??summarizeShortTermReplays([]),groups,symbols:replayedSymbols,insufficientHistory,maxGroupDrawdownR,scenarios,errors});
+    }catch(error){
+      setBatchReplay({summary:summarizeShortTermReplays([]),groups:[],symbols:replayedSymbols,insufficientHistory,maxGroupDrawdownR:null,scenarios:[],errors:[...errors,error instanceof Error?error.message:'Cost sensitivity replay failed']});
+    }
+  }
+  async function scanPerpetualUniverse(){
+    setUniverseLoading(true);setUniverseError('');
+    try{
+      const response=await fetch('/api/perpetual-universe?limit=100&minQuoteVolume24h=10000000&minTrades24h=500&maxAbsPriceChangePct24h=50',{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+      const payload=await response.json() as {candidates?:typeof universeRows;asOf?:number;error?:string};
+      if(!response.ok||!Array.isArray(payload.candidates))throw new Error(payload.error||'合约扫描暂不可用，请检查本机行情服务。');
+      setUniverseRows(payload.candidates);setUniverseAsOf(payload.asOf??Date.now());
+    }catch(error){setUniverseError(error instanceof Error?error.message:'合约扫描失败。');}
+    finally{setUniverseLoading(false);}
+  }
+  function addUniverseCandidate(symbol:string){
+    const instrument:Instrument={id:'crypto:'+symbol,symbol,name:symbol.replace(/USDT$/,' / USDT'),market:'crypto',exchange:'Binance USDⓈ-M',currency:'USDT'};
+    onAddInstrument?.(instrument);
+  }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
-    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
-    <p className="watch-monitor-note">{t(`当前周期 ${interval}，监测前 ${instruments.length} 个自选（最多12个）。只提醒新变化，关闭窗口后停止。`,`Interval ${interval}; monitoring the first ${instruments.length} saved symbols (maximum 12). Alerts cover new changes only. Closing the window stops monitoring.`)}</p>
-    {!instruments.length?<p className="empty-watch">{t('先把标的加入自选，再开启监测。','Add instruments to the watchlist before starting.')}</p>:<div className="watch-monitor-table-wrap"><table className="watch-monitor-table"><thead><tr><th>{t('标的','Symbol')}</th><th>{t('行情状态','Feed state')}</th><th>{t('最近K线价格','Latest bar price')}</th><th>{t('最近检查','Last check')}</th></tr></thead><tbody>{instruments.map(instrument=>{
+    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" onClick={()=>void enableSignalNotifications()} disabled={notificationPermission!=='default'}>{notificationPermission==='granted'?t('信号通知已开启','Notifications enabled'):notificationPermission==='denied'?t('浏览器已禁止通知','Notifications blocked'):notificationPermission==='unsupported'?t('设备不支持通知','Notifications unavailable'):t('开启新信号通知','Enable signal alerts')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
+    <p className="watch-monitor-note">{t(`信号自动扫描5分钟与15分钟，不受图表周期影响；行情状态按当前图表周期显示。仅对监测启动后的新鲜有效候选发送浏览器通知；需手动开启通知并保持页面打开。监测前 ${instruments.length} 个自选（最多100个），前20个USDT合约币种增强合约数据。`,`Signals are scanned automatically on 5m and 15m, independent of the chart interval. Feed status follows the chart interval. Browser alerts are only for new fresh, qualified candidates after startup; enable alerts manually and keep this page open. Monitoring the first ${instruments.length} saved symbols (maximum 100); the first 20 USDT perpetuals receive derivatives enrichment.`)}</p>
+    <div className="watch-monitor-overview" aria-label={t('监测概览','Monitoring overview')}>
+      <article><span>{t('监测标的','监测标的')}</span><strong>{instruments.length}<small> / 100</small></strong><em>{t('自选币种与资产','Saved instruments')}</em></article>
+      <article><span>{t('合约增强','合约增强')}</span><strong>{derivativeInstruments.length}<small> / 20</small></strong><em>{t('优先合约数据通道','Priority enrichment')}</em></article>
+      <article><span>{t('短线候选','短线候选')}</span><strong>{candidates.length}</strong><em>{t('5分与15分通过筛选','Qualified on 5m and 15m')}</em></article>
+      <article className={enabled?'monitor-live':'monitor-idle'}><span>{t('监测引擎','监测引擎')}</span><strong>{enabled?t('运行中','LIVE'):t('已暂停','PAUSED')}</strong><em>{enabled?t('窗口开启时轮询','Polling while open'):t('未发送监测请求','No polling requests')}</em></article>
+    </div>
+    <label className="watch-monitor-note">{t('合约数据源','Perpetual data source')} <select value={perpetualVenue} onChange={event=>setPerpetualVenue(event.target.value as 'binance'|'okx')}><option value="binance">Binance USDⓈ-M</option><option value="okx">OKX USDT-SWAP</option></select> <span>{perpetualVenue==='okx'?t('OKX使用历史主动成交量与OI；严格时间匹配失败时会降低证据覆盖度。','OKX uses historical taker flow; OI timestamp semantics remain unverified and are excluded from scoring until validated.'):t('Binance USDⓈ-M合约证据。','Binance USDⓈ-M derivatives evidence.')}</span></label>
+    {!instruments.length?<p className="empty-watch">{t('先把标的加入自选，再开启监测。','Add instruments to the watchlist before starting.')}</p>:<div className="watch-monitor-table-wrap"><table className="watch-monitor-table"><thead><tr><th>{t('标的','Symbol')}</th><th>{t('行情状态','Feed state')}</th><th>{t('最近K线价格','Latest bar price')}</th><th>{t('最近检查','Last check')}</th><th>{t('K线年龄','Bar age')}</th><th>{t('短线评分','Short-term score')}</th></tr></thead><tbody>{instruments.map(instrument=>{
       const candidate=rows[`${instrument.market}:${instrument.symbol}`],row=candidate?.interval===interval?candidate:undefined;
       const state=!enabled?t('已停止','Stopped'):row?.state==='loading'?t('获取中','Fetching'):row?.state==='waiting'||!row?t('排队中','Queued'):row.health?(language==='zh'?row.health.label:row.health.labelEn):t('等待数据','Waiting');
-      return <tr key={instrument.id}><td><b>{instrument.symbol}</b><small>{instrument.name}</small></td><td className={`feed-${row?.health?.state||'unknown'}`} title={row?.health?marketDisplayText(t(row.health.detail,row.health.detailEn),language):''}>{state}</td><td title={row?.source ? marketDisplayText(row.source,language) : undefined}>{row?.price!=null?priceText(row.price):'—'}</td><td>{row?.checkedAtMs?new Date(row.checkedAtMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td></tr>;
+      return <tr key={instrument.id}><td><b>{instrument.symbol}</b><small>{instrument.name}</small></td><td className={`feed-${row?.health?.state||'unknown'}`} title={row?.health?marketDisplayText(t(row.health.detail,row.health.detailEn),language):''}>{state}</td><td title={row?.source ? marketDisplayText(row.source,language) : undefined}>{row?.price!=null?priceText(row.price):'—'}</td><td>{row?.checkedAtMs?new Date(row.checkedAtMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td><td>{row?.health?.ageMs!=null?(row.health.ageMs>=60000?`${Math.floor(row.health.ageMs/60000)}m ${Math.floor(row.health.ageMs%60000/1000)}s`:`${Math.floor(row.health.ageMs/1000)}s`):'—'}</td><td>{(()=>{const scores=candidates.filter(item=>item.candidate.symbol===instrument.symbol).map(item=>item.candidate.score);return scores.length?`${Math.max(...scores)}/100`:'—';})()}</td></tr>;
     })}</tbody></table></div>}
+    <section className="watch-candidates perpetual-universe" aria-label={t('自动合约候选池','Automatic perpetual candidates')}>
+      <header><h3>{t('USDT永续合约扫描池','USDT perpetual scan pool')}</h3><span>{t('只读行情 · 不自动加入自选','Read-only market data · never auto-adds to watchlist')}</span></header>
+      <div className="perpetual-universe-toolbar"><button type="button" onClick={scanPerpetualUniverse} disabled={universeLoading}>{universeLoading?t('扫描中…','Scanning…'):t('扫描合约市场','Scan perpetual market')}</button>{universeAsOf&&<small>{t('更新时间','Updated')} {new Date(universeAsOf).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</small>}</div>
+      {universeError&&<p role="alert">{universeError}</p>}
+      {!universeRows.length&&!universeLoading&&!universeError&&<p>{t('点击扫描，按成交额、成交笔数和盘口价差筛选USDT永续合约。','Scan USDT perpetuals by 24h volume, trade count and best bid/ask spread.')}</p>}
+      {!!universeRows.length&&<div className="watch-candidate-list">{universeRows.map(row=>{
+        const already=watchlist.some(item=>item.market==='crypto'&&item.symbol===row.symbol);
+        return <article className="watch-candidate" key={row.symbol}>
+          <div className="watch-candidate-top"><strong>#{row.rank} {row.symbol}</strong><span>{t('24h成交额','24h volume')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.quoteVolume24h)} USDT</span><span>{row.priceChangePct24h>=0?'+':''}{row.priceChangePct24h.toFixed(2)}%</span></div>
+          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{t('盘口价差','Spread')} {row.spreadBps.toFixed(1)} bps</span><span>{t('买一名义额','Top bid')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.bidNotionalUsdt)} USDT</span><span>{t('卖一名义额','Top ask')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.askNotionalUsdt)} USDT</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span><span>{t('市场活跃度评分','Market activity score')} <b>{perpetualMarketScore(row)}/100</b></span></div>
+          <button type="button" className="perpetual-universe-add" disabled={already||!onAddInstrument} onClick={()=>addUniverseCandidate(row.symbol)}>{already?t('已添加','Added'):t('加入自选','Add to watchlist')}</button>
+        </article>;
+      })}</div>}
+    </section>
+    {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('合约数据质量','Derivatives data quality')}>
+      <header><h3>{t('合约数据质量','Derivatives data quality')}</h3><span>{t(`合约增强 ${derivativeInstruments.length} 个；其余仅扫描K线` ,`Derivatives enrichment: ${derivativeInstruments.length}; remaining symbols use candle-only scans`)}</span></header>
+      {!enabled?<p>{t('开启监测后显示合约数据质量。','Enable monitoring to inspect derivatives data quality.')}</p>:<div className="watch-candidate-list">{instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')).map(instrument=>{
+        const metrics=snapshotRows[`crypto:${instrument.symbol}`]?.perpetual;
+        const knownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis!=='unknown').length??0;
+        const unknownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis==='unknown').length??0;
+        return <article className="watch-candidate" key={instrument.id}>
+          <div className="watch-candidate-top"><strong>{instrument.symbol}</strong><span>{t('数据状态','Feed')} {metrics?.status??(derivativeKeys.has('crypto:'+instrument.symbol)?t('尚无数据','No data'):t('未进入合约增强前20','Outside derivatives top 20'))}</span><span>{metrics?.venue??'—'}</span></div>
+          <div className="watch-candidate-metrics">
+            <span>{t('主动成交样本','Taker-flow rows')} {metrics?.flow.length??0}</span>
+            <span>OI {t('已验证','verified')} {knownOi}</span>
+            <span>OI {t('时间语义未知','timestamp unknown')} {unknownOi}</span>
+            <span>{t('最近结算费率','Settled funding')} {metrics?.fundingRate===null||metrics?.fundingRate===undefined?'—':(metrics.fundingRate*100).toFixed(4)+'%'}</span>
+          </div>
+          {metrics?.warnings.length?<small>{metrics.warnings.slice(0,2).join(' ')}</small>:<small>{t('暂无数据质量警告','No data-quality warnings reported')}</small>}
+        </article>;
+      })}</div>}
+    </section>}
+    <section id="short-term-candidates" className="watch-candidates watch-candidates-disclosure" aria-label={t('短线候选信号','Short-term signal candidates')}>
+      <header><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('评分按可用证据归一到100；覆盖度单独显示，不代表胜率','Evidence score is not win probability')}</span></header>
+      {!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前5分钟与15分钟周期没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying 5m or 15m candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate},index)=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
+        <div className="watch-candidate-top"><strong>#{index+1} {instrument.symbol}</strong><span>{t('周期','Timeframe')} {candidate.interval}</span><span>{familyLabel(candidate.family)}</span><span className={candidate.side==='long'?'long':'short'}>{candidate.side==='long'?t('偏多','Long'):t('偏空','Short')}</span><span>{candidate.freshness==='stale'?t('过期候选','Stale candidate'):candidate.status==='filtered'?t('已过滤','Filtered'):candidate.entryStatus==='ready'?t('可以入场','Entry conditions met'):candidate.entryStatus==='waiting'?t('等待确认','Awaiting confirmation'):t('观察机会','Watch opportunity')}</span></div>
+        <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('短线评分','Signal score')} {candidate.score} / 100 · {t('证据覆盖','Coverage')} {candidate.coveragePct}%</span><span>{t('优先级指数','Priority index')} {candidate.priorityScore}/100 · {candidate.freshness==='fresh'?t('新鲜','Fresh'):t('过期','Stale')}</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('最近结算费率','Last settled funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}{candidate.nearestSupport&&<span>{t('最近支撑区','Nearest support')} {priceText(candidate.nearestSupport.low)} – {priceText(candidate.nearestSupport.high)} · {candidate.nearestSupport.touches}{t('次触碰',' touches')} · {candidate.nearestSupport.timeframe}</span>}{candidate.nearestResistance&&<span>{t('最近压力区','Nearest resistance')} {priceText(candidate.nearestResistance.low)} – {priceText(candidate.nearestResistance.high)} · {candidate.nearestResistance.touches}{t('次触碰',' touches')} · {candidate.nearestResistance.timeframe}</span>}{candidate.roomToOpposingZoneR!==undefined&&candidate.roomToOpposingZoneR!==null&&<span>{t('到前方关键区域','Room to opposing zone')} {candidate.roomToOpposingZoneR.toFixed(2)}R</span>}</div>
+        <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
+      </article>)}</div>}
+    </section>
+
+    {(interval==='5m'||interval==='15m')&&<section className="watch-replay" aria-label={t('历史策略回放','Historical strategy replay')}>
+      <header><h3>{t('历史策略回放','Historical strategy replay')}</h3><span>{t('最近250根已收盘K线 · 仅模拟研究','Latest 250 completed candles · research only')}</span></header>
+      <p>{t('逐根重建历史候选，再观察后续12根K线。历史主动成交流、OI未回填，不会伪造这些证据。','Rebuilds candidates candle by candle and evaluates the next 12 bars. Historical taker flow and OI are not backfilled or fabricated.')}</p>
+      <div className="watch-replay-batch">
+        <button type="button" disabled={!enabled||!instruments.some(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`])} onClick={runBatchReplay}>{t('运行全部可用币种','Run all available symbols')}</button>
+        {batchReplay&&<div className="watch-replay-result">
+          <small>{t(`批量回放 ${batchReplay.symbols} 个币种`,`Batch replay across ${batchReplay.symbols} symbols`)}</small>
+          <span>{t('完整样本','Completed')} <b>{batchReplay.summary.completed}</b></span>
+          <span>{t('胜率','Win rate')} <b>{batchReplay.summary.winRatePct===null?'—':`${batchReplay.summary.winRatePct.toFixed(1)}%`}</b></span>
+          <span>{t('平均净R','Avg net R')} <b>{batchReplay.summary.averageNetR===null?'—':batchReplay.summary.averageNetR.toFixed(2)}</b></span>
+          <span>{t('盈亏因子','Profit factor')} <b>{batchReplay.summary.profitFactor===null?'—':batchReplay.summary.profitFactor.toFixed(2)}</b></span>
+          <span>{t('最高分组回撤R','Highest group drawdown R')} <b>{batchReplay.maxGroupDrawdownR===null?'—':batchReplay.maxGroupDrawdownR.toFixed(2)}</b></span>
+          {batchReplay.scenarios.map(scenario=><small key={scenario.id}>{scenario.label} · {t('每边手续费','fee/side')} {scenario.costs.feeBps} bps · {t('每边滑点','slippage/side')} {scenario.costs.slippageBps} bps · {t('完整样本','completed')} {scenario.summary.completed} · {t('胜率','win rate')} {scenario.summary.winRatePct===null?'—':`${scenario.summary.winRatePct.toFixed(1)}%`} · {t('平均净R','avg net R')} {scenario.summary.averageNetR===null?'—':scenario.summary.averageNetR.toFixed(2)} · {t('盈亏因子','PF')} {scenario.summary.profitFactor===null?'—':scenario.summary.profitFactor.toFixed(2)}</small>)}
+          {batchReplay.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.symbol} · {group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足30笔','Fewer than 30 trades')}</small>)}
+          {batchReplay.insufficientHistory.length>0&&<small>{t(`历史不足${MIN_SHORT_TERM_REPLAY_BARS}根K线，未回放：`,`Fewer than ${MIN_SHORT_TERM_REPLAY_BARS} completed candles; skipped: `)}{batchReplay.insufficientHistory.join(', ')}</small>}{batchReplay.errors.map(error=><small key={error}>{error}</small>)}
+          <small>{t('汇总数据仅代表当前捕获窗口，不能替代跨行情阶段的独立验证。','Summary covers only the currently captured windows and is not a substitute for independent out-of-sample validation.')}</small>
+        </div>}
+      </div>
+      <div className="watch-replay-actions">{instruments.filter(i=>i.market==='crypto'&&i.symbol.endsWith('USDT')).map(instrument=>{
+        const key=`${instrument.market}:${instrument.symbol}`,result=replayRows[key],ready=Boolean(snapshotRows[key]);
+        return <article key={key}>
+          <div><strong>{instrument.symbol}</strong><small>{result? t(`完整样本 ${result.summary.completed} / 候选 ${result.summary.total}`,`Completed ${result.summary.completed} / candidates ${result.summary.total}`):t('等待行情快照','Waiting for market snapshot')}</small></div>
+          <button type="button" disabled={!enabled||!ready} onClick={()=>runReplay(instrument)}>{t('运行回放','Run replay')}</button>
+          {result&&<div className="watch-replay-result">
+            {result.error?<small>{result.error}</small>:<>
+              <span>{t('胜率','Win rate')} <b>{result.summary.winRatePct===null?'—':`${result.summary.winRatePct.toFixed(1)}%`}</b></span>
+              <span>{t('平均净R','Avg net R')} <b>{result.summary.averageNetR===null?'—':result.summary.averageNetR.toFixed(2)}</b></span>
+              <span>{t('盈亏因子','Profit factor')} <b>{result.summary.profitFactor===null?'—':result.summary.profitFactor.toFixed(2)}</b></span>
+              <span>{t('最大回撤R','Max drawdown R')} <b>{result.summary.maxDrawdownR.toFixed(2)}</b></span>
+              <span>{t('排除样本','Excluded')} <b>{result.summary.total-result.summary.completed}</b></span>
+              <small>{result.summary.completed<30?t('样本不足30笔，不参与策略排名。','Fewer than 30 completed trades; not eligible for ranking.'):t('达到最低样本门槛；仍需跨周期和成本敏感性验证。','Minimum sample reached; cross-timeframe and cost sensitivity checks remain necessary.')}</small>
+              {result.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足','Insufficient sample')}</small>)}
+            </>}
+          </div>}
+        </article>;
+      })}</div>
+    </section>}
   </section>;
 }

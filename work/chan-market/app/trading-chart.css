@@ -62,6 +62,8 @@
   cursor: pointer;
 }
 .trading-zoom button { width: 30px; }
+.trading-zoom button.indicator-toggle { width: auto; min-width: 34px; padding: 0 6px; font-size: 11px; font-weight: 650; }
+.trading-zoom button.indicator-toggle.active { color: var(--chart-ink); border-color: var(--chart-pen); background: var(--chart-pen-tint); }
 .trading-zoom button:hover, .trading-levels-head button:hover { color: var(--chart-ink); background: #edf3f7; }
 .trading-chart button:focus-visible { outline: 2px solid var(--chart-pen); outline-offset: 2px; }
 .trading-chart .chart-scroll {
