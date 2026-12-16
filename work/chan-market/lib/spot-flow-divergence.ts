@@ -5,13 +5,13 @@ export interface SpotFlowDivergenceRow {
   lastTrade:{time:number;price:number}|null;
 }
 export interface SpotFlowDivergenceCandidate {
-  asOf:number;direction:'bullish'|'bearish';priceChangePct:number;
+  asOf:number;price:number;direction:'bullish'|'bearish';priceChangePct:number;
   takerBuyShare:number;bidDepthShare:number;reason:string;
 }
 export interface SpotFlowDivergenceAssessment {
   state:'ready'|'insufficient'|'unavailable';
   count:number;bullishCandidates:number;bearishCandidates:number;
-  latest:SpotFlowDivergenceCandidate|null;reason:string;
+  latest:SpotFlowDivergenceCandidate|null;candidates:SpotFlowDivergenceCandidate[];reason:string;
 }
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 /**
@@ -24,7 +24,7 @@ export function evaluateSpotFlowDivergence(
   options:{symbol:string;source:'Binance'|'OKX';now:number;maxGapSeconds?:number;minShareChange?:number;flatMovePct?:number}
 ):SpotFlowDivergenceAssessment {
   const empty=(state:SpotFlowDivergenceAssessment['state'],reason:string):SpotFlowDivergenceAssessment=>({
-    state,count:Array.isArray(rows)?rows.length:0,bullishCandidates:0,bearishCandidates:0,latest:null,reason
+    state,count:Array.isArray(rows)?rows.length:0,bullishCandidates:0,bearishCandidates:0,latest:null,candidates:[],reason
   });
   const maxGap=options.maxGapSeconds??15,shareChange=options.minShareChange??0.03,flatMove=options.flatMovePct??0.05;
   if(!Array.isArray(rows)||!finite(options.now)||options.now<=0||!options.symbol||
@@ -53,14 +53,14 @@ export function evaluateSpotFlowDivergence(
       depth=current.book!.bid/(current.book!.bid+current.book!.ask),
       priceChangePct=(current.lastTrade!.price/prev.lastTrade!.price-1)*100;
     if(b>=0.55&&b-a>=shareChange&&priceChangePct<=flatMove&&depth<=0.48){
-      candidates.push({asOf:current.asOf,direction:'bullish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
+      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bullish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
         reason:'主动买入占比明显增强，但价格未同步上行，且可见卖盘深度偏强；疑似买方吸收候选。'});
     }else if(b<=0.45&&a-b>=shareChange&&priceChangePct>=-flatMove&&depth>=0.52){
-      candidates.push({asOf:current.asOf,direction:'bearish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
+      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bearish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
         reason:'主动卖出占比明显增强，但价格未同步下行，且可见买盘深度偏强；疑似卖方吸收候选。'});
     }
   }
   return {state:'ready',count:rows.length,bullishCandidates:candidates.filter(x=>x.direction==='bullish').length,
-    bearishCandidates:candidates.filter(x=>x.direction==='bearish').length,latest:candidates.at(-1)??null,
+    bearishCandidates:candidates.filter(x=>x.direction==='bearish').length,latest:candidates.at(-1)??null,candidates,
     reason:candidates.length?'发现价格与现货力量背离候选；重叠60秒成交窗口并非独立事件，需观察后续价格确认。':'连续样本中未达到保守背离阈值。'};
 }
