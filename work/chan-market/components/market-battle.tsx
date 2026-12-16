@@ -292,6 +292,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
                 <span>{item.horizonSeconds/60}{t('分钟后','m forward')}</span>
                 <strong>{item.eligible?((item.meanReturnPct!>0?'+':'')+item.meanReturnPct!.toFixed(3)+'%'):t('待观察','Pending')}</strong>
                 <small>{t('样本','n')} {item.eligible} · {t('正向','positive')} {item.positive} · {t('待观察','pending')} {item.pending} · MFE {item.meanMfePct===null?'—':item.meanMfePct.toFixed(3)+'%'} / MAE {item.meanMaePct===null?'—':item.meanMaePct.toFixed(3)+'%'}</small>
+                <small>{item.meanNetReturnPct===null?t('净值未计算：尚未配置手续费、点差和滑点','Net unavailable: configure fees, spread and slippage'):t('成本后均值','Net mean')+' '+item.meanNetReturnPct.toFixed(3)+'% · '+t('成本','cost')+' '+item.roundTripCostBps+' bps'}</small>
               </div>)}
             </div>}
             {forward&&<p className="battle-caption">{forward.reason}{forward.horizons.some(item=>item.eligible)?' · '+t('MFE/MAE 为采样价格极值，不是逐笔真实路径','MFE/MAE use sampled prices, not full tick paths'):''}</p>}
