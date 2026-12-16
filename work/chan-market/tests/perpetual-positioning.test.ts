@@ -14,6 +14,10 @@ test('reports price rise with OI expansion without claiming directional long pos
  const result=evaluateOpenInterestPriceContext(candles,points,opts);
  assert.equal(result.state,'price_up_oi_up');assert.match(result.reason,/不代表净多头占优/);
 });
+test('reports price rise with falling OI as a separate deleveraging context',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1060,1050,1040,1030,1020,1000]);
+ assert.equal(evaluateOpenInterestPriceContext(candles,points,opts).state,'price_up_oi_down');
+});
 test('distinguishes price decline with OI expansion and deleveraging quadrants',()=>{
  const growing=fixture([106,105,104,103,102,100],[1000,1010,1020,1030,1040,1060]);
  assert.equal(evaluateOpenInterestPriceContext(growing.candles,growing.points,opts).state,'price_down_oi_up');
