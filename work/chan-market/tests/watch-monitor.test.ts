@@ -13,9 +13,9 @@ function clock(){
   return {tasks,setTimer:(callback:()=>void,ms:number)=>{const token=++id as unknown as ReturnType<typeof setTimeout>;tasks.set(token,{callback,ms});return token;},clearTimer:(timer:ReturnType<typeof setTimeout>)=>{tasks.delete(timer);}};
 }
 const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
-test('watch list is deduplicated and bounded to twelve symbols',()=>{
-  const input=[instrument(0),instrument(0),...Array.from({length:20},(_,i)=>instrument(i+1))];
-  const selected=selectWatchInstruments(input);assert.equal(selected.length,12);assert.equal(new Set(selected.map(i=>i.symbol)).size,12);assert.equal(selected[0].symbol,'T0USDT');
+test('watch list is deduplicated and bounded to one hundred symbols',()=>{
+  const input=[instrument(0),instrument(0),...Array.from({length:120},(_,i)=>instrument(i+1))];
+  const selected=selectWatchInstruments(input);assert.equal(selected.length,100);assert.equal(new Set(selected.map(i=>i.symbol)).size,100);assert.equal(selected[0].symbol,'T0USDT');assert.equal(selected.at(-1)?.symbol,'T99USDT');
 });
 test('only two requests run concurrently and polling waits at least sixty seconds',async()=>{
   const schedule=clock(),snapshots:WatchSnapshot[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
@@ -24,8 +24,8 @@ test('only two requests run concurrently and polling waits at least sixty second
     return new Promise<Response>(resolve=>pending.push({symbol,resolve:r=>{running--;resolve(r);}}));
   }});
   monitor.start();assert.equal(calls,2);
-  while(snapshots.length<12){const batch=pending.splice(0);assert.ok(batch.length);for(const item of batch)item.resolve(response(item.symbol));await flush();}
-  assert.equal(calls,12);assert.equal(maxRunning,2);assert.equal(snapshots.length,12);
+  while(snapshots.length<15){const batch=pending.splice(0);assert.ok(batch.length);for(const item of batch)item.resolve(response(item.symbol));await flush();}
+  assert.equal(calls,15);assert.equal(maxRunning,2);assert.equal(snapshots.length,15);
   assert.equal([...schedule.tasks.values()].filter(task=>task.ms>=60000).length,1);
   assert.equal([...schedule.tasks.values()][0].ms,60000);monitor.stop();assert.equal(schedule.tasks.size,0);
 });
