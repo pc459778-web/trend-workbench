@@ -123,6 +123,9 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
   const closed=marketData.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   const candidate=[...strategy.candidates].filter(item=>['long','short'].includes(item.side)&&item.status!=='filtered')
     .sort((a,b)=>b.score-a.score)[0]??null;
+  const lastClosed=closed.at(-1)??null;
+  const invalidated=Boolean(candidate&&lastClosed&&Number.isFinite(candidate.invalidationPrice)&&
+    (candidate.side==='long'?lastClosed.close<=candidate.invalidationPrice:lastClosed.close>=candidate.invalidationPrice));
   const higherTimeframes=higher.map(item=>({
     interval:item.interval,direction:emaDirection(item.data.candles),
     fresh:Number.isFinite(Date.parse(item.data.asOf))&&Date.now()-Date.parse(item.data.asOf)<=({ '1h':7200000,'4h':28800000 }[item.interval]??0),
@@ -132,7 +135,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
     asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
     latestClosedCandleTime:closed.length?closed.at(-1).time*1000:null,
     energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
-    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated:candidate.status==='invalidated'}:null,
+    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated}:null,
     entry,
   });
 }
