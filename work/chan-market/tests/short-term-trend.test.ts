@@ -58,6 +58,11 @@ test('15m momentum cannot pass without volume confirmation',()=>{
   assert.equal(result.momentum15m,'neutral'); assert.equal(result.status,'waiting');
 });
 
+test('a missing 5m candle fails closed instead of measuring across a gap',()=>{
+  const data=input(); data.fiveMinute[5].time += 300;
+  assert.equal(evaluateShortTermTrend(data).status,'unavailable');
+});
+
 test('5m breakout is confirmed only after a closed candle closes beyond the prior range',()=>{
   const data=input();
   const last=data.fiveMinute.at(-1)!;
