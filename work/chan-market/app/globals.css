@@ -553,3 +553,10 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
   .mobile-watch-list .watch-row{min-height:54px}
 }
 @media(max-width:450px){.top-right{gap:7px}.mobile-watch-toggle{font-size:12px;padding:0 7px}.mobile-watch-panel{top:64px;max-height:65vh}}
+
+/* Top shortcut to the always-visible short-term candidate section. */
+.watch-monitor-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.watch-candidates-jump{border:1px solid var(--outline);border-radius:5px;background:var(--card);color:var(--foreground);padding:8px 12px;font-size:14px;min-height:40px;touch-action:manipulation}
+.watch-candidates-jump:focus-visible{outline:2px solid var(--ring);outline-offset:3px}
+.watch-candidates-disclosure{scroll-margin-top:18px}
+@media(max-width:700px){.watch-monitor-heading{flex-wrap:wrap}.watch-monitor-heading-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.watch-monitor-heading-actions button{min-height:44px}.watch-candidates-jump{white-space:normal}}
