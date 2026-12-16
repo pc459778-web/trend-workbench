@@ -101,10 +101,10 @@ export async function runIndependentRound(input: {
       const provider = selected[cursor++];
       const started = Date.now();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let timer: ReturnType<typeof setTimeout>;
       try {
         const timeout = new Promise<never>((_, reject) => {
-          setTimeout(() => {
+          timer = setTimeout(() => {
             controller.abort();
             reject(new Error('Provider call timed out.'));
           }, timeoutMs);
@@ -133,7 +133,7 @@ export async function runIndependentRound(input: {
         logs.push({ providerId: provider.providerId, providerModelId: provider.providerModelId, status: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, estimatedCostUsd: provider.estimatedCostUsdPerCall, error: timedOut ? 'Provider call timed out.' : message });
         errors.push(`Provider call failed: ${provider.providerId}/${provider.providerModelId}.`);
       } finally {
-        clearTimeout(timer);
+        clearTimeout(timer!);
       }
     }
   };
