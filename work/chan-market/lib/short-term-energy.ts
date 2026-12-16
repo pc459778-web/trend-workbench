@@ -63,9 +63,9 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
-  if (candles.length < 22) {
-    warnings.push('至少需要22根已收盘K线；未收盘K线不计入样本。');
-    return { ...base, status: 'insufficient', direction: 'unknown', score: null,
+  if (candles.length < 25) {
+    warnings.push('至少需要25根已收盘K线；未收盘K线不计入样本。');
+    return { ...base, status: 'insufficient', direction: 'unknown', score: null, coveragePct: 0,
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
