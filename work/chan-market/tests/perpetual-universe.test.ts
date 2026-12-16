@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBinancePerpetualUniverseScanner} from '../lib/perpetual-universe.ts';
+import {createBinancePerpetualUniverseScanner,createCachedPerpetualUniverseScanner} from '../lib/perpetual-universe.ts';
 
 const response=(value:unknown)=>({ok:true,json:async()=>value}) as Response;
 const info=[
@@ -80,4 +80,40 @@ test('universe scan rejects wide, crossed and stale best bid/ask quotes',async()
 test('universe scan rejects invalid maximum spread threshold',async()=>{
  const {scan}=scanner();
  await assert.rejects(()=>scan({maxSpreadBps:0}),/门槛无效/);
+});
+
+
+test('cached universe scan reuses a fresh result for identical thresholds',async()=>{
+ let calls=0,clock=1000;
+ const base=createBinancePerpetualUniverseScanner(async url=>{calls++;return response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:tickers)},()=>clock);
+ const scan=createCachedPerpetualUniverseScanner(base,15_000,()=>clock);
+ const first=await scan(),second=await scan();
+ assert.equal(calls,3);
+ assert.deepEqual(second,first);
+});
+test('cached universe scan expires after its short TTL and separates threshold keys',async()=>{
+ let calls=0,clock=1000;
+ const base=createBinancePerpetualUniverseScanner(async url=>{calls++;return response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:tickers)},()=>clock);
+ const scan=createCachedPerpetualUniverseScanner(base,15_000,()=>clock);
+ await scan();await scan({minQuoteVolume24h:20_000_000});
+ assert.equal(calls,6);
+ clock+=15_001;await scan();
+ assert.equal(calls,9);
+});
+test('cached universe scan coalesces concurrent requests and does not cache failures',async()=>{
+ let calls=0,fail=true;
+ const base=createBinancePerpetualUniverseScanner(async url=>{
+  calls++;
+  if(fail)throw new Error('temporary upstream failure');
+  return response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:tickers);
+ },()=>123456);
+ const scan=createCachedPerpetualUniverseScanner(base);
+ await assert.rejects(()=>scan(),/temporary upstream failure/);
+ fail=false;
+ const [a,b]=await Promise.all([scan(),scan()]);
+ assert.equal(calls,4);
+ assert.deepEqual(a,b);
+});
+test('cached universe scanner rejects invalid cache TTL',()=>{
+ assert.throws(()=>createCachedPerpetualUniverseScanner(undefined,0),/缓存时长无效/);
 });
