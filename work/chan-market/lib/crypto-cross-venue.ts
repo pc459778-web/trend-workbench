@@ -35,15 +35,16 @@ export function checkCrossVenueClose(
     return fail('跨交易所偏差阈值无效');
   }
   if (!Array.isArray(observations)) return fail('跨交易所行情列表无效');
-  const valid = observations.filter(item =>
+  const isValid = (item: CrossVenueClose) =>
     item !== null && typeof item === 'object'
     && typeof item.venue === 'string' && ALLOWED_VENUES.has(item.venue.toLowerCase())
     && typeof item.symbol === 'string' && item.symbol.length > 0
     && typeof item.base === 'string' && item.base.length > 0
     && typeof item.quote === 'string' && item.quote.length > 0
     && Number.isFinite(item.candleTime) && item.candleTime > 0
-    && Number.isFinite(item.close) && item.close > 0,
-  );
+    && Number.isFinite(item.close) && item.close > 0;
+  if (observations.some(item => !isValid(item))) return fail('跨交易所行情包含无效记录');
+  const valid = observations;
   const venueNames = valid.map(item => item.venue.toLowerCase());
   if (new Set(venueNames).size !== venueNames.length) return fail('行情列表包含重复交易所，不能重复计数', new Set(venueNames).size);
   const unique = valid;
