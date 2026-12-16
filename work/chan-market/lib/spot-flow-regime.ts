@@ -44,7 +44,7 @@ export function classifySpotFlowRegime(
  }
  const sorted=[...baseline].sort((a,b)=>a-b),middle=Math.floor(sorted.length/2);
  const median=sorted.length%2?sorted[middle]:(sorted[middle-1]+sorted[middle])/2;
- if(median>0&&current.range>median*highVolRatio)return 'high_volatility';
+ if(current.range>0&&current.range>median*highVolRatio)return 'high_volatility';
  if(current.efficiency>=trendEfficiency&&Math.abs(current.movePct)>=median*0.25)
   return current.movePct>=0?'trend_up':'trend_down';
  return 'range';
