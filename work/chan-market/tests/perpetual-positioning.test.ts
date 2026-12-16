@@ -8,7 +8,7 @@ function fixture(price:number[],oi:number[]):{candles:Candle[];points:OpenIntere
  const points=oi.map((value,i)=>({venue:'Binance' as const,instrumentId:'BTCUSDT',periodEnd:base+(i+1)*300,oiUsd:value}));
  return {candles,points};
 }
-const opts={venue:'Binance' as const,instrumentId:'BTCUSDT',asOf:base+1800,lookbackBars:6};
+const opts={venue:'Binance' as const,instrumentId:'BTCUSDT',asOf:base+1800,intervalSeconds:300,lookbackBars:6};
 test('reports price rise with OI expansion without claiming directional long positioning',()=>{
  const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
  const result=evaluateOpenInterestPriceContext(candles,points,opts);
@@ -29,6 +29,11 @@ test('rejects mixed venue, mixed instrument and missing OI periods',()=>{
  assert.equal(evaluateOpenInterestPriceContext(candles,[...points,{...points[5],venue:'OKX'}],opts).state,'unavailable');
  assert.equal(evaluateOpenInterestPriceContext(candles,[...points.slice(0,5),{...points[5],instrumentId:'ETHUSDT'}],opts).state,'unavailable');
  assert.equal(evaluateOpenInterestPriceContext(candles,points.slice(1),opts).state,'unavailable');
+});
+test('rejects candle cadence gaps instead of treating sparse bars as contiguous',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ const gap=[...candles];gap[3]={...gap[3],time:gap[3].time+300};
+ assert.equal(evaluateOpenInterestPriceContext(gap,points,opts).state,'unavailable');
 });
 test('rejects open candles, future OI, duplicate timestamps and invalid units',()=>{
  const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
