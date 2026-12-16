@@ -23,8 +23,8 @@ test('uses closed candles only and reports aligned price, volume and taker-flow 
   const result = analyzeShortTermEnergy({
     candles,
     openInterest: [
-      { time: candles[19].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
-      { time: candles[24].time, openInterestUsd: 1_020_000, timestampBasis: 'candle_close' },
+      { time: candles[20].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
+      { time: candles[24].time + 300, openInterestUsd: 1_020_000, timestampBasis: 'candle_close' },
     ],
   });
   assert.equal(result.status, 'ready');
@@ -38,7 +38,7 @@ test('uses closed candles only and reports aligned price, volume and taker-flow 
   assert.equal(result.coveragePct, 100);
 });
 
-test('unknown or misaligned OI is excluded instead of being silently matched', () => {
+test('unknown OI timestamps are excluded instead of being silently matched', () => {
   const candles = series({ flow: true });
   const result = analyzeShortTermEnergy({
     candles,
@@ -89,4 +89,18 @@ test('explicit but time-misaligned OI is excluded from the score', () => {
   assert.equal(result.oiAligned, false);
   assert.equal(result.oiChangePct, null);
   assert.equal(result.coveragePct, 80);
+});
+
+
+test('candle-open OI timestamps align to bar opens', () => {
+  const candles = series({ flow: true });
+  const result = analyzeShortTermEnergy({
+    candles,
+    openInterest: [
+      { time: candles[19].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_open' },
+      { time: candles[24].time, openInterestUsd: 1_020_000, timestampBasis: 'candle_open' },
+    ],
+  });
+  assert.equal(result.oiAligned, true);
+  assert.equal(result.oiChangePct, 2);
 });
