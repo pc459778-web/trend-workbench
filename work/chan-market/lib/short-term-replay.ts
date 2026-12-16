@@ -1,5 +1,6 @@
 import type { Candle, MarketData } from './market-types.ts';
-import type { SignalCandidate, SignalFamily } from './short-term-candidate-scan.ts';
+import { scanShortTermCandidates, type SignalCandidate, type SignalFamily } from './short-term-candidate-scan.ts';
+import { deriveHigherFromPrimary } from './higher-from-primary.ts';
 
 export interface ShortTermReplayCosts { feeBps: number; slippageBps: number }
 export type ShortTermReplayStatus =
@@ -269,4 +270,47 @@ export function runShortTermBatchReplay(
       return {...base,status:'missing-data' as const,reason:'没有匹配的历史行情数据集；不纳入完成样本。'};
     return replayShortTermCandidate(candidate,data,costs);
   });
+}
+
+
+/**
+ * Discover historical candidates causally, one completed candle at a time,
+ * then replay each frozen candidate against the full captured history.
+ * Higher-timeframe context is rebuilt from the prefix available at that
+ * historical close; future candles are never passed to the scanner.
+ * Derivative energy is intentionally omitted unless historical aligned
+ * derivative snapshots are supplied by a future dedicated adapter.
+ */
+export function runShortTermHistoricalReplay(
+  data: MarketData,
+  costs: ShortTermReplayCosts = DEFAULT_COSTS,
+): ShortTermReplayOutcome[] {
+  validateCosts(costs);
+  if (data.instrument.market !== 'crypto' || !['5m','15m'].includes(data.interval))
+    throw new Error('Historical short-term replay supports crypto 5m and 15m data only.');
+  const seconds = data.interval === '5m' ? 300 : 900;
+  const capturedAt = Date.parse(data.asOf) / 1000;
+  if (!Number.isFinite(capturedAt)) throw new Error('Historical replay requires a valid capture timestamp.');
+  const bars = data.candles.filter(bar => bar.closed === true).slice().sort((a,b)=>a.time-b.time);
+  if (bars.some((bar,i)=>!validBar(bar)||(i>0&&bar.time<=bars[i-1].time)))
+    throw new Error('Historical replay requires valid, strictly ordered completed candles.');
+  const outcomes: ShortTermReplayOutcome[] = [];
+  for (let end=29; end+12<bars.length; end++) {
+    const signal = bars[end]!;
+    const availableAt = signal.time + seconds;
+    if (availableAt > capturedAt) continue;
+    const prefix: MarketData = {...data,asOf:new Date(availableAt*1000).toISOString(),candles:bars.slice(0,end+1)};
+    const higher = deriveHigherFromPrimary(prefix);
+    const candidates = scanShortTermCandidates({
+      symbol:data.instrument.symbol,
+      interval:data.interval as '5m'|'15m',
+      candles:prefix.candles,
+      higher:higher?[{interval:higher.interval,candles:higher.candles}]:[],
+    });
+    for (const candidate of candidates) {
+      if (candidate.asOf !== signal.time) continue;
+      outcomes.push(replayShortTermCandidate(candidate,data,costs));
+    }
+  }
+  return outcomes;
 }
