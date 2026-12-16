@@ -231,7 +231,7 @@ function HomeContent(){
   const health=useMemo(()=>getFeedHealth(data,{nowMs:healthClock,lastSuccessAtMs:feedSuccess?.key===selectionKey?feedSuccess.at:undefined,error}),[data,healthClock,feedSuccess,selectionKey,error]);
   const displayForecast=imported||replay!==null||!cached&&(health.allowSignals||health.state==='closed');
   const activeForecastSide=rawForecast&&rawForecast.direction!=='neutral'?rawForecast[rawForecast.direction]:null;
-  const activeForecastRecord=data&&live&&journalReady&&activeForecastSide?.status==='ready'
+  const activeForecastRecord=data&&live&&journalReady&&health.allowSignals&&activeForecastSide?.status==='ready'
     ?[...journal.records].reverse().find(record=>record.key===forecastIdentity(data)&&record.outlook.id===activeForecastSide.id)
     :undefined;
   let battleMode:BattleMode='live';
