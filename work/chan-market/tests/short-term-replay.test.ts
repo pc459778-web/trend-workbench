@@ -113,3 +113,16 @@ test('groups replay results by strategy family, symbol and interval and ranks co
   assert.equal(grouped[1].family,'momentum-burst');
   assert.equal(grouped[1].completed,2);
 });
+
+
+test('drawdown is calculated chronologically even when replay outcomes arrive out of order',()=>{
+  const make=(id:string,entryAt:number,netR:number):any=>({
+    id,symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',side:'long',status:'closed',
+    entryAt,netR,netReturnPct:netR,barsObserved:1,reason:'closed',
+  });
+  const summary=summarizeShortTermReplays([
+    make('late-loss',300,-0.5),make('first-win',100,2),make('middle-loss',200,-1),
+  ]);
+  assert.equal(summary.maxDrawdownR,1.5);
+  assert.equal(summary.averageNetR,1/6);
+});
