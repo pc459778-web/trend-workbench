@@ -1,0 +1,34 @@
+name: Short-term research checks
+
+on:
+  pull_request:
+    paths:
+      - "work/chan-market/lib/short-term-energy.ts"
+      - "work/chan-market/lib/short-term-candidate-scan.ts"
+      - "work/chan-market/tests/short-term-energy.test.ts"
+      - "work/chan-market/tests/short-term-candidate-scan.test.ts"
+      - "work/chan-market/package.json"
+      - "work/chan-market/package-lock.json"
+      - ".github/workflows/short-term-research-checks.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  research-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: work/chan-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.1"
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
