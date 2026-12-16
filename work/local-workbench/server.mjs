@@ -96,7 +96,8 @@ const server=http.createServer(async(req,res)=>{
       const limit=Number(url.searchParams.get('limit')||'100');
       const minQuoteVolume24h=Number(url.searchParams.get('minQuoteVolume24h')||'10000000');
       const minTrades24h=Number(url.searchParams.get('minTrades24h')||'500');
-      try{return json(res,200,{source:'Binance USDⓈ-M exchangeInfo + 24h ticker + best bid/ask book ticker',asOf:Date.now(),candidates:await marketRequest(()=>scanBinanceUsdtPerpetuals({limit,minQuoteVolume24h,minTrades24h}))});}
+      const maxAbsPriceChangePct24h=Number(url.searchParams.get('maxAbsPriceChangePct24h')||'50');
+      try{return json(res,200,{source:'Binance USDⓈ-M exchangeInfo + 24h ticker + best bid/ask book ticker',asOf:Date.now(),candidates:await marketRequest(()=>scanBinanceUsdtPerpetuals({limit,minQuoteVolume24h,minTrades24h,maxAbsPriceChangePct24h}))});}
       catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
     }
     if(url.pathname==='/api/perpetual-metrics'){
