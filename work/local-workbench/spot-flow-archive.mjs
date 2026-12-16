@@ -18,9 +18,15 @@ function normalize(input,now){
   if(!flow&&!book)return null;
   let cleanFlow=null,cleanBook=null,cleanTrade=null;
   if(flow){
-    if(!finite(flow.buy)||!finite(flow.sell)||flow.buy<0||flow.sell<0||!finite(flow.buy+flow.sell)||flow.buy+flow.sell<=0||!Number.isSafeInteger(flow.count)||flow.count<1||
-      !finite(flow.firstTime)||!finite(flow.lastTime)||flow.firstTime<=0||flow.firstTime>flow.lastTime||flow.lastTime>asOf+1.5||
-      !Array.isArray(flow.buckets)||flow.buckets.length!==6||!flow.buckets.every(b=>finite(b.start)&&finite(b.buy)&&finite(b.sell)&&b.buy>=0&&b.sell>=0)||
+    const windowEnd=Math.floor(asOf),windowStart=windowEnd-60;
+    const validBuckets=Array.isArray(flow.buckets)&&flow.buckets.length===6&&flow.buckets.every((b,i)=>
+      finite(b.start)&&b.start===windowStart+i*10&&finite(b.buy)&&finite(b.sell)&&b.buy>=0&&b.sell>=0);
+    const bucketBuy=validBuckets?flow.buckets.reduce((sum,b)=>sum+b.buy,0):NaN;
+    const bucketSell=validBuckets?flow.buckets.reduce((sum,b)=>sum+b.sell,0):NaN;
+    const closeEnough=(a,b)=>Math.abs(a-b)<=Math.max(1,Math.abs(a),Math.abs(b))*1e-9;
+    if(!finite(flow.buy)||!finite(flow.sell)||flow.buy<0||flow.sell<0||!finite(flow.buy+flow.sell)||flow.buy+flow.sell<=0||!Number.isSafeInteger(flow.count)||flow.count<1||flow.count>12000||
+      !finite(flow.firstTime)||!finite(flow.lastTime)||flow.firstTime<windowStart||flow.firstTime>flow.lastTime||flow.lastTime>=windowEnd||
+      !validBuckets||!closeEnough(bucketBuy,flow.buy)||!closeEnough(bucketSell,flow.sell)||
       !flow.largest||!finite(flow.largest.time)||flow.largest.time<flow.firstTime||flow.largest.time>flow.lastTime||!finite(flow.largest.price)||flow.largest.price<=0||!finite(flow.largest.amount)||flow.largest.amount<=0||!validSide(flow.largest.side))return null;
     cleanFlow={buy:flow.buy,sell:flow.sell,count:flow.count,firstTime:flow.firstTime,lastTime:flow.lastTime,windowSeconds:60,
       limited:flow.limited===true,buckets:flow.buckets.map(b=>({start:b.start,buy:b.buy,sell:b.sell})),
@@ -39,6 +45,7 @@ function normalize(input,now){
   return {symbol,source,asOf,flow:cleanFlow,book:cleanBook,lastTrade:cleanTrade};
 }
 export function createSpotFlowArchive({filename=defaultFilename,now=()=>Date.now()/1000,maxRows=defaultMaxRows}={}){
+  if(!Number.isSafeInteger(maxRows)||maxRows<1||maxRows>defaultMaxRows)throw new RangeError('maxRows must be an integer from 1 to 50000');
   let db,disabled=false;
   function connection(){
     if(db||disabled)return db;
