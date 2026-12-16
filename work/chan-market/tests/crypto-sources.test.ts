@@ -266,3 +266,23 @@ test('Bitget candle stays unclosed during the ten-second settlement grace',async
   assert.equal(data.candles.at(-1)?.closed,false,'only five seconds have elapsed since the hourly boundary');
   assert.ok(data.candles.slice(0,-1).every(c=>c.closed===true));
 });
+
+
+test('Binance candle closure requires ten seconds after exchange close time',async()=>{
+  const clock=Date.UTC(2026,10,13,6,0,5);
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    const rows=Array.from({length:35},(_,i)=>{
+      const start=Math.floor(clock/3600000)*3600000-i*3600000;
+      return [start,'100','102','99','101','20',start+3600000-1,'20'];
+    });
+    return reply(rows);
+  },()=>clock);
+  const data=await client.getCryptoCandles('BTCUSDT','1h',35);
+  assert.equal(data.instrument.exchange,'Binance');
+  assert.equal(data.candles.at(-1)?.closed,false,'current hourly candle is still forming');
+  assert.equal(data.candles.at(-2)?.closed,false,'only five seconds have elapsed since the previous close');
+  assert.equal(data.candles.at(-3)?.closed,true,'the older candle is beyond the ten-second grace');
+});
