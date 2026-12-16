@@ -564,3 +564,34 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
   .watch-monitor-heading{flex-wrap:wrap}
 }
 @media(max-width:450px){.top-signals-toggle{font-size:12px;padding:0 7px}.top-right{gap:6px}}
+
+
+/* Keep mobile signal and watchlist shortcuts visible on narrow screens. */
+@media (max-width: 700px) {
+  .topbar, html[lang=en] .topbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 46px 40px 34px;
+    height: 120px;
+    gap: 0;
+    padding: 0 12px;
+  }
+  .topbar-start { grid-column: 1; grid-row: 1; }
+  .topbar .top-right {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: stretch;
+    width: 100%;
+    margin: 0;
+    justify-content: flex-start;
+    gap: 7px;
+  }
+  .top-signals-toggle, .mobile-watch-toggle { flex: 0 0 auto; }
+  .official-links {
+    grid-column: 1;
+    grid-row: 3;
+    width: 100%;
+    min-width: 0;
+  }
+  .sidebar { top: 120px; }
+  .workspace { margin-top: 120px; }
+}
