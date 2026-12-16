@@ -57,6 +57,8 @@ test('does not fabricate order flow from candle direction and warns when fields 
   assert.equal(result.status, 'ready');
   assert.equal(result.takerImbalance, null);
   assert.ok(result.warnings.some((warning) => warning.includes('未用K线涨跌颜色代替订单流')));
+  assert.equal(result.coveragePct, 55);
+  assert.ok(result.score! <= result.coveragePct, 'missing OI and flow must not be normalized into a full score');
 });
 
 test('rejects insufficient, malformed and forming-only samples', () => {
@@ -72,4 +74,19 @@ test('price and taker-flow disagreement yields mixed direction', () => {
     ? { ...bar, takerBuyBase: 2, takerSellBase: 8 } : bar);
   const result = analyzeShortTermEnergy({ candles });
   assert.equal(result.direction, 'mixed');
+});
+
+
+test('explicit but time-misaligned OI is excluded from the score', () => {
+  const candles = series({ flow: true });
+  const result = analyzeShortTermEnergy({
+    candles,
+    openInterest: [
+      { time: candles[18].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
+      { time: candles[24].time + 60, openInterestUsd: 1_050_000, timestampBasis: 'candle_close' },
+    ],
+  });
+  assert.equal(result.oiAligned, false);
+  assert.equal(result.oiChangePct, null);
+  assert.equal(result.coveragePct, 80);
 });
