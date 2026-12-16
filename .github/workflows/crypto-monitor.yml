@@ -55,7 +55,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: node --experimental-strip-types scripts/test-phone-push.ts
       - name: Scan multiple crypto markets
-        if: ${{ !inputs.test_push && !(inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '') }}
+        if: ${{ !inputs.test_push && !inputs.initialize_state }}
         working-directory: work/chan-market
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
