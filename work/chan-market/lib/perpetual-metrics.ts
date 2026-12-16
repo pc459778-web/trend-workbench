@@ -7,7 +7,7 @@ export interface PerpetualFlowSample {
 }
 export interface PerpetualMetrics {
   symbol:string;
-  venue:'Binance USDⓈ-M';
+  venue:'Binance USDⓈ-M'|'OKX USDT-SWAP';
   interval:'5m'|'15m';
   status:'ready'|'partial'|'unavailable';
   asOf:number;
@@ -81,4 +81,71 @@ export function createPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(u
       asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
   };
 }
-export const getPerpetualMetrics=createPerpetualMetricsReader();
+export const getBinancePerpetualMetrics=createPerpetualMetricsReader();
+
+type OkxEnvelope<T>={code?:string;msg?:string;data?:T[]};
+function okxNumber(value:unknown):number {
+  return typeof value==='string'&&value.trim()!==''?Number(value):typeof value==='number'?value:NaN;
+}
+function okxInstrument(symbol:string):string {
+  const base=symbol.slice(0,-4);
+  return base+'-USDT-SWAP';
+}
+
+/**
+ * OKX public read-only adapter. OKX candles expose total volume, not aggressor
+ * buy/sell volume; current OI is a point-in-time snapshot, not candle-close
+ * history. Both are deliberately excluded from aligned energy evidence.
+ */
+export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(url,init),now:()=>number=Date.now) {
+  return async function getOkxPerpetualMetrics(params:URLSearchParams):Promise<PerpetualMetrics> {
+    const symbol=(params.get('symbol')??'').trim().toUpperCase();
+    const interval=params.get('interval');
+    if(!/^[A-Z0-9]{2,26}USDT$/.test(symbol)||!(interval==='5m'||interval==='15m'))
+      throw new RangeError('OKX合约行情只支持有效的USDT永续交易对及5m/15m周期。');
+    const instId=okxInstrument(symbol),warnings:string[]=[];
+    const request=async<T>(path:string):Promise<T[]>=>{
+      const response=await fetcher('https://openapi.okx.com'+path,{method:'GET',credentials:'omit',redirect:'error',
+        signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
+      if(!response.ok)throw new Error('HTTP '+response.status);
+      const payload=await response.json() as OkxEnvelope<T>;
+      if(payload.code!=='0'||!Array.isArray(payload.data))throw new Error('OKX '+(payload.code??'invalid')+' '+(payload.msg??'invalid response'));
+      return payload.data;
+    };
+    const bar=interval;
+    const [candles,oi,funding]=await Promise.allSettled([
+      request<string[]>( '/api/v5/market/candles?'+new URLSearchParams({instId,bar,limit:'30'})),
+      request<Record<string,unknown>>('/api/v5/public/open-interest?'+new URLSearchParams({instType:'SWAP',instId})),
+      request<Record<string,unknown>>('/api/v5/public/funding-rate?'+new URLSearchParams({instId})),
+    ]);
+    if(candles.status==='fulfilled') {
+      const closed=candles.value.filter(row=>Array.isArray(row)&&row.length>=9&&row[8]==='1');
+      if(!closed.length)warnings.push('OKX未返回confirm=1的已收盘合约K线。');
+    } else warnings.push('OKX合约K线暂不可用。');
+    // Current OI is returned with a response timestamp, not a historical series.
+    // Never relabel it as candle_close or use it to compute an OI change.
+    if(oi.status==='fulfilled') {
+      const row=oi.value.find(item=>item.instId===instId&&item.instType==='SWAP');
+      if(!row||!Number.isFinite(okxNumber(row.oiUsd))||okxNumber(row.oiUsd)<=0||!Number.isFinite(okxNumber(row.ts)))
+        warnings.push('OKX当前OI快照缺少匹配交易对/有效字段，未用于评分。');
+      else warnings.push('OKX仅返回当前OI快照，缺少可与5m/15m收盘K线对齐的历史序列，OI不参与变化率评分。');
+    } else warnings.push('OKX当前OI快照暂不可用。');
+    let fundingRate:number|null=null,nextFundingTime:number|null=null;
+    if(funding.status==='fulfilled') {
+      const row=funding.value.find(item=>item.instId===instId);
+      const rate=row?okxNumber(row.fundingRate):NaN,next=row?okxNumber(row.nextFundingTime):NaN;
+      if(row&&Number.isFinite(rate)&&Number.isFinite(next)){fundingRate=rate;nextFundingTime=next;}
+      else warnings.push('OKX资金费率响应缺少匹配交易对或有效字段。');
+    } else warnings.push('OKX资金费率暂不可用。');
+    warnings.push('OKX公开K线只提供总成交量；未取得逐笔主动方向汇总，主动买卖流保持缺失，不从K线推断。');
+    const asOf=now(),flow:PerpetualFlowSample[]=[],openInterest:OpenInterestSample[]=[];
+    return {symbol,venue:'OKX USDT-SWAP',interval,status:'partial',asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
+  };
+}
+export const getOkxPerpetualMetrics=createOkxPerpetualMetricsReader();
+export async function getPerpetualMetrics(params:URLSearchParams):Promise<PerpetualMetrics> {
+  const venue=(params.get('venue')??'binance').trim().toLowerCase();
+  if(venue==='okx')return getOkxPerpetualMetrics(params);
+  if(venue!=='binance')throw new RangeError('合约行情交易所仅支持binance或okx。');
+  return getBinancePerpetualMetrics(params);
+}
