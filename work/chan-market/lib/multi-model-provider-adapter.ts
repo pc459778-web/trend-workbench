@@ -2,7 +2,6 @@ import type { ModelAgent } from './ai/consensus.ts';
 import type { ChallengeProviderAdapter, AdjudicatorAdapter } from './multi-model-debate-orchestrator.ts';
 import type { IndependentModelReport, ModelChallenge, AdjudicationProposal, ModelEvidence } from './multi-model-debate.ts';
 
-type JsonObject = Record<string, unknown>;
 const roleFor = (role: ModelAgent['role']): IndependentModelReport['role'] =>
   role === 'trend' ? 'trend' : role === 'risk' ? 'risk' :
   role === 'challenger' ? 'general' : role === 'momentum' ? 'flow' : 'technical';
@@ -18,7 +17,7 @@ function parseObject(content: string): JsonObject {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('模型必须返回单一JSON对象。');
   return parsed as JsonObject;
 }
-async function invoke(agent: ModelAgent, system: string, prompt: string, signal: AbortSignal) {
+async function callProvider(agent: ModelAgent, system: string, prompt: string, signal: AbortSignal) {
   const response = await fetch(agent.endpoint, {
     method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agent.apiKey}` },
@@ -46,7 +45,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
     return {
       ...id, estimatedCostUsdPerCall: 0,
       async invoke(request, signal) {
-        const value = await invoke(agent, '你是独立加密市场分析员。只依据证据，不得编造。置信度为0到1的主观证据置信度，不是胜率。只返回JSON。',
+        const value = await callProvider(agent, '你是独立加密市场分析员。只依据证据，不得编造。置信度为0到1的主观证据置信度，不是胜率。只返回JSON。',
           `阶段：独立分析。快照：${request.snapshotId}\n职责：${roleFor(agent.role)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","confidence":0.0,"thesis":"...","evidenceIds":["证据ID"],"risks":["..."]}`, signal);
         const side = value.side;
         if (!['long','short','neutral'].includes(String(side))) throw new Error('独立报告方向无效。');
