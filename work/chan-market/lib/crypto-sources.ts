@@ -233,7 +233,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
       const parsed=observed(raw.map(r=>{
         const time=Number(r[0])/1000,d=new Date(time*1000);
         const end=interval==='1M'?Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1):(time+minutes[interval]*60)*1000;
-        return {time,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:end<=now()-2000};
+        return {time,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:provider==='bitget'?r[8]==='1':end<=now()-2000};
       }));
       if(parsed.some(c=>c.time!==currentPeriodStart(interval,c.time*1000)))throw new CryptoDataError(interval==='1M'
         ?`${labels[provider]} 返回的时间不是UTC月首，未作为月线使用。`:`${labels[provider]} 返回的K线时间与所选周期不符。`);
