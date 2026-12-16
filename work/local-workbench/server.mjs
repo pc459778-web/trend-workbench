@@ -88,7 +88,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/spot-flow-history'){
       if(req.method!=='GET')return json(res,405,{error:'GET required'});
-      const before=Number(url.searchParams.get('before'));
+      const beforeValue=url.searchParams.get('before');
+      const before=beforeValue===null?NaN:Number(beforeValue);
       const limit=Number(url.searchParams.get('limit')||'200');
       const result=spotFlowArchive.read({symbol:url.searchParams.get('symbol'),source:url.searchParams.get('source'),before,limit});
       return json(res,result.reason==='invalid_query'?400:200,result);
