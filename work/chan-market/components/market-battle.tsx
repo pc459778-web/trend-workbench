@@ -19,6 +19,11 @@ interface Props {
   chartPrice:{price:number;kind:'realtime'|'public'|'candle'}|null;
   analysis:Analysis|null; forecast:MarketForecast|null;
 }
+interface SpotArchiveRow {
+  asOf:number;source:'Binance'|'OKX';
+  flow:{buy:number;sell:number;count:number;limited:boolean}|null;
+  book:{bid:number;ask:number;observedAt:number;limited:boolean}|null;
+}
 function share(buy:number,sell:number) {
   return buy+sell>0?Math.round(1000*buy/(buy+sell))/10:null;
 }
@@ -110,6 +115,20 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
   const enabled=supported&&(mode==='live'||mode==='unavailable');
   const [attempt,retry]=useState(0);
   const state=useBattleFeed(symbol,enabled,attempt);
+  const [archiveRows,setArchiveRows]=useState<SpotArchiveRow[]>([]);
+  const [archiveStatus,setArchiveStatus]=useState<'idle'|'loading'|'ready'|'empty'|'error'>('idle');
+  async function loadSpotArchive(){
+    if(!snapForArchive)return;
+    setArchiveStatus('loading');
+    try{
+      const query=new URLSearchParams({symbol,source:snapForArchive.source,before:String(Date.now()/1000+1),limit:'100'});
+      const response=await fetch('/api/spot-flow-history?'+query,{cache:'no-store'});
+      if(!response.ok)throw new Error('archive unavailable');
+      const result=await response.json() as {rows:SpotArchiveRow[]};
+      const rows=Array.isArray(result.rows)?result.rows:[];
+      setArchiveRows(rows);setArchiveStatus(rows.length?'ready':'empty');
+    }catch{setArchiveRows([]);setArchiveStatus('error');}
+  }
   const trade=enabled&&state.quote?.symbol===symbol?state.quote:null;
   const price=trade?.price??chartPrice?.price;
   function priceLabel(){
@@ -124,6 +143,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
     return t('最近K线价格','Last candle price');
   }
   const snap=enabled&&state.status==='ok'?state.data:undefined;
+  const snapForArchive=snap;
   const flow=snap?.flow,book=snap?.book;
   const orderFlow=evaluateSpotOrderFlow(snap,Date.now()/1000);
   const orderFlowLabel=orderFlow.state==='aligned'?t('成交与盘口同向','Flow and depth aligned'):orderFlow.state==='divergent'?t('成交与盘口背离','Flow-depth divergence'):orderFlow.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不可用','Unavailable');
@@ -227,6 +247,24 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
           <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
         </>:<p className="battle-empty">{orderFlow.reason}</p>}
         <div className="battle-orderflow-alignment"><span>{t('现货力量 vs 本周期预判','Spot flow vs timeframe outlook')}</span><strong data-orderflow-state={flowForecastAlignment}>{flowForecastLabel}</strong></div>
+        <button type="button" className="battle-archive-load" onClick={()=>void loadSpotArchive()} disabled={!snap||archiveStatus==='loading'}>
+          <RefreshCw size={14} className={archiveStatus==='loading'?'battle-archive-spin':''}/>
+          {archiveStatus==='loading'?t('读取历史快照…','Loading history…'):t('读取本机历史快照','Load local snapshots')}
+        </button>
+        {archiveStatus==='empty'&&<p className="battle-caption">{t('暂无已保存快照；请保持工作台运行一段时间后再查看。','No saved snapshots yet. Keep the workbench running to collect samples.')}</p>}
+        {archiveStatus==='error'&&<p className="battle-caption">{t('历史接口不可用；请更新并重启本机工作台。','History unavailable. Update and restart the local workbench.')}</p>}
+        {archiveRows.length>0&&<div className="battle-archive-list" aria-live="polite">
+          <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('买盘深度','Bid depth')}</span></div>
+          {archiveRows.slice(-8).reverse().map(row=>{
+            const taker=row.flow&&row.flow.buy+row.flow.sell>0?row.flow.buy/(row.flow.buy+row.flow.sell):null;
+            const bid=row.book&&row.book.bid+row.book.ask>0?row.book.bid/(row.book.bid+row.book.ask):null;
+            return <div className="battle-archive-row" key={row.source+row.asOf}>
+              <time>{when(row.asOf)}</time><strong>{taker===null?'—':(taker*100).toFixed(1)+'%'}</strong>
+              <strong>{bid===null?'—':(bid*100).toFixed(1)+'%'}</strong>
+            </div>;
+          })}
+          <p className="battle-caption">{t('显示最近8条；每条保留交易所和原始采样时间。快照不是逐笔历史或完整盘口重建。','Showing the latest 8; venue and original timestamps are preserved. These are snapshots, not a full trade tape or reconstructed order book.')}</p>
+        </div>}
         <p className="battle-caption">{t('现货逐笔主动成交与 ±0.25% 可见盘口；不代表永续合约资金流，挂单可能撤销。','Spot taker prints and visible depth within ±0.25%; not perpetuals flow, and displayed orders can be cancelled.')}</p>
       </section>}
       <section className="battle-structure">
