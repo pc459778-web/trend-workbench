@@ -65,10 +65,10 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
   const points:OpenInterestPoint[]=[];
   for(const item of envelope.data){
    if(!Array.isArray(item)||item.length<3)return unavailable('OKX',instrumentId,period,'OKX OI 记录格式无效。');
-   const periodEnd=toEpochSeconds(item[0]),oi=Number(item[2]);
-   if(periodEnd===null||periodEnd>now||!finite(oi)||oi<=0)
+   const periodEnd=toEpochSeconds(item[0]),oiUsd=Number(item[3]);
+   if(periodEnd===null||periodEnd>now||!finite(oiUsd)||oiUsd<=0)
     return unavailable('OKX',instrumentId,period,'OKX OI 含未来或无效记录。');
-   points.push({venue:'OKX',instrumentId,periodEnd,oiUsd:oi});
+   points.push({venue:'OKX',instrumentId,periodEnd,oiUsd});
   }
   points.sort((a,b)=>a.periodEnd-b.periodEnd);
   if(points.some((p,i)=>i>0&&p.periodEnd<=points[i-1].periodEnd))
