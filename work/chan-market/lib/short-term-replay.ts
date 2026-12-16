@@ -4,7 +4,7 @@ import type { SignalCandidate, SignalFamily } from './short-term-candidate-scan.
 export interface ShortTermReplayCosts { feeBps: number; slippageBps: number }
 export type ShortTermReplayStatus =
   | 'filtered' | 'insufficient-window' | 'data-gap' | 'skipped-entry'
-  | 'ambiguous-exit' | 'closed';
+  | 'ambiguous-exit' | 'missing-data' | 'closed';
 export interface ShortTermReplayOutcome {
   id: string;
   symbol: string;
@@ -182,19 +182,32 @@ export function summarizeShortTermReplays(outcomes: ShortTermReplayOutcome[]): S
       dataGap:outcomes.filter(x=>x.status==='data-gap').length,
       skippedEntry:outcomes.filter(x=>x.status==='skipped-entry').length,
       ambiguousExit:outcomes.filter(x=>x.status==='ambiguous-exit').length,
+      missingData:outcomes.filter(x=>x.status==='missing-data').length,
     },
   };
 }
+
 
 
 export interface ShortTermReplayGroup extends ShortTermReplaySummary {
   family: SignalFamily;
   symbol: string;
   interval: '5m' | '15m';
+  eligibleForRanking: boolean;
+  rank: number | null;
+  minimumCompletedSamples: number;
 }
 
-/** Group replay statistics by the actual frozen strategy family, symbol and timeframe. */
-export function groupShortTermReplays(outcomes: ShortTermReplayOutcome[]): ShortTermReplayGroup[] {
+/**
+ * Rank only groups with enough completed, unambiguous samples.
+ * Under-sampled groups remain visible but never receive a rank.
+ */
+export function groupShortTermReplays(
+  outcomes: ShortTermReplayOutcome[],
+  minimumCompletedSamples = 30,
+): ShortTermReplayGroup[] {
+  if (!Number.isInteger(minimumCompletedSamples) || minimumCompletedSamples < 1)
+    throw new Error('Minimum completed samples must be a positive integer.');
   const groups = new Map<string, ShortTermReplayOutcome[]>();
   for (const outcome of outcomes) {
     const key = [outcome.family, outcome.symbol, outcome.interval].join('|');
@@ -202,12 +215,57 @@ export function groupShortTermReplays(outcomes: ShortTermReplayOutcome[]): Short
     bucket.push(outcome);
     groups.set(key, bucket);
   }
-  return [...groups.entries()].map(([key, items]) => {
+  const rows = [...groups.entries()].map(([key, items]) => {
     const [family, symbol, interval] = key.split('|') as [SignalFamily, string, '5m'|'15m'];
-    return { family, symbol, interval, ...summarizeShortTermReplays(items) };
-  }).sort((a,b) => {
-    const scoreA = a.averageNetR ?? Number.NEGATIVE_INFINITY;
-    const scoreB = b.averageNetR ?? Number.NEGATIVE_INFINITY;
-    return scoreB-scoreA || b.completed-a.completed || a.symbol.localeCompare(b.symbol);
+    const summary = summarizeShortTermReplays(items);
+    return {
+      family, symbol, interval, ...summary,
+      eligibleForRanking: summary.completed >= minimumCompletedSamples,
+      rank: null as number | null,
+      minimumCompletedSamples,
+    };
+  });
+  rows.sort((a,b) => {
+    if (a.eligibleForRanking !== b.eligibleForRanking) return a.eligibleForRanking ? -1 : 1;
+    if (a.eligibleForRanking) {
+      const scoreA = a.averageNetR ?? Number.NEGATIVE_INFINITY;
+      const scoreB = b.averageNetR ?? Number.NEGATIVE_INFINITY;
+      return scoreB-scoreA || b.completed-a.completed || a.symbol.localeCompare(b.symbol);
+    }
+    return b.completed-a.completed || (b.averageNetR??Number.NEGATIVE_INFINITY)-(a.averageNetR??Number.NEGATIVE_INFINITY)
+      || a.symbol.localeCompare(b.symbol);
+  });
+  let rank = 0;
+  for (const row of rows) if (row.eligibleForRanking) row.rank = ++rank;
+  return rows;
+}
+
+/** Run every frozen candidate against its matching historical market dataset. */
+export function runShortTermBatchReplay(
+  candidates: SignalCandidate[],
+  datasets: MarketData[],
+  costs: ShortTermReplayCosts = DEFAULT_COSTS,
+): ShortTermReplayOutcome[] {
+  validateCosts(costs);
+  const dataByKey = new Map<string, MarketData>();
+  for (const data of datasets) {
+    const key = [data.instrument.market, data.instrument.symbol, data.interval].join('|');
+    if (dataByKey.has(key)) throw new Error(`Duplicate replay dataset: ${key}`);
+    dataByKey.set(key, data);
+  }
+  const seen = new Set<string>();
+  return candidates.map(candidate => {
+    if (seen.has(candidate.id)) throw new Error(`Duplicate replay candidate: ${candidate.id}`);
+    seen.add(candidate.id);
+    const base = {
+      id:candidate.id,symbol:candidate.symbol,interval:candidate.interval as '5m'|'15m',
+      family:candidate.family,side:candidate.side,barsObserved:0,
+    };
+    if (candidate.status !== 'watch')
+      return {...base,status:'filtered' as const,reason:'候选在生成时已被过滤，不计入回放。'};
+    const data = dataByKey.get(['crypto',candidate.symbol,candidate.interval].join('|'));
+    if (!data)
+      return {...base,status:'missing-data' as const,reason:'没有匹配的历史行情数据集；不纳入完成样本。'};
+    return replayShortTermCandidate(candidate,data,costs);
   });
 }
