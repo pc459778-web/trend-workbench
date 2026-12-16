@@ -1,10 +1,12 @@
 import type { Candle, Instrument, Interval, Market, MarketData } from './market-types';
 import { getCryptoCandles, getCryptoHistory, searchCrypto, CryptoDataError } from './crypto-sources.ts';
 import { getPerpetualMetrics } from './perpetual-metrics.ts';
+import { scanBinanceUsdtPerpetuals } from './perpetual-universe.ts';
 import { HistoryBoundary,loadYahooHistory,yahooHistoryWindow,type YahooHistoryWindow } from './history-window.ts';
 export { resetMarketNetworkFailures } from './crypto-sources.ts';
 export { getSpotFlow } from './spot-flow.ts';
 export { getPerpetualMetrics };
+export { scanBinanceUsdtPerpetuals };
 export { getBattleTape } from './battle-tape.ts';
 export { latestHistoryGap } from './history-gaps.ts';
 export { getJournalMinutes } from './journal-minute-feed.ts';
