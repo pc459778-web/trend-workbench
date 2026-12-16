@@ -47,8 +47,8 @@ export function cryptoMonitorNotificationId(parts: {
   return [parts.symbol,parts.interval,parts.source,parts.direction,parts.candleTime,parts.setupId].join('|');
 }
 
-export function latestTwoClosedCandles<T extends { closed?: boolean }>(candles: T[]): [T,T] | null {
-  const closed = candles.filter(candle => candle.closed !== false);
+export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | null {
+  const closed = candles.filter(candle => !('closed' in candle) || (candle as {closed?: boolean}).closed !== false);
   if (closed.length < 2) return null;
   return [closed[closed.length - 2], closed[closed.length - 1]];
 }
