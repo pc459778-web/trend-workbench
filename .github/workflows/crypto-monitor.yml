@@ -26,6 +26,7 @@ jobs:
           cache: npm
           cache-dependency-path: work/chan-market/package-lock.json
       - name: Restore signal de-duplication state
+        if: ${{ !inputs.test_push }}
         uses: actions/cache/restore@v4
         with:
           path: work/chan-market/monitor-state.json
@@ -50,7 +51,7 @@ jobs:
           MONITOR_STATE: monitor-state.json
         run: node --experimental-strip-types scripts/crypto-monitor.ts
       - name: Save signal de-duplication state
-        if: success()
+        if: ${{ success() && !inputs.test_push }}
         uses: actions/cache/save@v4
         with:
           path: work/chan-market/monitor-state.json
