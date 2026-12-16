@@ -42,10 +42,11 @@ export function evaluateSpotFlowForwardOutcomes(
   .sort((a,b)=>a.asOf-b.asOf);
  if(events.length!==candidates.length)return empty('unavailable','背离候选包含无效时间、方向或入场参考价。');
  const unique:SpotFlowDivergenceCandidate[]=[];
+ const lastByDirection=new Map<SpotFlowDivergenceCandidate['direction'],number>();
  for(const event of events){
-  const prior=unique.at(-1);
-  if(prior&&prior.direction===event.direction&&event.asOf-prior.asOf<dedupe)continue;
-  unique.push(event);
+  const priorTime=lastByDirection.get(event.direction);
+  if(priorTime!==undefined&&event.asOf-priorTime<dedupe)continue;
+  unique.push(event);lastByDirection.set(event.direction,event.asOf);
  }
  if(!unique.length)return empty('insufficient','没有可供前向验证的背离候选。');
  const results=HORIZONS.map(horizonSeconds=>{
