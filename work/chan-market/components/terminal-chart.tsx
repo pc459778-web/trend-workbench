@@ -160,7 +160,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     return [...delivered,visibleTick];
   },[delivered,visibleTick]);
   const snapshots=useMemo(()=>offset||sliceEnd!==undefined?snapshotCandles.slice(offset,sliceEnd):snapshotCandles,[snapshotCandles,offset,sliceEnd]);
-  const technical=useMemo(()=>calculateTechnicalIndicators(snapshots,{strictContinuity:market==='crypto'}),[snapshots,market]);
+  const technical=useMemo(()=>calculateTechnicalIndicators(snapshots,{strictContinuity:market==='crypto'&&interval!=='1M'}),[snapshots,market]);
   const pastAnalysis=useMemo(()=>browsingArchive?analyze(snapshots,{penMode,skipCalibration:true,skipTradePlans:true,context:{market,interval,symbol,source}}):null,
     [browsingArchive,snapshots,penMode,market,interval,symbol,source]);
   const analysis=useMemo(()=>pastAnalysis?translateAnalysis(pastAnalysis,language):currentAnalysis,[pastAnalysis,language,currentAnalysis]);
