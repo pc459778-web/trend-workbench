@@ -79,7 +79,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
   const adjudicator: AdjudicatorAdapter = {
     ...id, estimatedCostUsdPerCall: agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY,
     async invoke(request, signal) {
-      const value = await invoke(agent, '你是中央裁决员。你只能在独立报告和交叉质疑基础上提出研究裁决。硬门槛由本地程序计算，绝不能修改。只返回JSON。',
+      const value = await callProvider(agent, '你是中央裁决员。你只能在独立报告和交叉质疑基础上提出研究裁决。硬门槛由本地程序计算，绝不能修改。只返回JSON。',
         `快照：${request.snapshotId}\n独立报告：${JSON.stringify(request.reports)}\n交叉质疑：${JSON.stringify(request.challenges)}\n本地硬门槛（只读）：${JSON.stringify(request.gates)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","decision":"observe|waiting|ready|reject","rationale":"...","acceptedEvidenceIds":["证据ID"],"unresolvedConflicts":["..."]}`, signal);
       if (!['long','short','neutral'].includes(String(value.side))) throw new Error('中央裁决方向无效。');
       if (!['observe','waiting','ready','reject'].includes(String(value.decision))) throw new Error('中央裁决决策无效。');
