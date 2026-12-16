@@ -38,6 +38,26 @@ test('uses closed candles only and reports aligned price, volume and taker-flow 
   assert.equal(result.coveragePct, 100);
 });
 
+test('uses exactly the previous 20 candles as the relative-volume baseline', () => {
+  const candles = Array.from({ length: 40 }, (_, i) => {
+    const close = 100 + i * 0.2;
+    return {
+      time: 1_800_000_000 + i * 300,
+      open: close - 0.1,
+      high: close + 0.2,
+      low: close - 0.2,
+      close,
+      volume: i < 15 ? 1_000 : i >= 35 ? 20 : 10,
+      closed: true,
+      takerBuyBase: 7,
+      takerSellBase: 3,
+    };
+  });
+  const result = analyzeShortTermEnergy({ candles });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.relativeVolume, 2);
+});
+
 test('unknown OI timestamps are excluded instead of being silently matched', () => {
   const candles = series({ flow: true });
   const result = analyzeShortTermEnergy({
