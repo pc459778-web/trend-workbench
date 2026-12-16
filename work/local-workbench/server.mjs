@@ -103,7 +103,7 @@ const server=http.createServer(async(req,res)=>{
       if(req.method!=='POST')return json(res,405,{error:'POST required'});
       if(Date.now()-lastAiRequestAt<10000)return json(res,429,{error:'大模型研判请求过于频繁，请稍后再试。'});
       lastAiRequestAt=Date.now();
-      if(!/^application\\/json(?:\\s*;|$)/i.test(req.headers['content-type']||''))throw new MarketError('请求必须使用 application/json。',415);
+      if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))throw new MarketError('请求必须使用 application/json。',415);
       const body=await readJsonBody(req);
       const symbol=typeof body.symbol==='string'?body.symbol.trim().toUpperCase():'';
       const interval=typeof body.interval==='string'?body.interval:'15m';
