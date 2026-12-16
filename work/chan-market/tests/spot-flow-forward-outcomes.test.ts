@@ -17,6 +17,13 @@ test('measures only later sampled prices and reports raw directional return and 
  assert.equal(result.horizons[0].pending,0);
  assert.ok(result.horizons[0].meanMfePct!>0);assert.equal(result.horizons[0].meanMaePct,0);
 });
+test('groups forward outcomes by regime assigned at candidate time',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ const trendCandidate={...candidate,regime:'trend_up' as const};
+ const result=evaluateSpotFlowForwardOutcomes(rows,[trendCandidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,minSamplesForSummary:1});
+ const trend=result.horizons[0].regimeBreakdown.find(group=>group.regime==='trend_up');
+ assert.equal(trend?.eligible,1);assert.ok(trend?.meanReturnPct!>0);
+});
 test('applies explicit round-trip fees, spread and slippage; otherwise net remains unavailable',()=>{
  const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
  const noCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
