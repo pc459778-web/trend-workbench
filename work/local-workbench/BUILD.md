@@ -56,4 +56,4 @@ python3 work/local-workbench/macos/package_app.py --launcher .build/TrendWorkben
 python3 work/local-workbench/macos/verify_archive.py dist/Trend-Workbench-macOS-arm64.zip
 ```
 
-两端的验收脚本都会解压生成的 ZIP，检查资源、本地服务启动与关窗后的退出。添加 `--check-feed` 可按工作台默认深度请求 XRP/USDT 和 BTC/USDT 小时线，检查返回的交易对、报价币、价格和最近一根 K 线时间；同时请求 BTCUSDT 5 分钟 Binance USDⓈ-M 与 OKX USDT-SWAP 合约指标接口，分别核验主动买卖量、OI 时间语义、精确K线时间戳匹配及资金费率响应结构。合约端点若返回 `partial` 或 `unavailable`，验收会如实记录，不会伪造完整数据。
+两端的验收脚本都会解压生成的 ZIP，检查资源、本地服务启动与关窗后的退出。添加 `--check-feed` 可按工作台默认深度请求 XRP/USDT 和 BTC/USDT 小时线，检查返回的交易对、报价币、价格和最近一根 K 线时间；同时请求 BTCUSDT 5 分钟 Binance USDⓈ-M 与 OKX USDT-SWAP 合约指标接口，分别核验主动买卖量、OI 时间语义、精确K线时间戳匹配及资金费率响应结构。合约端点若返回 `partial` 或 `unavailable`，验收会如实记录，不会伪造完整数据。 `--check-feed` 还会输出 `DERIVATIVES_AUDIT` JSON 行，逐个交易所列出响应年龄、主动成交/OI样本数、时间戳顺序与重复检查、周期网格偏移、样本间缺口、OI时间语义分布、已结算资金费率是否存在及原始警告。样本稀疏会被报告为覆盖缺口，不会自动补齐或被当作完整历史。
