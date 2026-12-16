@@ -6,6 +6,7 @@ import {parseCSV,serializeCSV} from '@/lib/csv';
 import TerminalChart, {priceText, type Layers} from '@/components/terminal-chart';
 import LinkedTimeframes from '@/components/linked-timeframes';
 import MarketBattle from '@/components/market-battle';
+import AiConsensusPanel from '@/components/ai-consensus-panel';
 import type {BattleMode} from '@/components/battle-scenarios';
 import {analyze} from '@/lib/chan';
 import {planSessionKey,readPlanSession} from '@/lib/plan-session';
@@ -382,6 +383,7 @@ function HomeContent(){
           </>}
         </section>
         <aside className="analysis-rail">
+          <AiConsensusPanel market={market} symbol={selected.symbol} interval={interval} enabled={live&&!imported&&!replayActive&&!cached&&!loading&&!!data&&health.allowSignals}/>
           <ConfluencePanel analysis={analysis} loading={loading||pendingContext} interval={interval} market={market} forecast={rawForecast??undefined} dataFresh={displayForecast}
             breakoutFlow={data&&!cached&&!imported&&market==='crypto'&&['BTCUSDT','ETHUSDT'].includes(data.instrument.symbol)&&<BreakoutFlow candles={candles} interval={interval} symbol={data.instrument.symbol} venue={data.instrument.exchange}/>}/>
           <section className="bias-card panel"><div className="card-top"><span><Crosshair size={15}/>{t('多空结构倾向','Long / short bias')}</span></div><div className="bias-label"><span className={`status-dot ${analysis&&analysis.bias.long<50?'bear':''}`}/>{analysis?.bias.label||t('等待结构识别','Waiting for structure')}<small>{replay!==null?t('历史截面','Historical snapshot'):last?.closed===false?t('以已完成K线分析','Closed bars only'):t('当前截面','Current snapshot')}</small></div><div className="bias-numbers"><div><span>{t("多方","Long")}</span><strong className="positive">{analysis?Math.round(analysis.bias.long):'—'}<small>%</small></strong></div><div><span>{market==='cn'?t('看空','Bearish'):t('空方','Short')}</span><strong className="negative">{analysis?Math.round(analysis.bias.short):'—'}<small>%</small></strong></div></div><div className="bias-bar"><span style={{width:`${analysis?.bias.long??50}%`}}/><span style={{width:`${analysis?.bias.short??50}%`}}/></div><p className="bias-note">{rawAnalysis?.bias.label==='样本不足'?t('样本不足，暂按中性显示。','Limited history; showing a neutral bias.'):t('结构倾向 · 非胜率','Structural bias · not win probability')}</p><div className="factor-list">{analysis?.bias.factors.map((f,i)=><div className="factor" key={i} title={f.detail}><span>{f.name}</span><div className="factor-track"><i style={{width:`${Math.min(100,Math.abs(f.value)*4)}%`,background:f.value>=0?'var(--green)':'var(--red)'}}/></div><b className={f.value>=0?'positive':'negative'}>{f.value>0?'+':''}{f.value}</b></div>)||<div className="empty-mini">{t('加载行情后计算结构因子','Factors appear after data loads')}</div>}</div>{market==='cn'&&<p className="market-note">{t('空方表示看空倾向，A股普通账户不能直接裸卖空。','Short expresses bearish bias; ordinary A-share accounts cannot sell naked short.')}</p>}</section>
