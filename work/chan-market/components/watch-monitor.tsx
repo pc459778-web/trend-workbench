@@ -9,13 +9,15 @@ import { rankShortTermCandidates, type SignalCandidate } from '@/lib/short-term-
 import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
-  watchlist:Instrument[];interval:Interval;enabled?:boolean;
+  watchlist:Instrument[];interval:Interval;enabled?:boolean;onAddInstrument?:(instrument:Instrument)=>void;
   onEnabledChange?:(enabled:boolean)=>void;onSnapshot?:(snapshot:WatchSnapshot)=>void;
 }
-export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot}:WatchMonitorProps) {
+export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
+  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;rank:number;asOf:number;warnings:string[]}>>([]);
+  const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
@@ -78,6 +80,20 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       setBatchReplay({summary:summarizeShortTermReplays([]),groups:[],symbols:replayedSymbols,insufficientHistory,maxGroupDrawdownR:null,scenarios:[],errors:[...errors,error instanceof Error?error.message:'Cost sensitivity replay failed']});
     }
   }
+  async function scanPerpetualUniverse(){
+    setUniverseLoading(true);setUniverseError('');
+    try{
+      const response=await fetch('/api/perpetual-universe?limit=100&minQuoteVolume24h=10000000&minTrades24h=500',{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+      const payload=await response.json() as {candidates?:typeof universeRows;asOf?:number;error?:string};
+      if(!response.ok||!Array.isArray(payload.candidates))throw new Error(payload.error||'合约扫描暂不可用，请检查本机行情服务。');
+      setUniverseRows(payload.candidates);setUniverseAsOf(payload.asOf??Date.now());
+    }catch(error){setUniverseError(error instanceof Error?error.message:'合约扫描失败。');}
+    finally{setUniverseLoading(false);}
+  }
+  function addUniverseCandidate(symbol:string){
+    const instrument:Instrument={id:'crypto:'+symbol,symbol,name:symbol.replace(/USDT$/,' / USDT'),market:'crypto',exchange:'Binance USDⓈ-M',currency:'USDT'};
+    onAddInstrument?.(instrument);
+  }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
     <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
@@ -88,6 +104,20 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       const state=!enabled?t('已停止','Stopped'):row?.state==='loading'?t('获取中','Fetching'):row?.state==='waiting'||!row?t('排队中','Queued'):row.health?(language==='zh'?row.health.label:row.health.labelEn):t('等待数据','Waiting');
       return <tr key={instrument.id}><td><b>{instrument.symbol}</b><small>{instrument.name}</small></td><td className={`feed-${row?.health?.state||'unknown'}`} title={row?.health?marketDisplayText(t(row.health.detail,row.health.detailEn),language):''}>{state}</td><td title={row?.source ? marketDisplayText(row.source,language) : undefined}>{row?.price!=null?priceText(row.price):'—'}</td><td>{row?.checkedAtMs?new Date(row.checkedAtMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td></tr>;
     })}</tbody></table></div>}
+    <section className="watch-candidates perpetual-universe" aria-label={t('自动合约候选池','Automatic perpetual candidates')}>
+      <header><h3>{t('USDT永续合约扫描池','USDT perpetual scan pool')}</h3><span>{t('只读行情 · 不自动加入自选','Read-only market data · never auto-adds to watchlist')}</span></header>
+      <div className="perpetual-universe-toolbar"><button type="button" onClick={scanPerpetualUniverse} disabled={universeLoading}>{universeLoading?t('扫描中…','Scanning…'):t('扫描合约市场','Scan perpetual market')}</button>{universeAsOf&&<small>{t('更新时间','Updated')} {new Date(universeAsOf).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</small>}</div>
+      {universeError&&<p role="alert">{universeError}</p>}
+      {!universeRows.length&&!universeLoading&&!universeError&&<p>{t('点击扫描，按24小时成交额筛选活跃USDT永续合约。','Run a scan to find liquid USDT perpetuals by 24h quote volume.')}</p>}
+      {!!universeRows.length&&<div className="watch-candidate-list">{universeRows.map(row=>{
+        const already=watchlist.some(item=>item.market==='crypto'&&item.symbol===row.symbol);
+        return <article className="watch-candidate" key={row.symbol}>
+          <div className="watch-candidate-top"><strong>#{row.rank} {row.symbol}</strong><span>{t('24h成交额','24h volume')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.quoteVolume24h)} USDT</span><span>{row.priceChangePct24h>=0?'+':''}{row.priceChangePct24h.toFixed(2)}%</span></div>
+          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span></div>
+          <button type="button" className="perpetual-universe-add" disabled={already||!onAddInstrument} onClick={()=>addUniverseCandidate(row.symbol)}>{already?t('已添加','Added'):t('加入自选','Add to watchlist')}</button>
+        </article>;
+      })}</div>}
+    </section>
     {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('合约数据质量','Derivatives data quality')}>
       <header><h3>{t('合约数据质量','Derivatives data quality')}</h3><span>{t(`合约增强 ${derivativeInstruments.length} 个；其余仅扫描K线` ,`Derivatives enrichment: ${derivativeInstruments.length}; remaining symbols use candle-only scans`)}</span></header>
       {!enabled?<p>{t('开启监测后显示合约数据质量。','Enable monitoring to inspect derivatives data quality.')}</p>:<div className="watch-candidate-list">{instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')).map(instrument=>{
