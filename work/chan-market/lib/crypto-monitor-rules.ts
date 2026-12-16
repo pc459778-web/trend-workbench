@@ -128,7 +128,11 @@ export async function deliverMonitorNotification(input: {
 
 /** Parse operator-configured spot symbols without allowing header/control characters. */
 export function parseMonitorSymbols(value?: string): string[] {
-  const raw=(value||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
+  const configured=value?.trim();
+  const raw=(configured||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase());
+  if(raw.some(symbol=>!symbol)) {
+    throw new Error('WATCH_SYMBOLS 包含空交易对；请检查逗号分隔配置，本轮停止扫描。');
+  }
   if(raw.some(symbol=>!/^[A-Z0-9]{4,30}$/.test(symbol))) {
     throw new Error('WATCH_SYMBOLS 包含无效交易对；仅允许4–30位英数字现货交易对。');
   }
