@@ -525,3 +525,20 @@ test('cross-venue discovery does not retry a venue whose directory already faile
   assert.deepEqual(result.observations.map(x=>x.venue).sort(),['bitget','bybit','okx']);
   assert.equal(binanceDirectoryRequests,1,'failed seed discovery must not be repeated during candle collection');
 });
+
+
+test('cross-venue close fetch aborts as a whole when the caller deadline expires during identity discovery',async()=>{
+  const controller=new AbortController();
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/exchangeInfo')){
+      controller.abort();
+      return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    }
+    throw new Error('no further venue requests should start after caller abort');
+  },now);
+  await assert.rejects(
+    client.getCrossVenueCloses('BTCUSDT','1h',Math.floor(now()/3600000)*3600-3600,controller.signal),
+    (error:unknown)=>error instanceof Error&&error.name==='AbortError',
+  );
+});
