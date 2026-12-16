@@ -81,7 +81,7 @@ for(const symbol of symbols){
     const target1=side.targets[0].price,target2=side.targets[1].price;
     const rr1=monitorRiskReward({direction:forecast.direction,entry:last.close,stop:side.invalidationPrice,target1,target2});
     if(rr1==null)throw new Error('止损或目标价方向/数值无效，风险收益比无法确认');
-    const message=[symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+target1,'目标2：'+target2,'风险收益比（至目标1）：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'说明：规则信号，不构成投资建议，不会自动下单'].join('\n');
+    const message=[symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+target1,'目标2：'+target2,'风险收益比（按确认收盘价至目标1）：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'说明：规则信号，不构成投资建议，不会自动下单'].join('\n');
     if(topic){await deliverMonitorNotification({id,sent,send:()=>sendPhonePush(topic,{title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high'}),persist:persistState});results.push({symbol,status:'pushed'});}
     else results.push({symbol,status:'confirmed-no-topic'});
   }catch(error){if(persistenceFailed)throw error;results.push({symbol,status:'paused',reason:error instanceof Error?error.message:'未知错误'});}
