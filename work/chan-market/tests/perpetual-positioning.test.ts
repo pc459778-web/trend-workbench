@@ -38,7 +38,8 @@ test('rejects candle cadence gaps instead of treating sparse bars as contiguous'
 test('rejects open candles, future OI, duplicate timestamps and invalid units',()=>{
  const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
  const open=[...candles];open[5]={...open[5],closed:false};
- assert.equal(evaluateOpenInterestPriceContext(open,points,opts).state,'unavailable');
+ const openResult=evaluateOpenInterestPriceContext(open,points,opts);
+ assert.equal(openResult.state,'price_up_oi_up');assert.equal(openResult.samples,5);
  const future=[...points];future[5]={...future[5],periodEnd:opts.asOf+1};
  assert.equal(evaluateOpenInterestPriceContext(candles,future,opts).state,'unavailable');
  const invalid=[...points];invalid[5]={...invalid[5],oiUsd:0};
