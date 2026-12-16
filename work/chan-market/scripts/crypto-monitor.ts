@@ -6,6 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,12);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -30,15 +31,13 @@ for(const symbol of symbols){
     const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:{interval:higherInterval,status:'ready',data:higherSnapshot}}});
     const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
     const assessment=forecast.timeframeAssessment;
-    if(forecast.status!=='ready'||forecast.mode!=='structure'||forecast.direction==='neutral'||assessment?.status!=='aligned'||assessment.currentDirection!==forecast.direction||assessment.higherDirection!==forecast.direction||assessment.higherAsOf===null||assessment.asOf!==forecast.structureAsOf)throw new Error('结构或高周期未完全一致');
+    if(!isAlignedMonitorForecast({status:forecast.status,mode:forecast.mode,direction:forecast.direction,assessment,structureAsOf:forecast.structureAsOf}))throw new Error('结构或高周期未完全一致');
     const closed=snapshot.candles.filter(c=>c.closed!==false),last=closed.at(-1),prior=closed.at(-2);
     if(!last||!prior)throw new Error('已收盘K线不足');
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')throw new Error('当前方向没有有效进场条件');
-    const crossed=forecast.direction==='long'?prior.close<side.triggerPrice&&last.close>=side.triggerPrice:prior.close>side.triggerPrice&&last.close<=side.triggerPrice;
-    const inside=last.close>=side.zoneLow&&last.close<=side.zoneHigh;
-    if(!crossed||!inside)throw new Error('尚未出现收盘确认进场信号');
-    const id=[symbol,interval,data.source,forecast.direction,last.time,side.id].join('|');
+    if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh}))throw new Error('尚未出现收盘确认进场信号');
+    const id=cryptoMonitorNotificationId({symbol,interval,source:data.source,direction:forecast.direction,candleTime:last.time,setupId:side.id});
     if(sent.has(id))throw new Error('该根K线信号已推送');
     const rr1=Math.abs(side.targets[0].price-last.close)/Math.abs(last.close-side.invalidationPrice);
     if(!Number.isFinite(rr1)||rr1<=0)throw new Error('风险收益比无效');
