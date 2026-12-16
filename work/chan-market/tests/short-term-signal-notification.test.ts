@@ -30,6 +30,15 @@ test('notifies only newly observed fresh watch candidates and deduplicates each 
   assert.deepEqual(gate.observe('crypto:BTCUSDT:5m',[existing,fresh],nowMs),[]);
 });
 
+test('notifies when an existing waiting candidate upgrades to ready',()=>{
+  const gate=createShortTermSignalNotificationGate();
+  const waiting=candidate('upgrade-me');
+  gate.observe('crypto:BTCUSDT:5m',[waiting],nowMs);
+  const ready={...waiting,entryStatus:'ready' as const};
+  assert.deepEqual(gate.observe('crypto:BTCUSDT:5m',[ready],nowMs).map(item=>item.id),['upgrade-me']);
+  assert.deepEqual(gate.observe('crypto:BTCUSDT:5m',[ready],nowMs),[]);
+});
+
 test('each symbol and timeframe establishes its own startup baseline',()=>{
   const gate=createShortTermSignalNotificationGate();
   const first=candidate('first');
