@@ -21,6 +21,17 @@ test('downward price pressure is classified as short energy',()=>{
 test('flat price with volume expansion is not treated as trend energy',()=>{
   const r=evaluate(make('flat')); assert.notEqual(r.state,'supportive');
 });
+
+test('strong volume pressure against the expected direction is opposing',()=>{
+  const r=evaluateMarketEnergy({candles:make('down'),asOf,intervalSeconds:interval,expectedDirection:'long'});
+  assert.equal(r.state,'opposing');
+});
+test('large volume with almost no net progress is exhaustion, not confirmation',()=>{
+  const bars=make('flat');
+  for(const bar of bars){bar.open=100;bar.close=100;bar.high=101;bar.low=99;bar.volume=bar.time>=asOf-3*interval?200:100;}
+  const r=evaluate(bars); assert.equal(r.state,'exhaustion');
+});
+
 test('insufficient samples are unavailable',()=>{
   assert.equal(evaluate(make().slice(0,10)).state,'unavailable');
 });
