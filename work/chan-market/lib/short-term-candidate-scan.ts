@@ -75,6 +75,8 @@ function atr(bars:Candle[]) {
 /** Candidate discovery only: no orders, no future bars, no estimated live feed. */
 export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[] {
   if(input.candles.some(bar=>bar.closed===true&&!valid(bar)))return [];
+  const closedTimes=input.candles.filter(bar=>bar.closed===true).map(bar=>bar.time);
+  if(new Set(closedTimes).size!==closedTimes.length)return [];
   const bars=closedBars(input.candles);
   if(bars.length<30)return [];
   // Do not calculate EMA, volume baselines or trigger structures across missing candles.
