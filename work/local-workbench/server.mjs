@@ -131,7 +131,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
   const entry=null; // Forecast journal is browser-local; never fabricate an entry confirmation on the server.
   return buildDebateHardGates({
     asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
-    latestClosedCandleTime:closed.at(-1)?.time??null,
+    latestClosedCandleTime:closed.length?closed.at(-1).time*1000:null,
     energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
     higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated:false}:null,
     entry,
