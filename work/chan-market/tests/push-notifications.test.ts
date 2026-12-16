@@ -30,7 +30,10 @@ test('phone push preserves multi-line alert formatting and applies priority',asy
   });
   assert.equal(captured?.body,message);
   assert.match(String(captured?.body),/BTCUSDT · 1h\n方向：做多\n确认收盘价：100/);
-  assert.equal(new Headers(captured?.headers).get('Priority'),'high');
+  const headers=new Headers(captured?.headers);
+  assert.equal(headers.get('Priority'),'high');
+  const decodedTitle=new TextDecoder().decode(Uint8Array.from(atob(headers.get('X-Title')||''),char=>char.charCodeAt(0)));
+  assert.equal(decodedTitle,'Trend Workbench · BTCUSDT 进场确认');
 });
 test('phone push bounds title and message lengths before sending',async()=>{
   let captured:RequestInit|undefined;
