@@ -5,7 +5,8 @@ export interface PushNotice {
 }
 export interface PushResult {ok:boolean;status:number}
 /** Send a phone notification through ntfy.sh. The topic is a bearer secret:
- * never commit it to source, logs, artifacts, or user-visible URLs. */
+ * Treat the topic as an unguessable capability identifier, not authenticated encryption:
+ * public ntfy.sh topics can be read or published to by anyone who knows the name. */
 export async function sendPhonePush(
   topic:string,
   notice:PushNotice,
