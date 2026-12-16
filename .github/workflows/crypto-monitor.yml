@@ -49,14 +49,14 @@ jobs:
       # Initialize only when no cache was restored; never overwrite existing history.
       - name: Initialize empty signal state
         if: ${{ !inputs.test_push && !inputs.reset_state && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
-        run: printf '%s\\n' '{"sent":[]}' > work/chan-market/monitor-state.json
+        run: printf '%s\n' '{"sent":[]}' > work/chan-market/monitor-state.json
       # Explicit recovery path for a known-corrupt or deliberately discarded cache.
       # The unique generation marker guarantees a fresh immutable cache key.
       - name: Reset signal state with a new generation
         if: ${{ !inputs.test_push && inputs.reset_state }}
         env:
           STATE_GENERATION: ${{ github.run_id }}
-        run: printf '{"sent":[],"generation":"%s"}\\n' "$STATE_GENERATION" > work/chan-market/monitor-state.json
+        run: printf '{"sent":[],"generation":"%s"}\n' "$STATE_GENERATION" > work/chan-market/monitor-state.json
       # The monitor and phone-test entrypoints use only Node.js built-ins
       # and local TypeScript modules; Node 24 strips types without npm install.
       - name: Send manual phone test notification
