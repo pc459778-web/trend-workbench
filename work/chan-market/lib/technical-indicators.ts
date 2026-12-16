@@ -71,7 +71,7 @@ function atrSeries(bars:Candle[],period=14):(number|null)[]{
 /** Closed-candle technical overlays. Forming candles are excluded; no missing feed is treated as zero. */
 export function calculateTechnicalIndicators(input:Candle[],options:{strictContinuity?:boolean}={strictContinuity:true}):TechnicalIndicatorResult{
   const warnings:string[]=[];
-  const completed=input.filter(b=>b.closed===true);
+  const completed=input.filter(b=>b.closed!==false);
   if(completed.some(b=>!valid(b)))return {status:'invalid',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['存在无效已完成K线，技术指标未计算。']};
   const bars=completed.slice().sort((a,b)=>a.time-b.time);
   if(new Set(bars.map(b=>b.time)).size!==bars.length)return {status:'invalid',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['K线时间戳重复，技术指标未计算。']};
