@@ -16,7 +16,7 @@ const candle=(i:number,open=100,high=102,low=99,close=101,closed=true):Candle=>(
 });
 function data(rows:Candle[]):MarketData {
   return {instrument:{id:'crypto:BTCUSDT',symbol:'BTCUSDT',name:'Bitcoin',market:'crypto',exchange:'Binance',currency:'USDT'},
-    interval:'5m',source:'Binance',asOf:new Date((start+13*seconds)*1000).toISOString(),
+    interval:'5m',source:'Binance',asOf:new Date(((rows.at(-1)?.time??start)+seconds)*1000).toISOString(),
     adjustment:'原始成交价格，不复权',delayNotice:'',warnings:[],availableIntervals:['5m'],candles:rows};
 }
 const twelve=()=>Array.from({length:13},(_,i)=>candle(i));
@@ -193,12 +193,12 @@ test('batch replay rejects duplicate datasets and duplicate candidate identifier
 
 
 test('historical discovery only scans prefixes available at each signal close',()=>{
-  const rows=Array.from({length:42},(_,i)=>candle(i,100+i,101+i,99+i,100.5+i));
+  const rows=Array.from({length:60},(_,i)=>({...candle(i,100+i,101+i,99+i,100.5+i),volume:i>=30?180:100}));
   const full=data(rows);
   const outcomes=runShortTermHistoricalReplay(full);
-  assert.ok(Array.isArray(outcomes));
-  assert.ok(outcomes.every(outcome=>outcome.entryAt!==undefined || outcome.status!=='closed'));
-  assert.ok(outcomes.every(outcome=>outcome.status!=='closed' || (outcome.entryAt??0)>=(outcome.id.includes(':')?start:0)));
+  assert.ok(outcomes.length>0,'the synthetic completed-bar trend should produce historical candidates');
+  assert.ok(outcomes.some(outcome=>outcome.status==='closed'));
+  assert.ok(outcomes.every(outcome=>outcome.entryAt===undefined || outcome.entryAt>start+29*seconds));
 });
 
 test('historical discovery rejects unsupported market intervals and malformed capture time',()=>{
