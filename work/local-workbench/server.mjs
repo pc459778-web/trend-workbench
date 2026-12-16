@@ -7,6 +7,7 @@ import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 import { analyzeConsensus } from './ai-consensus.mjs';
 import { loadModelAgents } from './ai-config.mjs';
+import { evaluateRiskGate } from './ai-risk-gate.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -119,7 +120,12 @@ const server=http.createServer(async(req,res)=>{
       }
       const evidence=buildAiEvidence(marketData,perpetual);
       const result=await analyzeConsensus(evidence,agents,{minAnalysts:3,minConfidence:68});
-      return json(res,200,{...result,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
+      const riskGate=evaluateRiskGate(result.direction,marketData.candles.filter(c=>c.closed===true));
+      if(result.status==='AGREED'&&riskGate.status!=='PASS'){
+        result.status='RISK_BLOCKED';result.direction='NEUTRAL';
+        result.summary='模型方向已被独立风险规则否决：'+riskGate.reasons.join('；');
+      }
+      return json(res,200,{...result,riskGate,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
     }
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
