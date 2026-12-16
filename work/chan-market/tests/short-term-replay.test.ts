@@ -148,6 +148,23 @@ test('minimum completed sample gate keeps thin groups visible but unranked',()=>
   assert.throws(()=>groupShortTermReplays([],0),/positive integer/);
 });
 
+test('cross-symbol drawdown is calculated independently per strategy-symbol group',()=>{
+  const make=(id:string,symbol:string,netR:number,entryAt:number):any=>({
+    id,symbol,interval:'5m',family:'momentum-burst',side:'long',status:'closed',
+    netR,netReturnPct:netR,entryAt,barsObserved:1,reason:'closed',
+  });
+  const outcomes=[
+    make('a1','AAAUSDT',5,1),make('b1','BBBUSDT',-5,2),
+    make('a2','AAAUSDT',-5,3),make('b2','BBBUSDT',5,4),
+  ];
+  const groups=groupShortTermReplays(outcomes);
+  assert.equal(groups.length,2);
+  assert.ok(groups.every(group=>group.maxDrawdownR===5));
+  // A pooled, interleaved equity curve reports 10R drawdown because it
+  // incorrectly nets simultaneous independent symbol paths together.
+  assert.equal(summarizeShortTermReplays(outcomes).maxDrawdownR,10);
+});
+
 test('batch replay matches symbol and timeframe, and reports missing data separately',()=>{
   const good=candidate();
   const absent=candidate({id:'ETHUSDT:5m:momentum:signal:long',symbol:'ETHUSDT'});
