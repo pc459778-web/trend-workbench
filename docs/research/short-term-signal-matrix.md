@@ -132,3 +132,17 @@
 - OKX statistics endpoints have finite history windows and request limits. Missing/short history, rate limits, malformed rows, or unsupported instruments lower the result to `partial` / `unavailable`; they never fabricate evidence.
 - Binance remains the default provider; the watch monitor has an explicit Binance/OKX selector and validates venue attribution.
 - Official field mapping: [OKX API v5 documentation](https://www.okx.com/docs-v5/en/), Get contract open interest history and Get contract taker volume.
+
+
+## 成本敏感性回放（新增）
+
+- 历史候选先按逐根已收盘K线因果扫描并冻结；三个成本情景复用完全相同的候选ID、方向、信号时点和下一根开盘入场规则，不会因成本变化重新挑选信号。
+- 默认情景（bps按每一侧计费，入场和出场分别扣除）：
+  - 低成本：手续费 2 bps / side，滑点 1 bps / side。
+  - 基准：手续费 5 bps / side，滑点 3 bps / side。
+  - 压力：手续费 10 bps / side，滑点 8 bps / side。
+- 这些只是研究压力假设，不代表任何交易所账户的实际费率、VIP等级、盘口点差或真实成交滑点。实际成本需按交易所、产品、账户等级和下单规模另行校准。
+- 每个情景独立报告完整样本、胜率、平均净R、盈亏因子及分组结果；不能只展示低成本情景，也不能把不同币种拼成单条组合资金曲线。
+- 成本情景只改变执行成本，不改变候选发现。样本不足、数据缺口、模糊出场仍按原规则排除，不会补足胜率分母。
+- 极高成本可能把毛盈利交易转为净亏损；这属于压力测试结果，不代表预测实际亏损。
+
