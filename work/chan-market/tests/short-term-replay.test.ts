@@ -35,7 +35,7 @@ test('dual stop and target touches on one OHLC candle are ambiguous and never co
 });
 
 test('an opening gap through invalidation exits at the worse opening price',()=>{
-  const rows=twelve();rows[1]=candle(1,93,101,92,96);
+  const rows=twelve();rows[1]=candle(1,100,102,99,101);rows[2]=candle(2,93,96,92,94);
   const out=replayShortTermCandidate(candidate(),data(rows),{feeBps:0,slippageBps:0});
   assert.equal(out.status,'closed');assert.equal(out.exitReason,'gap-stop');assert.equal(out.exitPrice,93);
   assert.ok((out.netR??0)<0);
