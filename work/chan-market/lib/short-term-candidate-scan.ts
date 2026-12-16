@@ -38,6 +38,7 @@ export interface SignalCandidate {
   reasons: string[];
   warnings: string[];
   status: 'watch' | 'filtered';
+  entryStatus: 'observe' | 'waiting' | 'ready';
 }
 
 const valid = (bar: Candle) => Number.isFinite(bar.time) && Number.isFinite(bar.open)
@@ -185,7 +186,24 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,
+    const sideDirection=side==='long'?'up':'down';
+    const higherConfirmed=higherDirections.length>=2&&higherDirections.every(item=>item.direction===sideDirection);
+    const energyConfirmed=Boolean(energy&&energy.direction===sideDirection&&flowKnown&&flow&&energy.oiAligned&&energy.oiChangePct!==null);
+    const technicalConfirmed=Boolean(technical.status==='ready'&&technical.trend===(side==='long'?'bullish':'bearish')
+      &&indicator?.rsi14!==null&&indicator?.rsi14!==undefined
+      &&(side==='long'?indicator.rsi14>=50&&indicator.rsi14<=70:indicator.rsi14>=30&&indicator.rsi14<=50));
+    const levelConfirmed=Boolean(opposingZone&&roomToOpposingZoneR!==null&&roomToOpposingZoneR>=1.5);
+    const riskConfirmed=riskReward+1e-9>=minRR;
+    const evidenceConfirmed=score>=75&&coveragePct>=80;
+    const entryStatus:SignalCandidate['entryStatus']=higherConfirmed&&energyConfirmed&&technicalConfirmed&&levelConfirmed&&riskConfirmed&&evidenceConfirmed&&
+      !opposing&&!energyOpposes&&!energyMoveSpike&&!rangeSpike?'ready':known.length?'waiting':'observe';
+    if(!higherConfirmed)warnings.push('至少需要两个已确认且同向的高周期方向；当前不可标记为可以入场。');
+    if(!energyConfirmed)warnings.push('合约能量、主动买卖流及时间对齐的OI尚未全部确认；当前不可标记为可以入场。');
+    if(!technicalConfirmed)warnings.push('EMA趋势与RSI尚未同时确认候选方向；当前不可标记为可以入场。');
+    if(!levelConfirmed)warnings.push('前方关键支撑/压力及至少1.5R空间尚未确认；当前不可标记为可以入场。');
+    if(!riskConfirmed)warnings.push('结构风险回报未达到最低要求；当前不可标记为可以入场。');
+    if(!evidenceConfirmed)warnings.push('证据评分或覆盖度不足；当前不可标记为可以入场。');
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,entryStatus,
       nearestSupport:levels.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100,timeframe:supportTimeframe??input.interval}:null,
       nearestResistance:levels.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100,timeframe:resistanceTimeframe??input.interval}:null,
       roomToOpposingZoneR,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||!zoneRoomAdequate||riskReward+1e-9<minRR?'filtered':'watch'});
