@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay,MIN_SHORT_TERM_REPLAY_BARS} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -216,6 +216,12 @@ test('historical discovery only scans prefixes available at each signal close',(
   assert.ok(outcomes.length>0,'the synthetic completed-bar trend should produce historical candidates');
   assert.ok(outcomes.some(outcome=>outcome.status==='closed'));
   assert.ok(outcomes.every(outcome=>outcome.entryAt===undefined || outcome.entryAt>start+29*seconds));
+});
+
+test('historical replay publishes and enforces the minimum candle count',()=>{
+  assert.equal(MIN_SHORT_TERM_REPLAY_BARS,42);
+  const rows=Array.from({length:MIN_SHORT_TERM_REPLAY_BARS-1},(_,i)=>candle(i));
+  assert.deepEqual(runShortTermHistoricalReplay(data(rows)),[]);
 });
 
 test('historical discovery rejects unsupported market intervals and malformed capture time',()=>{
