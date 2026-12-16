@@ -34,7 +34,7 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
   assert.ok(calls.every(url=>url.startsWith('https://fapi.binance.com/')));
 });
 test('partial endpoint failures never fabricate missing derivative evidence',async()=>{
-  const data=fixtures();
+  const data=fixtures('ETHUSDT');
   const reader=createPerpetualMetricsReader(async url=>{
     if(url.includes('/fapi/v1/klines'))return new Response(JSON.stringify(data.flow));
     if(url.includes('/futures/data/openInterestHist'))return new Response('unavailable',{status:503});
