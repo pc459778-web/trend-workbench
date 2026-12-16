@@ -31,7 +31,7 @@ test('confirmed short signal requires a close crossing the trigger inside the zo
 });
 
 test('invalid, neutral and malformed zones never create a signal',()=>{
-  const base={direction:'long' as const,priorClose:99,lastClose:101,triggerPrice:100,zoneLow:100,zoneHigh:102};
+  const base={direction:'long' as const,priorClose:99,lastClose:101,lastHigh:103,lastLow:99,triggerPrice:100,zoneLow:100,zoneHigh:102};
   assert.equal(isConfirmedCloseTrigger({...base,direction:'neutral'}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:Number.NaN}),false);
   assert.equal(isConfirmedCloseTrigger({...base,zoneLow:103,zoneHigh:102}),false);
