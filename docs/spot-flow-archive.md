@@ -62,3 +62,15 @@ Estimated round-trip cost is `2 × feeBpsPerSide + spreadBps + 2 × slippageBpsP
 The UI currently does not assume an exchange fee tier or execution profile and therefore displays net return as unavailable until explicit cost assumptions are supplied. This simple model does not simulate market impact, partial fills, latency, funding, or actual execution. Cost-adjusted estimates remain hypothetical.
 
 - Forward outcome means (raw, MFE/MAE, and cost-adjusted when configured) are withheld until at least 30 eligible, de-duplicated candidate events exist for that horizon. Below the threshold, counts remain visible but averages are shown as insufficient. This is a minimum reporting gate, not a claim that 30 events establish statistical significance or a profitable edge.
+
+### Candidate-time market regime stratification
+
+Divergence candidates now receive a regime label using snapshots available at the candidate timestamp only:
+
+- Requires the immediately preceding one-minute window and 12 earlier one-minute baseline windows, with at least 9 samples per minute and no interval above 15 seconds.
+- Current one-minute high-low range above 1.5 times the median of the 12 preceding one-minute ranges is labeled `high_volatility`.
+- Otherwise, directional efficiency of at least 0.45 and movement of at least one quarter of the baseline median range is labeled `trend_up` or `trend_down`; remaining observations are `range`.
+- If history is insufficient or discontinuous, regime is `unknown`; it is never inferred from future candles.
+- Forward 1m/3m/5m results are also split by this candidate-time regime. The same 30-event minimum reporting gate applies separately to each regime and horizon.
+
+These are exploratory, symbol-agnostic thresholds, not validated market-state boundaries. The archive's five-second snapshots are spot observations, not candle closes or perpetual futures data. Regime labels and stratified summaries must be validated out of sample before they influence a trading score.
