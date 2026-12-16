@@ -12,7 +12,8 @@ export interface ModelAgent {
   role: AnalystRole;
   endpoint: string;
   model: string;
-  apiKey: string;
+  apiKey?: string;
+  isLocal?: boolean;
   weight?: number;
   timeoutMs?: number;
   /** Conservative per-call USD estimate required by the debate budget. */
@@ -93,15 +94,16 @@ function analystPrompt(evidence: MarketEvidence, role: AnalystRole): string {
 }
 
 async function askAgent(agent: ModelAgent, evidence: MarketEvidence, fetcher: typeof fetch): Promise<AnalystOpinion> {
-  if (!agent.apiKey) throw new Error('Missing API key environment configuration.');
   const endpoint = safeEndpoint(agent.endpoint);
+  const local = ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(endpoint).hostname);
+  if (!local) throw new Error('Remote model endpoints are disabled in local-only mode.');
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), clamp(agent.timeoutMs ?? 18000, 1000, 45000));
   try {
     const response = await fetcher(endpoint, {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agent.apiKey}` },
+      headers: { 'Content-Type': 'application/json', ...(agent.apiKey ? { Authorization: `Bearer ${agent.apiKey}` } : {}) },
       body: JSON.stringify({
         model: agent.model,
         temperature: 0.1,
