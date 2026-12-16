@@ -77,8 +77,13 @@ export async function runFullDebate(input:{
   gates:DebateHardGates;
   budget:DebateBudget;
 }):Promise<FullDebateResult>{
+  const reservedChallengeBudget=Math.max(0,input.budget.maxChallengeCostUsd);
+  const reservedAdjudicationBudget=Math.max(0,input.budget.adjudicationCostUsd);
+  const independentBudget:ModelCallBudget={...input.budget,
+    maxEstimatedCostUsd:Math.max(0,input.budget.maxEstimatedCostUsd-reservedChallengeBudget-reservedAdjudicationBudget),
+  };
   const independent=await runIndependentRound({
-    snapshotId:input.snapshotId,evidence:input.evidence,providers:input.providers,budget:input.budget,
+    snapshotId:input.snapshotId,evidence:input.evidence,providers:input.providers,budget:independentBudget,
   });
   const logs=[...independent.logs];
   const errors=[...independent.errors];
@@ -88,7 +93,7 @@ export async function runFullDebate(input:{
 
   const reports=independent.reports;
   const challengeLimit=Math.max(0,Math.min(Math.floor(input.budget.maxChallengeCalls),reports.length));
-  const challengeCostLimit=Math.max(0,input.budget.maxChallengeCostUsd);
+  const challengeCostLimit=Math.min(reservedChallengeBudget,Math.max(0,input.budget.maxEstimatedCostUsd-independent.estimatedCostUsd-reservedAdjudicationBudget));
   let challengeSpend=0;
   const challengeTasks:{provider:ChallengeProviderAdapter;own:IndependentModelReport;target:IndependentModelReport}[]=[];
   for(let i=0;i<reports.length&&challengeTasks.length<challengeLimit;i++){
@@ -130,7 +135,9 @@ export async function runFullDebate(input:{
 
   let proposal:AdjudicationProposal|null=null;
   const adjudicatorCost=input.adjudicator.estimatedCostUsdPerCall;
-  if(!Number.isFinite(adjudicatorCost)||adjudicatorCost<0||adjudicatorCost>input.budget.adjudicationCostUsd){
+  const challengeEstimatedCost=challengeSpend; // Reserve the full amount for every attempted challenge, including failed calls.
+  const remainingTotalBudget=input.budget.maxEstimatedCostUsd-independent.estimatedCostUsd-challengeEstimatedCost;
+  if(!Number.isFinite(adjudicatorCost)||adjudicatorCost<0||adjudicatorCost>input.budget.adjudicationCostUsd||adjudicatorCost>remainingTotalBudget+1e-12){
     errors.push('中央裁决超出费用预算，已跳过。');
   }else{
     const started=Date.now();

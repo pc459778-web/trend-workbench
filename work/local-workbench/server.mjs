@@ -5,6 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, scanBinanceUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
+import { loadModelAgents } from './ai-config.mjs';
+import { evaluateRiskGate } from './ai-risk-gate.mjs';
+import { detectSupportResistance } from './support-resistance.mjs';
+import { analyzeShortTermEnergy } from './short-term-energy.mjs';
+import { scanShortTermCandidates } from './short-term-candidate-scan.mjs';
+import { runFullDebate } from './multi-model-debate.mjs';
+import { createDebateAdapters } from './multi-model-provider-adapter.mjs';
+import { buildDebateHardGates } from './ai-debate-gates.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -33,6 +41,105 @@ let port,origin;
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.json':'application/json; charset=utf-8','.wav':'audio/wav','.txt':'text/plain; charset=utf-8'};
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const windows=new Set();
+let lastAiRequestAt=0;
+async function readJsonBody(req,maxBytes=8192){
+  let body='',size=0;
+  for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new MarketError('请求内容过大。',413);body+=chunk.toString('utf8');}
+  try{return JSON.parse(body||'{}');}catch{throw new MarketError('请求必须是有效JSON。',400);}
+}
+function urlPath(req){try{return new URL(req.url||'/',origin||'http://127.0.0.1').pathname;}catch{return '';}}
+function buildAiEvidence(data,perpetual){
+  const candles=data.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  if(candles.length<30)throw new MarketError('有效已收盘K线不足30根，暂不进行大模型研判。',422);
+  const last=candles.at(-1),recent=candles.slice(-20),prior=candles.slice(-50,-20);
+  const closes=candles.slice(-21).map(c=>c.close);
+  const returns=closes.slice(1).map((v,i)=>(v/closes[i]-1)*100);
+  const avg=(a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+  const recentVol=avg(recent.map(c=>c.volume)),priorVol=avg(prior.map(c=>c.volume));
+  const levels=detectSupportResistance(candles);
+  const support=levels?.support??null,resistance=levels?.resistance??null;
+  const technicalEvidence=[
+    support? `确认摆动低点支撑区=${support.low}–${support.high}；中位=${support.midpoint}；触及次数=${support.touches}；强度=${support.strength}/100` : '未识别到满足重复触及条件的有效支撑区；不得臆造支撑价位。',
+    resistance? `确认摆动高点压力区=${resistance.low}–${resistance.high}；中位=${resistance.midpoint}；触及次数=${resistance.touches}；强度=${resistance.strength}/100` : '未识别到满足重复触及条件的有效压力区；不得臆造压力价位。',
+    `支撑压力计算ATR=${levels?.atr??'不可用'}；级别时间戳=${levels?.asOf??'不可用'}`,
+    `最近20根收盘价变化=${((last.close/recent[0].close-1)*100).toFixed(3)}%`,
+    `最近20根平均成交量=${recentVol}；此前30根平均成交量=${priorVol}；量能比=${priorVol>0?(recentVol/priorVol).toFixed(3):'不可用'}`,
+    `最近20根单根收益率均值=${avg(returns).toFixed(4)}%；收益率样本数=${returns.length}`,
+  ];
+  return {symbol:data.instrument.symbol,timeframe:data.interval,asOf:Date.parse(data.asOf)||Date.now(),snapshot:{market:'crypto',source:data.source,delayNotice:data.delayNotice,lastCandle:{time:last.time,open:last.open,high:last.high,low:last.low,close:last.close,volume:last.volume},candlesUsed:candles.length,supportReference:support,resistanceReference:resistance,perpetual:perpetual??null,warnings:[...data.warnings,...(perpetual?.warnings??[])]},technicalEvidence};
+}
+function buildStrategyContext(data,perpetual,higher){
+  const flowByTime=new Map((perpetual?.flow??[]).map(item=>[item.time,item]));
+  const energyCandles=data.candles.map(candle=>{
+    const flow=flowByTime.get(candle.time);
+    return {...candle,...(flow?{takerBuyBase:flow.takerBuyBase,takerSellBase:flow.takerSellBase}:{})};
+  });
+  const energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:perpetual?.openInterest??[]});
+  const higherInputs=higher.map(item=>({interval:item.interval,candles:item.data.candles}));
+  const candidates=scanShortTermCandidates({
+    symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,
+    energy:energy.status==='ready'?energy:undefined,
+    fundingRate:perpetual?.fundingRate??null,derivativeVenue:perpetual?.venue,
+  });
+  return {
+    energy:{status:energy.status,direction:energy.direction,score:energy.score,coveragePct:energy.coveragePct,
+      priceChangePct:energy.priceChangePct,relativeVolume:energy.relativeVolume,takerImbalance:energy.takerImbalance,
+      oiChangePct:energy.oiChangePct,oiAligned:energy.oiAligned,evidence:energy.evidence,warnings:energy.warnings},
+    higherTimeframes:higher.map(item=>({interval:item.interval,source:item.data.source,asOf:item.data.asOf,
+      latestClosedCandle:item.data.candles.filter(c=>c.closed===true).at(-1)?.time??null})),
+    candidates:candidates.map(candidate=>({
+      id:candidate.id,family:candidate.family,side:candidate.side,score:candidate.score,coveragePct:candidate.coveragePct,
+      triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,
+      riskReward:candidate.riskReward,entryStatus:candidate.entryStatus,status:candidate.status,
+      nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,
+      reasons:candidate.reasons,warnings:candidate.warnings,
+    })),
+    note:'候选扫描只用于研究；未提供已验证预测日志的入场触发，因此不会把候选标记为ready。',
+  };
+}
+
+
+function emaDirection(candles){
+  const closed=candles.filter(c=>c.closed===true&&Number.isFinite(c.close)).slice(-80);
+  if(closed.length<30)return null;
+  const calc=(period)=>{const alpha=2/(period+1);let value=closed.slice(0,period).reduce((s,c)=>s+c.close,0)/period;
+    for(const candle of closed.slice(period))value=candle.close*alpha+value*(1-alpha);
+    return value;};
+  const fast=calc(9),slow=calc(21),last=closed.at(-1).close;
+  if(last>fast&&fast>slow)return 'up';
+  if(last<fast&&fast<slow)return 'down';
+  return 'mixed';
+}
+function buildDebateEvidence(evidence){
+  return evidence.technicalEvidence.map((value,index)=>({
+    id:`evidence-${index+1}`,
+    source:/支撑|压力|摆动高点|摆动低点/.test(value)?'structure':
+      /合约|主动买|主动卖|持仓|OI|资金费率|能量/.test(value)?'derivatives':
+      /K线|收盘|价格变化|成交量/.test(value)?'market-data':'indicator',
+    observedAt:evidence.asOf,value,
+  }));
+}
+function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
+  const closed=marketData.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  const candidate=[...strategy.candidates].filter(item=>['long','short'].includes(item.side)&&item.status!=='filtered')
+    .sort((a,b)=>b.score-a.score)[0]??null;
+  const lastClosed=closed.at(-1)??null;
+  const invalidated=Boolean(candidate&&lastClosed&&Number.isFinite(candidate.invalidationPrice)&&
+    (candidate.side==='long'?lastClosed.close<=candidate.invalidationPrice:lastClosed.close>=candidate.invalidationPrice));
+  const higherTimeframes=higher.map(item=>({
+    interval:item.interval,direction:emaDirection(item.data.candles),
+    fresh:Number.isFinite(Date.parse(item.data.asOf))&&Date.now()-Date.parse(item.data.asOf)<=({ '1h':7200000,'4h':28800000 }[item.interval]??0),
+  }));
+  const entry=null; // Forecast journal is browser-local; never fabricate an entry confirmation on the server.
+  return buildDebateHardGates({
+    asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
+    latestClosedCandleTime:closed.length?closed.at(-1).time*1000:null,
+    energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
+    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated}:null,
+    entry,
+  });
+}
+
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 let exitTimer;
 function shutdown(){
@@ -52,7 +159,7 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Read-only endpoint'});
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&urlPath(req)==='/api/ai-consensus'))return json(res,405,{error:'Method not allowed'});
   try{
     const url=new URL(req.url||'/',origin);
     if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:true});
@@ -65,6 +172,78 @@ const server=http.createServer(async(req,res)=>{
       const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);
       res.on('close',()=>{clearInterval(heartbeat);windows.delete(res);if(!windows.size)scheduleExit(5000);});
       return;
+    }
+    if(url.pathname==='/api/ai-status'){
+      if(req.method!=='GET')return json(res,405,{error:'GET required'});
+      const {agents,warnings}=loadModelAgents();
+      const independentModels=new Set(agents.filter(agent=>agent.isLocal===true).map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
+      const debateReady=independentModels>=3;
+      return json(res,200,{mode:'local-only',allowRemoteModels:false,configuredModels:agents.length,independentModels,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
+    }
+    if(url.pathname==='/api/ai-consensus'){
+      if(req.method!=='POST')return json(res,405,{error:'POST required'});
+      if(Date.now()-lastAiRequestAt<10000)return json(res,429,{error:'大模型研判请求过于频繁，请稍后再试。'});
+      lastAiRequestAt=Date.now();
+      if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))throw new MarketError('请求必须使用 application/json。',415);
+      const body=await readJsonBody(req);
+      const symbol=typeof body.symbol==='string'?body.symbol.trim().toUpperCase():'';
+      const interval=typeof body.interval==='string'?body.interval:'15m';
+      if(!/^[A-Z0-9]{4,30}$/.test(symbol)||!symbol.endsWith('USDT'))throw new MarketError('目前大模型研判仅支持USDT加密交易对。',400);
+      if(!['5m','15m','1h','4h'].includes(interval))throw new MarketError('研判周期仅支持5m、15m、1h、4h。',400);
+      const {agents,warnings}=loadModelAgents();
+      if(agents.length<3)return json(res,503,{error:'可用分析模型不足3个。请在本机配置至少3个不同的 Ollama 模型。',configuredModels:agents.length,warnings});
+      const marketData=await marketRequest(()=>getCandles('crypto',symbol,interval,220));
+      let perpetual=null;
+      if(interval==='5m'||interval==='15m'){
+        try{perpetual=await marketRequest(()=>getPerpetualMetrics(new URLSearchParams({symbol,interval})));}
+        catch(error){perpetual={status:'unavailable',warnings:[error instanceof Error?error.message:'合约能量数据暂不可用。']};}
+      }
+      const evidence=buildAiEvidence(marketData,perpetual);
+      const higher=[];
+      if(interval==='5m'||interval==='15m'){
+        for(const higherInterval of ['1h','4h']){
+          const higherData=await marketRequest(()=>getCandles('crypto',symbol,higherInterval,120));
+          higher.push({interval:higherInterval,data:higherData});
+        }
+      }
+      const strategy=buildStrategyContext(marketData,perpetual,higher);
+      evidence.technicalEvidence.push(
+        `短周期能量：状态=${strategy.energy.status}，方向=${strategy.energy.direction}，覆盖度=${strategy.energy.coveragePct}%`,
+        `高周期样本：${strategy.higherTimeframes.map(item=>item.interval+':'+(item.latestClosedCandle??'无已收盘K线')).join('；')||'当前周期无需额外高周期'}`,
+        `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
+      );
+      const pricedAgents=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0);
+      const independentModels=new Set(pricedAgents.map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
+      if(independentModels<3)return json(res,503,{error:'完整辩论至少需要3个真实独立、已配置的本地模型（零API费用）。',configuredModels:agents.length,independentModels,warnings});
+      const modelEvidence=buildDebateEvidence(evidence);
+      const snapshotId=`${symbol}:${interval}:${evidence.asOf}:${marketData.candles.filter(c=>c.closed===true).at(-1)?.time??'no-closed-candle'}`;
+      const gates=buildDebateGates(marketData,perpetual,higher,strategy,evidence);
+      const adapters=createDebateAdapters(pricedAgents);
+      const adjudicatorCost=adapters.adjudicator.estimatedCostUsdPerCall;
+      const totalIndependentCost=adapters.providers.reduce((sum,provider)=>sum+provider.estimatedCostUsdPerCall,0);
+      const challengeBudget=[...adapters.providers].map(provider=>provider.estimatedCostUsdPerCall).sort((a,b)=>b-a).slice(0,3).reduce((sum,cost)=>sum+cost,0);
+      const debate=await runFullDebate({
+        snapshotId,evidence:modelEvidence,providers:adapters.providers,adjudicator:adapters.adjudicator,gates,
+        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:1,timeoutMs:45000,
+          maxEstimatedCostUsd:totalIndependentCost+challengeBudget+adjudicatorCost,maxChallengeCalls:Math.min(3,adapters.providers.length),
+          maxChallengeCostUsd:challengeBudget,adjudicationCostUsd:adjudicatorCost,
+          minimumIndependentModels:3,challengeTimeoutMs:45000,adjudicationTimeoutMs:45000},
+      });
+      const side=debate.result.side;
+      const direction=debate.result.approved?(side==='long'?'LONG':'SHORT'):'NEUTRAL';
+      const riskGate=evaluateRiskGate(direction,marketData.candles.filter(c=>c.closed===true));
+      const status=debate.result.consensus==='insufficient'?'INSUFFICIENT':
+        debate.result.consensus==='mixed'?'CONFLICT':
+        debate.result.approved&&riskGate.status==='PASS'?'AGREED':'CONFLICT';
+      const confidence=debate.independent.length?Math.round(debate.independent.reduce((sum,item)=>sum+item.confidence,0)/debate.independent.length*100):0;
+      const agreement=debate.independent.length&&debate.result.consensus==='aligned'?100:0;
+      const opinions=debate.independent.map(item=>({agentId:item.modelId,role:item.role,direction:item.side==='long'?'LONG':item.side==='short'?'SHORT':'NEUTRAL',confidence:Math.round(item.confidence*100),reasons:[item.thesis],risks:item.risks,invalidation:[]}));
+      const summary=debate.result.approved&&riskGate.status==='PASS'?'多模型辩论通过且独立风险规则通过。':
+        [...debate.result.blockedBy,...(riskGate.status==='PASS'?[]:riskGate.reasons)].join('；')||'模型辩论未达到可执行门槛，保持观望。';
+      return json(res,200,{status,direction,confidence,agreement,opinions,summary,errors:debate.errors.map(message=>({agentId:'debate',message})),
+        generatedAt:Date.now(),engineMode:'adversarial-debate',debate:{snapshotId,independent:debate.independent,challenges:debate.challenges,proposal:debate.proposal,result:debate.result,logs:debate.logs,estimatedCostUsd:debate.estimatedCostUsd,gates},
+        riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},
+        configWarnings:warnings,disclaimer:'多模型辩论仅为研究意见，不是交易指令。入场确认日志当前未接入服务端，因此入场硬门槛默认阻断；不会据此自动下单或推送交易信号。'});
     }
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
