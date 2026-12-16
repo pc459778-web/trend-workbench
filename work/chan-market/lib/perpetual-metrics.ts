@@ -148,7 +148,8 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       for(const row of candles.value){
         if(!Array.isArray(row)||row.length<9||row[8]!=='1')continue;
         const time=okxNumber(row[0]);
-        if(Number.isFinite(time)&&time>0)confirmed.add(time);
+        const stepMs=interval==='5m'?300000:900000;
+        if(Number.isFinite(time)&&time>0&&time<=now()&&time%stepMs===0)confirmed.add(time);
       }
       if(!confirmed.size)warnings.push('OKX未返回confirm=1的已收盘合约K线。');
     }else warnings.push('OKX合约K线暂不可用。');
@@ -184,6 +185,27 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       if(openInterest.length<2)warnings.push('OKX历史OI未与至少两根已收盘K线精确对齐，OI不参与评分。');
       else warnings.push('OKX官方未明确Rubik OI时间戳对应K线开盘或收盘；暂标记为未知，不参与能量评分，需真实接口样本核验。');
     }else warnings.push('OKX合约OI历史暂不可用。');
+
+    const stepSeconds=interval==='5m'?300:900,nowSeconds=now()/1000;
+    const uniqueFlow=new Map<number,PerpetualFlowSample>();
+    for(const sample of flow){
+      if(sample.time>nowSeconds+2||Math.abs(sample.time/stepSeconds-Math.round(sample.time/stepSeconds))>1e-6)continue;
+      uniqueFlow.set(sample.time,sample);
+    }
+    flow.splice(0,flow.length,...[...uniqueFlow.values()].sort((a,b)=>a.time-b.time));
+    const uniqueOi=new Map<number,OpenInterestSample>();
+    for(const sample of openInterest){
+      if(sample.time>nowSeconds+2||Math.abs(sample.time/stepSeconds-Math.round(sample.time/stepSeconds))>1e-6)continue;
+      uniqueOi.set(sample.time,sample);
+    }
+    openInterest.splice(0,openInterest.length,...[...uniqueOi.values()].sort((a,b)=>a.time-b.time));
+    const latestFlow=flow.at(-1),latestOi=openInterest.at(-1);
+    if(latestFlow&&nowSeconds-(latestFlow.time+stepSeconds)>stepSeconds*2){
+      flow.splice(0);warnings.push('OKX主动成交量样本已过期，已剔除，不参与能量评分。');
+    }
+    if(latestOi&&nowSeconds-latestOi.time>stepSeconds*2){
+      openInterest.splice(0);warnings.push('OKX OI样本已过期，已剔除，不参与能量评分。');
+    }
 
     let fundingRate:number|null=null,nextFundingTime:number|null=null;
     if(funding.status==='fulfilled'){
