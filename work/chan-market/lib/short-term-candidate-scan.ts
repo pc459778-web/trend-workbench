@@ -1,0 +1,126 @@
+import type { Candle, Interval } from './market-types.ts';
+import type { ShortTermEnergyResult } from './short-term-energy.ts';
+
+export type SignalFamily = 'momentum-burst' | 'trend-pullback' | 'breakout-retest';
+export interface HigherTimeframeInput { interval: Interval; candles: Candle[] }
+export interface CandidateInput {
+  symbol: string;
+  interval: '5m' | '15m';
+  candles: Candle[];
+  higher: HigherTimeframeInput[];
+  energy?: ShortTermEnergyResult;
+  minRiskReward?: number;
+}
+export interface SignalCandidate {
+  id: string;
+  symbol: string;
+  interval: Interval;
+  family: SignalFamily;
+  side: 'long' | 'short';
+  score: number;
+  coveragePct: number;
+  triggerPrice: number;
+  invalidationPrice: number;
+  targetPrice: number;
+  riskReward: number;
+  asOf: number;
+  reasons: string[];
+  warnings: string[];
+  status: 'watch' | 'filtered';
+}
+
+const valid = (bar: Candle) => Number.isFinite(bar.time) && Number.isFinite(bar.open)
+  && Number.isFinite(bar.high) && Number.isFinite(bar.low) && Number.isFinite(bar.close)
+  && Number.isFinite(bar.volume) && bar.open > 0 && bar.close > 0
+  && bar.high >= Math.max(bar.open, bar.close, bar.low)
+  && bar.low <= Math.min(bar.open, bar.close) && bar.volume >= 0;
+const mean = (values: number[]) => values.length ? values.reduce((a,b)=>a+b,0)/values.length : 0;
+const ema = (values: number[], period: number) => {
+  if (values.length < period) return null;
+  const alpha = 2 / (period + 1);
+  let value = mean(values.slice(0, period));
+  for (const next of values.slice(period)) value = next * alpha + value * (1-alpha);
+  return value;
+};
+function closedBars(input: Candle[]) {
+  const seen = new Map<number,Candle>();
+  for (const bar of input) if (bar.closed === true && valid(bar)) seen.set(bar.time,bar);
+  return [...seen.values()].sort((a,b)=>a.time-b.time);
+}
+function direction(input: Candle[]): 'up'|'down'|'flat'|'unknown' {
+  const bars=closedBars(input);
+  if(bars.length<20)return 'unknown';
+  const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
+  if(fast===null||slow===null)return 'unknown';
+  const last=closes.at(-1)!;
+  if(fast>slow&&last>fast)return 'up';
+  if(fast<slow&&last<fast)return 'down';
+  return 'flat';
+}
+function atr(bars:Candle[]) {
+  const recent=bars.slice(-14);
+  if(recent.length<14)return null;
+  return mean(recent.map((bar,i)=>{
+    const previous=bars[bars.length-recent.length+i-1];
+    return Math.max(bar.high-bar.low,previous?Math.abs(bar.high-previous.close):0,previous?Math.abs(bar.low-previous.close):0);
+  }));
+}
+
+/** Candidate discovery only: no orders, no future bars, no estimated live feed. */
+export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[] {
+  const bars=closedBars(input.candles);
+  if(bars.length<30)return [];
+  const last=bars.at(-1)!, prior=bars.at(-2)!;
+  const recent=bars.slice(-5), baseline=bars.slice(-25,-5);
+  const relVol=mean(recent.map(b=>b.volume))/(mean(baseline.map(b=>b.volume))||Infinity);
+  const atrValue=atr(bars);
+  if(!atrValue||!Number.isFinite(relVol))return [];
+  const higherDirections=input.higher.map(feed=>({interval:feed.interval,direction:direction(feed.candles)}));
+  const known=higherDirections.filter(x=>x.direction!=='unknown'&&x.direction!=='flat');
+  const longAligned=known.length>0&&known.every(x=>x.direction==='up');
+  const shortAligned=known.length>0&&known.every(x=>x.direction==='down');
+  const energy=input.energy?.status==='ready'?input.energy:undefined;
+  const flowLong=energy?.takerImbalance!=null&&energy.takerImbalance>0.05;
+  const flowShort=energy?.takerImbalance!=null&&energy.takerImbalance< -0.05;
+  const flowKnown=energy?.takerImbalance!=null;
+  const candidates:SignalCandidate[]=[];
+  const add=(family:SignalFamily,side:'long'|'short',structure:number,reasons:string[])=>{
+    const aligned=side==='long'?longAligned:shortAligned;
+    const opposing=known.some(x=>x.direction===(side==='long'?'down':'up'));
+    const flow=side==='long'?flowLong:flowShort;
+    const components=[{value:structure,weight:35},{value:relVol>=1.5?1:relVol>=1?0.6:0.25,weight:20}];
+    if(known.length)components.push({value:aligned?1:opposing?0:0.5,weight:25});
+    if(flowKnown)components.push({value:flow?1:0,weight:20});
+    const score=Math.round(components.reduce((s,x)=>s+x.value*x.weight,0));
+    const coveragePct=components.reduce((s,x)=>s+x.weight,0);
+    const swing=bars.slice(-7,-1);
+    const invalidationPrice=side==='long'?Math.min(...swing.map(b=>b.low)):Math.max(...swing.map(b=>b.high));
+    const triggerPrice=last.close;
+    const risk=Math.abs(triggerPrice-invalidationPrice);
+    if(!risk||!Number.isFinite(risk))return;
+    const targetPrice=side==='long'?triggerPrice+Math.max(risk*1.5,atrValue):triggerPrice-Math.max(risk*1.5,atrValue);
+    const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
+    const warnings:string[]=[];
+    if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
+    if(!flowKnown)warnings.push('缺少主动买卖流；未以K线颜色代替。');
+    if(opposing)warnings.push('至少一个高周期方向与候选方向冲突。');
+    if(relVol<1)warnings.push('成交量低于近期基准。');
+    const minRR=input.minRiskReward??1.5;
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,asOf:last.time,reasons,warnings,status:opposing||riskReward<minRR?'filtered':'watch'});
+  };
+  const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
+  if(fast!==null&&slow!==null&&relVol>=1.2){
+    if(last.close>prior.close&&last.close>fast&&fast>slow&&(!flowKnown||flowLong))add('momentum-burst','long',1,['收盘价位于EMA8上方且EMA8高于EMA20。','最近5根成交量较20根基准放大。']);
+    if(last.close<prior.close&&last.close<fast&&fast<slow&&(!flowKnown||flowShort))add('momentum-burst','short',1,['收盘价位于EMA8下方且EMA8低于EMA20。','最近5根成交量较20根基准放大。']);
+  }
+  const pullback=bars.slice(-4,-1);
+  if(fast!==null&&slow!==null){
+    if(fast>slow&&pullback.some(b=>b.low<=fast*1.003)&&last.close>fast&&last.close>last.open)add('trend-pullback','long',0.9,['高低点回踩EMA8附近后，最新已收盘K线重新站回EMA8。']);
+    if(fast<slow&&pullback.some(b=>b.high>=fast*0.997)&&last.close<fast&&last.close<last.open)add('trend-pullback','short',0.9,['反弹触及EMA8附近后，最新已收盘K线重新跌回EMA8下方。']);
+  }
+  const range=bars.slice(-21,-1),rangeHigh=Math.max(...range.map(b=>b.high)),rangeLow=Math.min(...range.map(b=>b.low));
+  const retest=bars.at(-2)!;
+  if(prior.close>rangeHigh&&last.low<=rangeHigh*1.003&&last.close>rangeHigh&&last.close>last.open&&relVol>=1)add('breakout-retest','long',1,['前一根已收盘K线突破近20根区间高点。','最新已收盘K线回踩边界并收在边界上方。']);
+  if(prior.close<rangeLow&&last.high>=rangeLow*0.997&&last.close<rangeLow&&last.close<last.open&&relVol>=1)add('breakout-retest','short',1,['前一根已收盘K线跌破近20根区间低点。','最新已收盘K线反抽边界失败并收在边界下方。']);
+  return candidates.sort((a,b)=>b.score-a.score||b.riskReward-a.riskReward);
+}
