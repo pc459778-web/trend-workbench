@@ -120,3 +120,63 @@ export function replayShortTermCandidate(
     netReturnPct:net/entry*100,netR:net/risk,mfeR:mfe,maeR:mae,barsObserved:12,
   });
 }
+
+
+export interface ShortTermReplaySummary {
+  total: number;
+  completed: number;
+  wins: number;
+  losses: number;
+  breakeven: number;
+  winRatePct: number | null;
+  netReturnPct: number;
+  averageNetR: number | null;
+  averageWinR: number | null;
+  averageLossR: number | null;
+  profitFactor: number | null;
+  maxDrawdownR: number;
+  maxConsecutiveLosses: number;
+  excluded: {
+    filtered: number;
+    insufficientWindow: number;
+    dataGap: number;
+    skippedEntry: number;
+    ambiguousExit: number;
+  };
+}
+
+/** Summarize only unambiguous, fully completed replay trades. */
+export function summarizeShortTermReplays(outcomes: ShortTermReplayOutcome[]): ShortTermReplaySummary {
+  const completed = outcomes.filter((item): item is ShortTermReplayOutcome & { netR: number; netReturnPct: number } =>
+    item.status === 'closed' && Number.isFinite(item.netR) && Number.isFinite(item.netReturnPct));
+  const wins = completed.filter(item => item.netR > 1e-12);
+  const losses = completed.filter(item => item.netR < -1e-12);
+  const breakeven = completed.length - wins.length - losses.length;
+  const grossWin = wins.reduce((sum,item)=>sum+item.netR,0);
+  const grossLoss = -losses.reduce((sum,item)=>sum+item.netR,0);
+  const average = (items: typeof completed) => items.length
+    ? items.reduce((sum,item)=>sum+item.netR,0)/items.length : null;
+  let equity=0,peak=0,maxDrawdown=0,streak=0,maxStreak=0;
+  for(const item of completed) {
+    equity+=item.netR;
+    peak=Math.max(peak,equity);
+    maxDrawdown=Math.max(maxDrawdown,peak-equity);
+    if(item.netR < -1e-12) { streak++; maxStreak=Math.max(maxStreak,streak); }
+    else if(item.netR > 1e-12) streak=0;
+  }
+  return {
+    total:outcomes.length,completed:completed.length,wins:wins.length,losses:losses.length,breakeven,
+    winRatePct:completed.length?wins.length/completed.length*100:null,
+    netReturnPct:completed.reduce((sum,item)=>sum+item.netReturnPct,0),
+    averageNetR:average(completed),averageWinR:average(wins),averageLossR:average(losses),
+    profitFactor:grossLoss>0?grossWin/grossLoss:grossWin>0?null:null,
+    maxDrawdownR:maxDrawdown,maxConsecutiveLosses:maxStreak,
+    excluded:{
+      filtered:outcomes.filter(x=>x.status==='filtered').length,
+      insufficientWindow:outcomes.filter(x=>x.status==='insufficient-window').length,
+      dataGap:outcomes.filter(x=>x.status==='data-gap').length,
+      skippedEntry:outcomes.filter(x=>x.status==='skipped-entry').length,
+      ambiguousExit:outcomes.filter(x=>x.status==='ambiguous-exit').length,
+    },
+  };
+}
