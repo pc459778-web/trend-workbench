@@ -146,9 +146,10 @@ export async function analyzeConsensus(
   const weight = (x: AnalystOpinion) => Math.max(0.1, unique.find(a => a.id === x.agentId)?.weight ?? 1);
   const totalWeight = winner?.reduce((sum, x) => sum + weight(x), 0) ?? 0;
   const confidence = totalWeight ? winner!.reduce((sum, x) => sum + x.confidence * weight(x), 0) / totalWeight : 0;
-  const enough = !!winner && winner.length >= minAnalysts && opinions.length >= minAnalysts;
-  const agreed = enough && agreement >= 75 && confidence >= minConfidence;
-  const status: ConsensusResult['status'] = !opinions.length ? 'ERROR' : !enough ? 'INSUFFICIENT' : agreed ? 'AGREED' : 'CONFLICT';
+  const enoughOpinions = opinions.length >= minAnalysts;
+  const enoughWinner = !!winner && winner.length >= minAnalysts;
+  const agreed = enoughOpinions && enoughWinner && agreement >= 75 && confidence >= minConfidence;
+  const status: ConsensusResult['status'] = !opinions.length ? 'ERROR' : !enoughOpinions ? 'INSUFFICIENT' : agreed ? 'AGREED' : 'CONFLICT';
   return {
     status,
     direction: agreed && winner ? winner[0].direction : 'NEUTRAL',
