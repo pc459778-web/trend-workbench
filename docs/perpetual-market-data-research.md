@@ -70,3 +70,13 @@ A pure evaluator has been added at `work/chan-market/lib/perpetual-positioning.t
 - It reports four descriptive quadrants (price up/down × OI up/down) plus flat/unavailable.
 - The output deliberately does not say "new longs" or "new shorts": every open contract has both sides, and aggregate OI alone cannot identify directional positioning.
 - It is a library prototype only. No Binance/OKX adapter or UI connection has been made yet; source data remains unavailable to the live workbench until adapters are implemented and tested.
+
+## Public OI adapter implementation status
+
+Read-only adapters now exist at `work/chan-market/lib/perpetual-open-interest-feed.ts`:
+
+- Binance USDⓈ-M `/futures/data/openInterestHist`: parses `sumOpenInterestValue` as USD and millisecond `timestamp` as the period timestamp; accepts up to 500 rows.
+- OKX `/api/v5/rubik/stat/contracts/open-interest-history`: parses the documented tuple `[ts, oi, oiCcy, oiUsd]` and specifically uses index 3 (`oiUsd`), not the coin-denominated index 2; accepts up to 100 rows.
+- Both adapters are public GET-only, support injected fetch/AbortSignal for tests, reject future/duplicate/malformed records and return unavailable with warnings on HTTP/API errors.
+- They sort valid response rows chronologically and retain exact venue/instrument identity. They do not silently fill missing timestamps.
+- Adapter tests mock the HTTP response. Passing tests proves parser behavior only; it does not prove the user's network can reach the exchanges or that the live API is currently returning data.
