@@ -9,26 +9,23 @@ import { sendPhonePush } from '../lib/push-notifications.ts';
 import { runCryptoMonitor } from '../lib/crypto-monitor-runner.ts';
 import { formatCryptoMonitorMessage } from '../lib/crypto-monitor-format.ts';
 import { formatCryptoMonitorSummary } from '../lib/crypto-monitor-summary.ts';
+import { loadCryptoMonitorState } from '../lib/crypto-monitor-state.ts';
 import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle, onlyClosedMonitorCandles } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
 const interval='1h',higherInterval='4h',client=createCryptoClient();
 const statePath=process.env.MONITOR_STATE||'monitor-state.json';
-let state:{sent:string[]}={sent:[]};
+let rawState:string|null;
 try {
-  const parsed:unknown=JSON.parse(await readFile(statePath,'utf8'));
-  if(!parsed||typeof parsed!=='object'||!Array.isArray((parsed as {sent?:unknown}).sent)||!(parsed as {sent:unknown[]}).sent.every(id=>typeof id==='string')) {
-    throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
-  }
-  state={sent:(parsed as {sent:string[]}).sent};
+  rawState=await readFile(statePath,'utf8');
 } catch(error) {
-  if(error&&typeof error==='object'&&'code' in error&&(error as {code?:string}).code==='ENOENT') {
-    state={sent:[]};
-    // Ensure the cache-save step has a real file even when this run finds no signals.
-    await writeFile(statePath,JSON.stringify(state));
-  } else {
-    throw error;
-  }
+  if(error&&typeof error==='object'&&'code' in error&&(error as {code?:string}).code==='ENOENT') rawState=null;
+  else throw error;
+}
+const state=loadCryptoMonitorState(rawState,process.env.ALLOW_EMPTY_MONITOR_STATE==='true');
+if(rawState===null) {
+  // Only an explicit, operator-approved first initialization may create an empty state.
+  await writeFile(statePath,JSON.stringify(state));
 }
 async function persistState(ids:string[]) {
   const temporaryPath=statePath+'.tmp-'+process.pid;
