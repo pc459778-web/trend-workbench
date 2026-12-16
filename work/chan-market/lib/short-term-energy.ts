@@ -69,6 +69,15 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
+  const timeSteps = candles.slice(1).map((bar, index) => bar.time - candles[index].time);
+  const sortedSteps = [...timeSteps].sort((a, b) => a - b);
+  const expectedStep = sortedSteps[Math.floor(sortedSteps.length / 2)];
+  if (!Number.isFinite(expectedStep) || expectedStep <= 0 || timeSteps.some(step => step !== expectedStep)) {
+    warnings.push('已收盘K线存在重复时间戳或缺失周期；不计算短期能量，避免跨缺口比较。');
+    return { ...base, status: 'invalid', direction: 'unknown', score: null, coveragePct: 0,
+      priceChangePct: null, relativeVolume: null, takerImbalance: null,
+      oiChangePct: null, oiAligned: false };
+  }
 
   const latest = candles.at(-1)!;
   const previous = candles.at(-6)!;
