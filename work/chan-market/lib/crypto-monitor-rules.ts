@@ -10,7 +10,8 @@ export function isConfirmedCloseTrigger(input: {
 }): boolean {
   const { direction, priorClose, lastClose, triggerPrice, zoneLow, zoneHigh } = input;
   if (![priorClose,lastClose,triggerPrice,zoneLow,zoneHigh].every(Number.isFinite)) return false;
-  if (direction === 'neutral' || zoneLow > zoneHigh) return false;
+  if ((direction !== 'long' && direction !== 'short') || zoneLow > zoneHigh) return false;
+  if (triggerPrice < zoneLow || triggerPrice > zoneHigh) return false;
   const crossed = direction === 'long'
     ? priorClose < triggerPrice && lastClose >= triggerPrice
     : priorClose > triggerPrice && lastClose <= triggerPrice;
