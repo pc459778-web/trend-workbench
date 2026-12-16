@@ -15,7 +15,7 @@ test('runner scans each configured symbol sequentially and reports no-signal and
   assert.deepEqual(results.map(x=>x.status),['no-signal','paused','pushed']);
 });
 
-test('runner skips duplicate IDs even when a candidate is returned again after venue failover',async()=>{
+test('runner skips duplicate IDs even when a candidate is returned again after a source change',async()=>{
   const sent=new Set(['same-candle-setup']);
   let sends=0,persists=0;
   const results=await runCryptoMonitor({
