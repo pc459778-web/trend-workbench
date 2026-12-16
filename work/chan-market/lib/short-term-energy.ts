@@ -69,7 +69,8 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
-  const timeSteps = candles.slice(1).map((bar, index) => bar.time - candles[index].time);
+  const scoringWindow = candles.slice(-25);
+  const timeSteps = scoringWindow.slice(1).map((bar, index) => bar.time - scoringWindow[index].time);
   const sortedSteps = [...timeSteps].sort((a, b) => a - b);
   const expectedStep = sortedSteps[Math.floor(sortedSteps.length / 2)];
   if (!Number.isFinite(expectedStep) || expectedStep <= 0 || timeSteps.some(step => step !== expectedStep)) {
@@ -83,7 +84,7 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
   const previous = candles.at(-6)!;
   const priceChangePct = (latest.close / previous.close - 1) * 100;
   const recentVolume = candles.slice(-5).reduce((sum, bar) => sum + bar.volume, 0) / 5;
-  const baselineBars = candles.slice(0, -5);
+  const baselineBars = candles.slice(-25, -5);
   const baselineVolume = baselineBars.reduce((sum, bar) => sum + bar.volume, 0) / baselineBars.length;
   const relativeVolume = baselineVolume > 0 ? recentVolume / baselineVolume : null;
   if (relativeVolume === null) warnings.push('历史基准成交量为零，无法计算相对成交量。');
