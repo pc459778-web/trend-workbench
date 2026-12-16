@@ -175,3 +175,10 @@ test('watch symbol configuration is normalized, deduplicated and safely bounded'
   assert.throws(()=>parseMonitorSymbols('BTCUSDT,,ETHUSDT'),/空交易对/);
   assert.throws(()=>parseMonitorSymbols(',,, '),/空交易对/);
 });
+
+test('closed-candle alert window includes exactly ten minutes but rejects anything older',()=>{
+  const closeMs=Date.parse('2026-12-16T08:00:00Z');
+  const base={candleOpenTime:closeMs/1000-3_600,intervalMs:3_600_000,maxDelayMs:10*60_000};
+  assert.equal(isRecentClosedCandle({...base,nowMs:closeMs+10*60_000}),true,'the exact ten-minute boundary remains eligible');
+  assert.equal(isRecentClosedCandle({...base,nowMs:closeMs+10*60_000+1}),false,'one millisecond beyond the window is expired');
+});
