@@ -103,7 +103,7 @@ async function askAgent(agent: ModelAgent, evidence: MarketEvidence, fetcher: ty
     const response = await fetcher(endpoint, {
       method: 'POST',
       signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', ...(agent.apiKey ? { Authorization: `Bearer ${agent.apiKey}` } : {}) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: agent.model,
         temperature: 0.1,
