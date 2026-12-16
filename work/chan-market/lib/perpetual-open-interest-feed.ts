@@ -1,7 +1,7 @@
 import type {OpenInterestPoint,PerpetualVenue} from './perpetual-positioning.ts';
 
 export interface OpenInterestFetchOptions {
- instrumentId:string;period:'5m'|'15m'|'30m'|'1h'|'2h'|'4h';limit?:number;
+ instrumentId:string;period:'5m'|'15m'|'30m'|'1h'|'2h'|'4h'|'1H'|'2H'|'4H';limit?:number;
  asOf?:number;signal?:AbortSignal;fetcher?:typeof fetch;
 }
 export interface OpenInterestFetchResult {
