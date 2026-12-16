@@ -339,3 +339,32 @@ test('Binance backward pagination handles short pages without duplicate or missi
   assert.ok(result.candles.every((c,i,a)=>i===0||c.time>a[i-1].time),'merged history must be strictly ascending and unique');
   assert.deepEqual(result.candles.map(c=>c.time),history.map(row=>Number(row[0])/1000));
 });
+
+test('Bitget and Bybit historical cursors are exclusive and return sorted closed bars',async()=>{
+  const clock=now(),hour=3600000,before=Math.floor(clock/hour)*3600-2*3600;
+  for(const provider of ['bitget','bybit'] as const){
+    let cursorSeen:string|null=null;
+    const client=createCryptoClient(async input=>{
+      const url=new URL(input);
+      if(provider==='bitget'){
+        if(url.hostname!=='api.bitget.com')return reply({},403);
+        if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]});
+        assert.ok(url.pathname.endsWith('/history-candles'));
+        cursorSeen=url.searchParams.get('endTime');
+        const stamps=[before,before-3600,before-7200];
+        return reply({code:'00000',data:stamps.map(t=>[String(t*1000),'100','102','99','101','20','20','20'])});
+      }
+      if(url.hostname!=='api.bybit.com')return reply({},403);
+      if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{status:'Trading',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]}});
+      assert.ok(url.pathname.endsWith('/kline'));
+      cursorSeen=url.searchParams.get('end');
+      const stamps=[before,before-3600,before-7200];
+      return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:stamps.map(t=>[String(t*1000),'100','102','99','101','20','0'])}});
+    },()=>clock);
+    const label=provider==='bitget'?'Bitget':'Bybit';
+    const history=await client.getCryptoHistory('BTCUSDT','1h',10,before,`${label} 公共现货行情 · BTCUSDT`,'原始成交价格，不复权');
+    assert.equal(cursorSeen,String(before*1000-1),`${label} API cursor must end before the requested timestamp`);
+    assert.deepEqual(history?.map(c=>c.time),[before-7200,before-3600],`${label} must exclude the cursor candle and sort older bars ascending`);
+    assert.ok(history?.every(c=>c.closed===true));
+  }
+});
