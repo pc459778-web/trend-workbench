@@ -198,10 +198,11 @@ export function adjudicateDebate(input: {
     && input.proposal.acceptedEvidenceIds.some(id => !requiredEvidence.has(id))) {
     blockedBy.push('中央裁决引用的证据无法追溯。');
   }
-  for (const [key] of [
-    ['dataFresh'], ['dataComplete'], ['closedCandleTrigger'], ['priceInsideEntryZone'],
-    ['higherTimeframesAligned'], ['energyConfirmed'], ['riskRewardAtLeastMinimum'], ['noInvalidation'],
-  ] as [keyof DebateHardGates][]) {
+  const gateKeys: (keyof DebateHardGates)[] = [
+    'dataFresh', 'dataComplete', 'closedCandleTrigger', 'priceInsideEntryZone',
+    'higherTimeframesAligned', 'energyConfirmed', 'riskRewardAtLeastMinimum', 'noInvalidation',
+  ];
+  for (const key of gateKeys) {
     if (typeof input.gates?.[key] !== 'boolean') blockedBy.push(`硬门槛字段${key}缺失或格式无效。`);
   }
   const gateLabels: [keyof DebateHardGates, string][] = [
