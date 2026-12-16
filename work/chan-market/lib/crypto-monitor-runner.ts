@@ -11,6 +11,8 @@ export interface CryptoMonitorResult {
   symbol: string;
   status: 'pushed' | 'confirmed-no-topic' | 'duplicate' | 'no-signal' | 'paused';
   reason?: string;
+  /** Wall-clock time from evaluation start through delivery and persistence. */
+  durationMs?: number;
 }
 
 export class MonitorPersistenceError extends Error {
@@ -41,10 +43,11 @@ export async function runCryptoMonitor(input: {
   for (let offset = 0; offset < input.symbols.length; offset += CRYPTO_MONITOR_EVALUATION_CONCURRENCY) {
     const batch = input.symbols.slice(offset, offset + CRYPTO_MONITOR_EVALUATION_CONCURRENCY);
     const evaluated = await Promise.all(batch.map(async symbol => {
+      const startedAt = Date.now();
       try {
-        return { symbol, candidate: await input.evaluate(symbol) } as const;
+        return { symbol, candidate: await input.evaluate(symbol), startedAt } as const;
       } catch (error) {
-        return { symbol, error } as const;
+        return { symbol, error, startedAt } as const;
       }
     }));
     for (const item of evaluated) {
@@ -52,15 +55,15 @@ export async function runCryptoMonitor(input: {
         if ('error' in item) throw item.error;
         const candidate = item.candidate;
         if (!candidate) {
-          results.push({ symbol: item.symbol, status: 'no-signal' });
+          results.push({ symbol: item.symbol, status: 'no-signal', durationMs: Date.now() - item.startedAt });
           continue;
         }
         if (input.sent.has(candidate.id)) {
-          results.push({ symbol: item.symbol, status: 'duplicate' });
+          results.push({ symbol: item.symbol, status: 'duplicate', durationMs: Date.now() - item.startedAt });
           continue;
         }
         if (!input.topic) {
-          results.push({ symbol: item.symbol, status: 'confirmed-no-topic' });
+          results.push({ symbol: item.symbol, status: 'confirmed-no-topic', durationMs: Date.now() - item.startedAt });
           continue;
         }
         const delivery = await input.send(input.topic, candidate);
@@ -73,10 +76,10 @@ export async function runCryptoMonitor(input: {
         } catch (error) {
           throw new MonitorPersistenceError(error);
         }
-        results.push({ symbol: item.symbol, status: 'pushed' });
+        results.push({ symbol: item.symbol, status: 'pushed', durationMs: Date.now() - item.startedAt });
       } catch (error) {
         if (error instanceof MonitorPersistenceError) throw error;
-        results.push({ symbol: item.symbol, status: 'paused', reason: error instanceof Error ? error.message : '未知错误' });
+        results.push({ symbol: item.symbol, status: 'paused', reason: error instanceof Error ? error.message : '未知错误', durationMs: Date.now() - item.startedAt });
       }
     }
   }
