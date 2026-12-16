@@ -72,7 +72,8 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
     const key=`${instrument.market}:${instrument.symbol}`,previous=lastGood.get(key);
     const controller=new AbortController();controllers.add(controller);
     const timeout=timer(()=>controller.abort(),20000);
-    status({instrument,interval,state:'loading',source:previous?.data.source,price:previous?.data.candles.at(-1)?.close},epoch);
+    const loadingAt=now(),loadingHealth=getFeedHealth(previous?.data||null,{nowMs:loadingAt,lastSuccessAtMs:previous?.at});
+    status({instrument,interval,state:'loading',health:loadingHealth,source:previous?.data.source,price:previous?.data.candles.at(-1)?.close,checkedAtMs:loadingAt},epoch);
     try {
       const response=await fetcher(`/api/candles?market=${instrument.market}&symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}&limit=800`,{signal:controller.signal});
       const data=await readMarketResponse(response,{market:instrument.market,symbol:instrument.symbol,interval},{empty:'没有可用K线',failed:'行情请求失败'});
