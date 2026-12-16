@@ -6,7 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,12);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -40,8 +40,8 @@ for(const symbol of symbols){
     if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh}))throw new Error('尚未出现收盘确认进场信号');
     const id=cryptoMonitorNotificationId({symbol,interval,source:data.source,direction:forecast.direction,candleTime:last.time,setupId:side.id});
     if(sent.has(id))throw new Error('该根K线信号已推送');
-    const rr1=Math.abs(side.targets[0].price-last.close)/Math.abs(last.close-side.invalidationPrice);
-    if(!Number.isFinite(rr1)||rr1<=0)throw new Error('风险收益比无效');
+    const rr1=monitorRiskReward({direction:forecast.direction,entry:last.close,stop:side.invalidationPrice,target1:side.targets[0]?.price,target2:side.targets[1]?.price});
+    if(rr1==null)throw new Error('止损或目标价方向/数值无效，风险收益比无法确认');
     const message=[symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+side.targets[0].price,'目标2：'+side.targets[1].price,'风险收益比：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'说明：规则信号，不是下单指令'].join('\n');
     if(topic){await sendPhonePush(topic,{title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high'});sent.add(id);results.push({symbol,status:'pushed'});}
     else results.push({symbol,status:'confirmed-no-topic'});
