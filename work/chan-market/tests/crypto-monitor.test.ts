@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -69,4 +69,38 @@ test('risk reward requires stop and both targets on the correct side of entry',(
   assert.equal(monitorRiskReward({direction:'short',entry:100,stop:105,target1:90,target2:95}),null);
   assert.equal(monitorRiskReward({direction:'long',entry:100,stop:100,target1:110,target2:120}),null);
   assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:Number.NaN,target2:120}),null);
+});
+
+
+test('delivery failure does not mark a notification as sent',async()=>{
+  const sent=new Set<string>();
+  let persisted=false;
+  await assert.rejects(()=>deliverMonitorNotification({
+    id:'signal-1',sent,
+    send:async()=>{throw new Error('push unavailable');},
+    persist:async()=>{persisted=true;}
+  }),/push unavailable/);
+  assert.equal(sent.has('signal-1'),false);
+  assert.equal(persisted,false);
+});
+
+test('successful delivery marks and persists immediately',async()=>{
+  const sent=new Set<string>();
+  const events:string[]=[];
+  await deliverMonitorNotification({
+    id:'signal-2',sent,
+    send:async()=>{events.push('sent');},
+    persist:async(ids)=>{events.push('persisted');assert.deepEqual(ids,['signal-2']);}
+  });
+  assert.deepEqual(events,['sent','persisted']);
+  assert.equal(sent.has('signal-2'),true);
+});
+
+test('a persisted notification cannot be delivered twice in the same run',async()=>{
+  const sent=new Set<string>(['signal-3']);
+  let sends=0;
+  await assert.rejects(()=>deliverMonitorNotification({
+    id:'signal-3',sent,send:async()=>{sends++;},persist:async()=>{}
+  }),/already sent/);
+  assert.equal(sends,0);
 });
