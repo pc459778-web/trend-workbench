@@ -28,7 +28,7 @@ export function evaluateSpotFlowForwardOutcomes(
   !options.symbol||!['Binance','OKX'].includes(options.source)||!finite(maxGap)||maxGap<=0||
   !finite(dedupe)||dedupe<0)return empty('unavailable','前向验证参数无效。');
  if(rows.some(r=>!r||r.symbol!==options.symbol||r.source!==options.source||!finite(r.asOf)||r.asOf<=0||
-  r.asOf>options.now||!r.lastTrade||!finite(r.lastTrade.price)||r.lastTrade.price<=0))
+  r.asOf>options.now||!r.lastTrade||!finite(r.lastTrade.time)||r.lastTrade.time<=0||r.lastTrade.time>r.asOf+1.5||!finite(r.lastTrade.price)||r.lastTrade.price<=0))
   return empty('unavailable','价格样本缺失、混合交易所或包含未来数据。');
  for(let i=1;i<rows.length;i++)if(rows[i].asOf<=rows[i-1].asOf||
   rows[i].asOf-rows[i-1].asOf>maxGap||rows[i].lastTrade!.time<rows[i-1].lastTrade!.time)
