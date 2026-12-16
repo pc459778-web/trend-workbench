@@ -30,6 +30,11 @@ test('rejects mixed venue, mixed instrument and missing OI periods',()=>{
  assert.equal(evaluateOpenInterestPriceContext(candles,[...points.slice(0,5),{...points[5],instrumentId:'ETHUSDT'}],opts).state,'unavailable');
  assert.equal(evaluateOpenInterestPriceContext(candles,points.slice(1),opts).state,'unavailable');
 });
+test('aligns explicitly verified candle-open OI timestamps to candle opens',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ const openPoints=points.map(point=>({...point,periodTime:point.periodTime-299,timestampBasis:'candle_open' as const}));
+ assert.equal(evaluateOpenInterestPriceContext(candles,openPoints,opts).state,'price_up_oi_up');
+});
 test('refuses OI alignment when exchange timestamp semantics are not verified',()=>{
  const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
  const unknown=points.map(point=>({...point,timestampBasis:'unknown' as const}));
