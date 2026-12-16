@@ -474,6 +474,7 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 .watch-replay>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .watch-replay h3{font-size:14px;margin:0;font-weight:650}
 .watch-replay>header>span,.watch-replay>p{font-size:12px;color:var(--muted,#888)}
+.watch-replay-batch{margin:10px 0 14px;padding:10px;border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;background:var(--panel-subtle,rgba(127,127,127,.045))}.watch-replay-batch>button{border:1px solid var(--panel-border);border-radius:7px;padding:7px 11px;font-size:12px}.watch-replay-batch>button:disabled{opacity:.45}.watch-replay-batch>.watch-replay-result{margin-top:10px}
 .watch-replay-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
 .watch-replay-actions>article{min-width:0;border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;padding:11px;background:var(--panel-subtle,rgba(127,127,127,.045))}
 .watch-replay-actions>article>div:first-child{display:flex;justify-content:space-between;gap:8px;align-items:center}
