@@ -75,6 +75,22 @@ export function monitorRiskReward(input: {
 }
 
 
+/** Reject a confirmed candle if it is too old to be a timely alert. */
+export function isRecentClosedCandle(input: {
+  candleOpenTime: number;
+  nowMs: number;
+  intervalMs: number;
+  maxDelayMs: number;
+}): boolean {
+  const { candleOpenTime, nowMs, intervalMs, maxDelayMs } = input;
+  if (![candleOpenTime,nowMs,intervalMs,maxDelayMs].every(Number.isFinite)) return false;
+  if (intervalMs <= 0 || maxDelayMs < 0) return false;
+  const closeTimeMs = candleOpenTime * 1000 + intervalMs;
+  const delayMs = nowMs - closeTimeMs;
+  return delayMs >= -60_000 && delayMs <= maxDelayMs;
+}
+
+
 /** Mark a notification as sent only after delivery succeeds, then persist immediately. */
 export async function deliverMonitorNotification(input: {
   id: string;
