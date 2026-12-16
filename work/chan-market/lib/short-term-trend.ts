@@ -2,7 +2,9 @@ import type { Candle } from './market-types.ts';
 import { evaluateMarketRegime } from './market-regime.ts';
 import { evaluateMarketEnergy } from './market-energy.ts';
 
-const MARKET_ENERGY_MIN_BARS = 20;\n\nexport const SHORT_TERM_TREND_DEFAULTS = Object.freeze({
+const MARKET_ENERGY_MIN_BARS = 20;
+
+export const SHORT_TERM_TREND_DEFAULTS = Object.freeze({
   contextBars: 40,
   momentumBars: 26,
   triggerLookback: 3,
@@ -22,7 +24,9 @@ export type ShortTermTrendResult = {
   context1h: 'long' | 'short' | 'neutral' | 'unavailable';
   momentum15m: 'long' | 'short' | 'neutral' | 'unavailable';
   trigger5m: 'long' | 'short' | 'neutral' | 'unavailable';
-  volumeRatio15m: number | null;\n  energy15m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';\n  energy5m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
+  volumeRatio15m: number | null;
+  energy15m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
+  energy5m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
   entryReference: number | null;
   invalidationReference: number | null;
 };
@@ -119,7 +123,14 @@ export function evaluateShortTermTrend(input: {
     return result;
   }
 
-  const energy15 = evaluateMarketEnergy({ candles: fifteen, asOf, intervalSeconds: 900, expectedDirection: direction4 });\n  result.energy15m = energy15.state;\n  if (energy15.state !== 'supportive') {\n    result.reason = `15m行情能量未支持${direction4 === 'long' ? '多' : '空'}头趋势：${energy15.reason}`;\n    return result;\n  }\n\n  const closes = fifteen.map(bar => bar.close);
+  const energy15 = evaluateMarketEnergy({ candles: fifteen, asOf, intervalSeconds: 900, expectedDirection: direction4 });
+  result.energy15m = energy15.state;
+  if (energy15.state !== 'supportive') {
+    result.reason = `15m行情能量未支持${direction4 === 'long' ? '多' : '空'}头趋势：${energy15.reason}`;
+    return result;
+  }
+
+  const closes = fifteen.map(bar => bar.close);
   const fast = ema(closes, SHORT_TERM_TREND_DEFAULTS.emaFast);
   const slow = ema(closes, SHORT_TERM_TREND_DEFAULTS.emaSlow);
   const latest = fifteen.at(-1)!;
@@ -152,7 +163,14 @@ export function evaluateShortTermTrend(input: {
     return result;
   }
 
-  const energy5 = evaluateMarketEnergy({ candles: five, asOf, intervalSeconds: 300, expectedDirection: direction4 });\n  result.energy5m = energy5.state;\n  if (energy5.state !== 'supportive') {\n    result.reason = `5m突破缺少同向行情能量确认：${energy5.reason}`;\n    return result;\n  }\n\n  result.status = 'confirmed';
+  const energy5 = evaluateMarketEnergy({ candles: five, asOf, intervalSeconds: 300, expectedDirection: direction4 });
+  result.energy5m = energy5.state;
+  if (energy5.state !== 'supportive') {
+    result.reason = `5m突破缺少同向行情能量确认：${energy5.reason}`;
+    return result;
+  }
+
+  result.status = 'confirmed';
   result.direction = direction4;
   result.entryReference = triggerBar.close;
   result.invalidationReference = direction4 === 'long'
