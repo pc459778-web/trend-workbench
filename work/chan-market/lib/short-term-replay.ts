@@ -1,5 +1,5 @@
 import type { Candle, MarketData } from './market-types.ts';
-import type { SignalCandidate } from './short-term-candidate-scan.ts';
+import type { SignalCandidate, SignalFamily } from './short-term-candidate-scan.ts';
 
 export interface ShortTermReplayCosts { feeBps: number; slippageBps: number }
 export type ShortTermReplayStatus =
@@ -9,6 +9,7 @@ export interface ShortTermReplayOutcome {
   id: string;
   symbol: string;
   interval: '5m' | '15m';
+  family: SignalFamily;
   side: 'long' | 'short';
   status: ShortTermReplayStatus;
   entryAt?: number;
@@ -49,7 +50,7 @@ export function replayShortTermCandidate(
   validateCosts(costs);
   const base = {
     id: candidate.id, symbol: candidate.symbol, interval: candidate.interval as '5m'|'15m',
-    side: candidate.side, barsObserved: 0,
+    family: candidate.family, side: candidate.side, barsObserved: 0,
   };
   const result = (status: ShortTermReplayStatus, reason: string, extra: Partial<ShortTermReplayOutcome> = {}): ShortTermReplayOutcome =>
     ({ ...base, status, reason, ...extra });
@@ -179,4 +180,30 @@ export function summarizeShortTermReplays(outcomes: ShortTermReplayOutcome[]): S
       ambiguousExit:outcomes.filter(x=>x.status==='ambiguous-exit').length,
     },
   };
+}
+
+
+export interface ShortTermReplayGroup extends ShortTermReplaySummary {
+  family: SignalFamily;
+  symbol: string;
+  interval: '5m' | '15m';
+}
+
+/** Group replay statistics by the actual frozen strategy family, symbol and timeframe. */
+export function groupShortTermReplays(outcomes: ShortTermReplayOutcome[]): ShortTermReplayGroup[] {
+  const groups = new Map<string, ShortTermReplayOutcome[]>();
+  for (const outcome of outcomes) {
+    const key = [outcome.family, outcome.symbol, outcome.interval].join('|');
+    const bucket = groups.get(key) ?? [];
+    bucket.push(outcome);
+    groups.set(key, bucket);
+  }
+  return [...groups.entries()].map(([key, items]) => {
+    const [family, symbol, interval] = key.split('|') as [SignalFamily, string, '5m'|'15m'];
+    return { family, symbol, interval, ...summarizeShortTermReplays(items) };
+  }).sort((a,b) => {
+    const scoreA = a.averageNetR ?? Number.NEGATIVE_INFINITY;
+    const scoreB = b.averageNetR ?? Number.NEGATIVE_INFINITY;
+    return scoreB-scoreA || b.completed-a.completed || a.symbol.localeCompare(b.symbol);
+  });
 }
