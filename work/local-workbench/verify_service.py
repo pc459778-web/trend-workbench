@@ -92,9 +92,16 @@ def check_server(resources, host_node, check_feed):
                 for sample in okx["flow"]:
                     assert sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
                 for sample in okx["openInterest"]:
-                    assert sample["openInterestUsd"] > 0 and sample["timestampBasis"] == "candle_close"
+                    assert sample["openInterestUsd"] > 0 and sample["timestampBasis"] == "unknown"
+                # OKX Rubik docs do not define OI ts as candle-open or candle-close.
+                # Until a live sample validates the boundary, unknown OI must never
+                # promote the feed to ready or enter energy scoring.
+                if okx["openInterest"]:
+                    assert okx["status"] != "ready"
+                    assert any("时间戳" in warning or "timestamp" in warning.lower() for warning in okx["warnings"])
                 if okx["status"] == "ready":
                     assert len(okx["flow"]) >= 5 and len(okx["openInterest"]) >= 2
+                    assert all(sample["timestampBasis"] != "unknown" for sample in okx["openInterest"])
                     assert okx["fundingRate"] is not None
                 print(f"OKX perpetual metrics: {okx['status']}, flow={len(okx['flow'])}, OI={len(okx['openInterest'])}")
         finally:
