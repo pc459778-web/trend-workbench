@@ -234,12 +234,12 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const indicatorPolyline=(key:'ema9'|'ema21'|'ema55')=>technicalPoints.filter(p=>p[key]!==null).map(p=>`${x(candleIndices.get(p.time)!)},${y(p[key]!)}`).join(' ');
   const bollingerPoints=technicalPoints.filter(p=>p.bollinger!==null);
   const rsiPoints=technicalPoints.filter(p=>p.rsi14!==null);
-  const selectedTechnical=technical.points.find(p=>p.time===candles[selectedIndex]?.time);
   const maxMacd = Math.max(...macd.flatMap(m=>[Math.abs(m.hist),Math.abs(m.dif),Math.abs(m.dea)]),.00001);
   const my = (v:number)=>MID-v/maxMacd*MP;
   const ry = (v:number)=>MID-(v-50)/50*MP;
   const selected = hover ? candles[hover.index] : visible.at(-1);
   const selectedIndex=hover?.index??end-1;
+  const selectedTechnical=technical.points.find(p=>p.time===candles[selectedIndex]?.time);
   const last=candles.at(-1);
   const hoverPrice=hover&&selected&&hover.y>=TOP&&hover.y<=TOP+PH
     ?hi-(hover.y-TOP)/PH*(hi-lo):null;
@@ -355,6 +355,16 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       })}
       {layers.strokes&&analysis?.strokes.filter(s=>s.to.index>=start&&s.from.index<end).map((s,i)=><line key={i} x1={x(s.from.index)} x2={x(s.to.index)} y1={y(s.from.price)} y2={y(s.to.price)} stroke="var(--chart-pen)" strokeWidth="1.1" opacity=".72" strokeDasharray={s.confirmed?undefined:'4 4'}/>)}
       {layers.segments&&analysis?.segments.filter(s=>s.to.index>=start&&s.from.index<end).map((s,i)=><line key={i} x1={x(s.from.index)} x2={x(s.to.index)} y1={y(s.from.price)} y2={y(s.to.price)} stroke="var(--chart-segment)" strokeWidth="1.55" opacity=".86" strokeDasharray={s.confirmed?undefined:'5 4'}/>)}
+      {technical.status==='ready'&&<g data-testid="technical-overlays" fill="none" strokeLinejoin="round">
+        {bollingerPoints.length>1&&<g data-testid="bollinger-bands" stroke="var(--chart-segment)" strokeWidth="1" opacity=".72">
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.upper)}`).join(' ')}/>
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.middle)}`).join(' ')} strokeDasharray="3 3" opacity=".65"/>
+          <polyline points={bollingerPoints.map(p=>`${x(candleIndices.get(p.time)!)},${y(p.bollinger!.lower)}`).join(' ')}/>
+        </g>}
+        <polyline data-testid="ema9-line" points={indicatorPolyline('ema9')} stroke="var(--chart-long)" strokeWidth="1.5"/>
+        <polyline data-testid="ema21-line" points={indicatorPolyline('ema21')} stroke="var(--chart-vwap)" strokeWidth="1.5"/>
+        <polyline data-testid="ema55-line" points={indicatorPolyline('ema55')} stroke="var(--chart-pen)" strokeWidth="1.7"/>
+      </g>}
       {visibleVwap.length>0&&<g data-testid="breakout-vwap-line" aria-label={t('中枢突破后的成交量加权均价','Volume-weighted average since the center breakout')} stroke="var(--chart-vwap)" fill="none">
         <polyline points={visibleVwap.map(p=>`${x(p.index)},${y(p.value)}`).join(' ')} strokeWidth="2" strokeLinejoin="round"/>
         <circle cx={x(visibleVwap[visibleVwap.length-1].index)} cy={y(visibleVwap[visibleVwap.length-1].value)} r="2.5" fill="var(--chart-vwap)"/>
