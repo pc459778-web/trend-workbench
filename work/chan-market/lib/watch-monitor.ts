@@ -145,7 +145,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
             const higherContext={market:'crypto' as const,symbol:instrument.symbol,interval:higherTf,source:higherData.source,adjustment:higherData.adjustment};
             const higherCutoff=marketSnapshotCutoff(higherData.asOf,at);
             const candles=availableForecastCandles(higherData.candles,higherContext,higherCutoff)
-              .filter(bar=>bar.closed===true&&bar.time<=(Date.parse(asOf)/1000));
+              .filter(bar=>bar.closed===true&&bar.time<=asOf);
             return candles.length?{interval:higherTf,candles}:null;
           }catch(error){
             if(controller.signal.aborted)throw error;
