@@ -69,7 +69,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const derived=deriveHigherFromPrimary(snapshot);
       const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:derived?{interval:higher,status:'ready',data:derived}:{interval:higher,status:higher?'error':'none'}}});
       const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
-      const candidates=(interval==='5m'||interval==='15m')
+      const candidates=health.allowSignals&&(interval==='5m'||interval==='15m')
         ?scanShortTermCandidates({symbol:instrument.symbol,interval,candles:snapshot.candles,
           higher:derived?[{interval:derived.interval,candles:derived.candles}]:[]})
         :undefined;
