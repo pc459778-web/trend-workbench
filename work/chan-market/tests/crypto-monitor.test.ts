@@ -31,6 +31,8 @@ test('invalid, neutral and malformed zones never create a signal',()=>{
   assert.equal(isConfirmedCloseTrigger({...base,direction:'neutral'}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:Number.NaN}),false);
   assert.equal(isConfirmedCloseTrigger({...base,zoneLow:103,zoneHigh:102}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,triggerPrice:99}),false,'trigger must lie inside the allowed zone');
+  assert.equal(isConfirmedCloseTrigger({...base,direction:'buy' as 'long'}),false,'unknown runtime directions are rejected');
 });
 
 test('forecast must be ready, structural, non-neutral and aligned across timeframes',()=>{
