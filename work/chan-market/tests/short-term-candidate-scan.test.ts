@@ -37,7 +37,7 @@ test('filters a candidate when a higher timeframe conflicts',()=>{
   assert.ok(signal.warnings.some(x=>x.includes('高周期方向')));
 });
 test('includes validated active flow as a score dimension',()=>{
-  const energy={status:'ready',direction:'up',score:80,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:1,relativeVolume:2,takerImbalance:0.4,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]} as const;
+  const energy={status:'ready',direction:'up',score:80,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:1,relativeVolume:2,takerImbalance:0.4,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]};
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
