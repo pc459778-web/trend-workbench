@@ -8,6 +8,7 @@ on:
       - "work/local-workbench/**"
       - ".github/workflows/verify-ai-bridge.yml"
       - ".github/workflows/crypto-monitor.yml"
+      - "docs/CRYPTO-MONITOR.md"
   workflow_dispatch:
 permissions:
   contents: read
