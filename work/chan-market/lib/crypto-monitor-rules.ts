@@ -40,7 +40,12 @@ export function isAlignedMonitorForecast(input: {
   structureAsOf?: number | string | null;
 }): boolean {
   const a = input.assessment;
-  return input.status === 'ready'
+  const higherAsOf = Number(a?.higherAsOf);
+  const currentAsOf = Number(a?.asOf);
+  return Number.isFinite(higherAsOf) && higherAsOf > 0
+    && Number.isFinite(currentAsOf) && currentAsOf > 0
+    && higherAsOf <= currentAsOf
+    && input.status === 'ready'
     && input.mode === 'structure'
     && input.direction !== 'neutral'
     && a?.status === 'aligned'
