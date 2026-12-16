@@ -132,7 +132,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
     asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
     latestClosedCandleTime:closed.length?closed.at(-1).time*1000:null,
     energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
-    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated:false}:null,
+    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated:candidate.status==='invalidated'}:null,
     entry,
   });
 }
