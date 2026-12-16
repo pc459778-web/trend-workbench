@@ -1,13 +1,52 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger } from '../lib/crypto-monitor-rules.ts';
+
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
   assert.equal(defaults.length,5);
   assert.ok(defaults.every(s=>/^[A-Z0-9]{4,30}$/.test(s)));
 });
-test('monitor notification identity includes venue, direction, interval, candle and forecast setup',()=>{
-  const id=(symbol:string,source:string,side:string,time:number,setup:string)=>[symbol,'1h',source,side,time,setup].join('|');
-  assert.notEqual(id('BTCUSDT','Binance','long',100,'a'),id('BTCUSDT','OKX','long',100,'a'));
-  assert.notEqual(id('BTCUSDT','Binance','long',100,'a'),id('BTCUSDT','Binance','short',100,'a'));
-  assert.notEqual(id('BTCUSDT','Binance','long',100,'a'),id('BTCUSDT','Binance','long',200,'a'));
+
+test('confirmed long signal requires a close crossing the trigger inside the zone',()=>{
+  const base={direction:'long' as const,priorClose:99,lastClose:101,triggerPrice:100,zoneLow:100,zoneHigh:102};
+  assert.equal(isConfirmedCloseTrigger(base),true);
+  assert.equal(isConfirmedCloseTrigger({...base,lastClose:99.99}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,lastClose:102.01}),false);
+});
+
+test('confirmed short signal requires a close crossing the trigger inside the zone',()=>{
+  const base={direction:'short' as const,priorClose:101,lastClose:99,triggerPrice:100,zoneLow:98,zoneHigh:100};
+  assert.equal(isConfirmedCloseTrigger(base),true);
+  assert.equal(isConfirmedCloseTrigger({...base,lastClose:100.01}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,lastClose:97.99}),false);
+});
+
+test('invalid, neutral and malformed zones never create a signal',()=>{
+  const base={direction:'long' as const,priorClose:99,lastClose:101,triggerPrice:100,zoneLow:100,zoneHigh:102};
+  assert.equal(isConfirmedCloseTrigger({...base,direction:'neutral'}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,lastClose:Number.NaN}),false);
+  assert.equal(isConfirmedCloseTrigger({...base,zoneLow:103,zoneHigh:102}),false);
+});
+
+test('forecast must be ready, structural, non-neutral and aligned across timeframes',()=>{
+  const base={status:'ready',mode:'structure',direction:'long' as const,structureAsOf:123,assessment:{status:'aligned',currentDirection:'long',higherDirection:'long',higherAsOf:120,asOf:123}};
+  assert.equal(isAlignedMonitorForecast(base),true);
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherDirection:'short'}}),false);
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,asOf:122}}),false);
+  assert.equal(isAlignedMonitorForecast({...base,status:'waiting'}),false);
+  assert.equal(isAlignedMonitorForecast({...base,direction:'neutral'}),false);
+  assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:null}}),false);
+});
+
+test('notification identity changes with venue, direction, candle or setup',()=>{
+  const base={symbol:'BTCUSDT',interval:'1h',source:'Binance',direction:'long',candleTime:100,setupId:'a'};
+  const id=cryptoMonitorNotificationId(base);
+  assert.equal(cryptoMonitorNotificationId(base),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,source:'OKX'}),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,direction:'short'}),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,candleTime:200}),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,setupId:'b'}),id);
 });
