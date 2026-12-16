@@ -1,14 +1,14 @@
 import type {Candle} from './market-types.ts';
 export type PerpetualVenue='Binance'|'OKX';
 export interface OpenInterestPoint {
- venue:PerpetualVenue;instrumentId:string;periodEnd:number;oiUsd:number;
+ venue:PerpetualVenue;instrumentId:string;periodTime:number;timestampBasis:'candle_open'|'candle_close'|'unknown';oiUsd:number;
 }
 export type OpenInterestPriceState=
  'price_up_oi_up'|'price_up_oi_down'|'price_down_oi_up'|'price_down_oi_down'|'price_flat'|'unavailable';
 export interface OpenInterestPriceContext {
  state:OpenInterestPriceState;venue:PerpetualVenue|null;instrumentId:string|null;
  samples:number;priceChangePct:number|null;oiChangePct:number|null;
- firstPeriodEnd:number|null;lastPeriodEnd:number|null;reason:string;
+ firstPeriodTime:number|null;lastPeriodTime:number|null;reason:string;
 }
 const finite=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value);
 /**
@@ -21,7 +21,7 @@ export function evaluateOpenInterestPriceContext(
  options:{venue:PerpetualVenue;instrumentId:string;asOf:number;intervalSeconds:number;lookbackBars?:number;minPriceMovePct?:number;minOiMovePct?:number}
 ):OpenInterestPriceContext {
  const empty=(reason:string):OpenInterestPriceContext=>({state:'unavailable',venue:null,instrumentId:null,samples:0,
-  priceChangePct:null,oiChangePct:null,firstPeriodEnd:null,lastPeriodEnd:null,reason});
+  priceChangePct:null,oiChangePct:null,firstPeriodTime:null,lastPeriodTime:null,reason});
  const lookback=options.lookbackBars??6,priceThreshold=options.minPriceMovePct??0.05,oiThreshold=options.minOiMovePct??0.5;
  if(!Array.isArray(candles)||!Array.isArray(points)||!['Binance','OKX'].includes(options.venue)||
   typeof options.instrumentId!=='string'||!options.instrumentId.trim()||!finite(options.asOf)||options.asOf<=0||
@@ -43,14 +43,16 @@ export function evaluateOpenInterestPriceContext(
   return empty('持仓量数据混合交易所或合约；拒绝合并。');
  for(let i=0;i<matching.length;i++){
   const point=matching[i];
-  if(!finite(point.periodEnd)||!Number.isSafeInteger(point.periodEnd)||point.periodEnd<=0||
-   point.periodEnd>options.asOf||!finite(point.oiUsd)||point.oiUsd<=0||
-   (i>0&&point.periodEnd<=matching[i-1].periodEnd))return empty('持仓量数据包含未来、无效或乱序记录。');
+  if(!finite(point.periodTime)||!Number.isSafeInteger(point.periodTime)||point.periodTime<=0||
+   point.periodTime>options.asOf||!['candle_open','candle_close','unknown'].includes(point.timestampBasis)||!finite(point.oiUsd)||point.oiUsd<=0||
+   (i>0&&point.periodTime<=matching[i-1].periodTime))return empty('持仓量数据包含未来、无效或乱序记录。');
  }
- const byTime=new Map(matching.map(point=>[point.periodEnd,point]));
+ const basis=matching[0]?.timestampBasis;
+ if(!basis||basis==='unknown'||matching.some(point=>point.timestampBasis!==basis))return empty('OI 时间戳语义未确认或混合；拒绝与K线对齐。');
+ const byTime=new Map(matching.map(point=>[point.periodTime,point]));
  const window=bars.slice(-lookback);
  if(window.length<2)return empty('闭合价格K线样本不足。');
- const aligned=window.map(bar=>{const point=byTime.get(bar.time);return point?{bar,point}:null;});
+ const aligned=window.map(bar=>{const timestamp=basis==='candle_close'?bar.time+options.intervalSeconds-1:bar.time;const point=byTime.get(timestamp);return point?{bar,point}:null;});
  if(aligned.some(item=>item===null))return empty('最近分析窗口存在缺失的持仓量周期；不跳过缺口拼接变化率。');
  const complete=aligned as {bar:Candle;point:OpenInterestPoint}[];
  const first=complete[0],last=complete.at(-1)!;
@@ -64,5 +66,5 @@ export function evaluateOpenInterestPriceContext(
  else if(priceDown&&oiUp){state='price_down_oi_up';reason='价格下跌且未平仓量增加：参与度/仓位存量同步扩张，不代表净空头占优。';}
  else if(priceDown&&oiDown){state='price_down_oi_down';reason='价格下跌且未平仓量下降：下跌伴随仓位回撤/去杠杆。';}
  return {state,venue:options.venue,instrumentId:options.instrumentId,samples:complete.length,priceChangePct,oiChangePct,
-  firstPeriodEnd:first.point.periodEnd,lastPeriodEnd:last.point.periodEnd,reason};
+  firstPeriodTime:first.point.periodTime,lastPeriodTime:last.point.periodTime,reason};
 }
