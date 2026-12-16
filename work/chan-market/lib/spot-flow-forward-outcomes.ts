@@ -1,6 +1,7 @@
 import type {SpotFlowDivergenceCandidate,SpotFlowDivergenceRow} from './spot-flow-divergence.ts';
 export type SpotForwardHorizon=60|180|300;
-export interface SpotForwardRegimeOutcome {regime:'trend_up'|'trend_down'|'range'|'high_volatility'|'unknown';eligible:number;positive:number;meanReturnPct:number|null;meanNetReturnPct:number|null}\nexport interface SpotForwardOutcome {
+export interface SpotForwardRegimeOutcome {regime:'trend_up'|'trend_down'|'range'|'high_volatility'|'unknown';eligible:number;positive:number;meanReturnPct:number|null;meanNetReturnPct:number|null}
+export interface SpotForwardOutcome {
  horizonSeconds:SpotForwardHorizon;eligible:number;pending:number;positive:number;
  meanReturnPct:number|null;meanNetReturnPct:number|null;roundTripCostBps:number|null;meanMfePct:number|null;meanMaePct:number|null;regimeBreakdown:SpotForwardRegimeOutcome[];
 }
@@ -50,7 +51,8 @@ export function evaluateSpotFlowForwardOutcomes(
  }
  if(!unique.length)return empty('insufficient','没有可供前向验证的背离候选。');
  const results=HORIZONS.map(horizonSeconds=>{
-  const returns:number[]=[],mfes:number[]=[],maes:number[]=[];let pending=0;\n  const byRegime=new Map<SpotForwardRegimeOutcome['regime'],number[]>([['trend_up',[]],['trend_down',[]],['range',[]],['high_volatility',[]],['unknown',[]]]);
+  const returns:number[]=[],mfes:number[]=[],maes:number[]=[];let pending=0;
+  const byRegime=new Map<SpotForwardRegimeOutcome['regime'],number[]>([['trend_up',[]],['trend_down',[]],['range',[]],['high_volatility',[]],['unknown',[]]]);
   for(const event of unique){
    const start=rows.findIndex(r=>r.asOf===event.asOf);
    if(start<0||Math.abs(rows[start].lastTrade!.price-event.price)>Math.max(1e-8,event.price*1e-8)){pending++;continue;}
@@ -66,14 +68,20 @@ export function evaluateSpotFlowForwardOutcomes(
    const terminal=(rows[end].lastTrade!.price/entry-1)*100*sign;
    const favorable=(event.direction==='bullish'?Math.max(...segment):entry-Math.min(...segment))/entry*100;
    const adverse=(event.direction==='bullish'?entry-Math.min(...segment):Math.max(...segment)-entry)/entry*100;
-   returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));\n   const regime=event.regime??'unknown';byRegime.get(regime)?.push(terminal);
+   returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));
+   const regime=event.regime??'unknown';byRegime.get(regime)?.push(terminal);
   }
   const mean=(v:number[])=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
   const summaryReady=returns.length>=minSamples;
   const meanNet=!summaryReady||roundTripCostBps===null?null:mean(returns.map(value=>value-roundTripCostBps!/100));
   return {horizonSeconds,eligible:returns.length,pending,positive:returns.filter(v=>v>0).length,
    meanReturnPct:summaryReady?mean(returns):null,meanNetReturnPct:meanNet,roundTripCostBps,
-   meanMfePct:summaryReady?mean(mfes):null,meanMaePct:summaryReady?mean(maes):null};
+   meanMfePct:summaryReady?mean(mfes):null,meanMaePct:summaryReady?mean(maes):null,
+   regimeBreakdown:[...byRegime.entries()].map(([regime,values])=>({
+    regime,eligible:values.length,positive:values.filter(value=>value>0).length,
+    meanReturnPct:values.length>=minSamples?mean(values):null,
+    meanNetReturnPct:values.length>=minSamples&&roundTripCostBps!==null?mean(values.map(value=>value-roundTripCostBps!/100)):null
+   }))};
  });
  return {state:'ready',events:unique.length,minimumSampleCount:minSamples,horizons:results,
   reason:roundTripCostBps===null?`仅统计候选发生之后的连续采样价格；原始价格变化未扣成本，未配置费率/点差/滑点，净结果不可用。每个周期至少需要${minSamples}个有效事件才显示均值。`:`净变化按双边手续费、点差和双边滑点参数估算；每个周期至少需要${minSamples}个有效事件才显示均值，且未模拟成交、冲击成本或延迟。`};
