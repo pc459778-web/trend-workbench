@@ -36,3 +36,18 @@ test('5m watch snapshots include candidates only after complete higher-timeframe
   assert.ok(candidate.warnings.some(x=>x.includes('主动买卖流')));
   assert.ok(snapshot.data.candles.every(bar=>bar.closed===true));
 });
+
+test('stale watch snapshots never publish short-term candidates',async()=>{
+  const snapshots:WatchSnapshot[]=[];
+  const stale=feed();stale.asOf=new Date(now-60*60*1000).toISOString();
+  const monitor=createWatchMonitor({
+    watchlist:[instrument],interval:'5m',now:()=>now,onSnapshot:s=>snapshots.push(s),
+    fetcher:async()=>new Response(JSON.stringify(stale)),
+  });
+  monitor.start();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  monitor.stop();
+  assert.equal(snapshots.length,1);
+  assert.equal(snapshots[0].health.allowSignals,false);
+  assert.equal(snapshots[0].candidates,undefined);
+});
