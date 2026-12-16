@@ -95,3 +95,16 @@ The OKX documentation says its historical endpoint provides up to three months a
 ### Timestamp alignment safety note
 
 Price candles in the workbench use period-open timestamps. Binance OI statistics documents its timestamp as the period end, so its adapter labels the timestamp basis `candle_close`; the OI/price evaluator aligns it to `candle.time + intervalSeconds - 1`. OKX's OI history documentation describes the tuple timestamp but does not explicitly state whether it is the candle open or close. The OKX adapter therefore labels it `unknown`, and the evaluator refuses to align it until this convention is verified. This deliberately leaves OKX OI history fetchable for inspection but unavailable for price/OI quadrant scoring.
+
+## Local read-only API endpoints
+
+The packaged local workbench now exposes two GET-only endpoints, backed by the exchange adapters:
+
+- `/api/perpetual/open-interest?venue=Binance&instrumentId=BTCUSDT&period=5m&limit=100`
+- `/api/perpetual/open-interest?venue=OKX&instrumentId=BTC-USDT-SWAP&period=5m&limit=100`
+- `/api/perpetual/funding-history?venue=Binance&instrumentId=BTCUSDT&limit=100`
+- `/api/perpetual/funding-history?venue=OKX&instrumentId=BTC-USDT-SWAP&limit=100`
+
+The route validates venue-specific instrument formats, supported periods and per-exchange limits before making a request. Upstream requests have a 12-second abort deadline. Only public GET requests are used; no API key, wallet, account permission, order endpoint or trade action is involved. Inputs are query parameters only and the existing server remains read-only except for the separately allow-listed local spot archive POST.
+
+The endpoint is now available to the packaged local server. It is not yet wired into the market-analysis UI; live exchange reachability from the user's phone has not been tested. The OKX OI timestamp remains `unknown`, so the positioning evaluator continues to refuse price/OI alignment for those rows.
