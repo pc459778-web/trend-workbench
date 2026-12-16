@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze } from '../lib/chan.ts';
 import { buildComprehensiveAssessment } from '../lib/comprehensive-assessment.ts';
+import { candleAvailableAt } from '../lib/timeframe-context.ts';
 import type { Analysis, Candle } from '../lib/market-types';
 
 const candles = (n:number):Candle[] => Array.from({length:n},(_,i)=>{
@@ -13,11 +14,13 @@ const prepared = (bars:Candle[]):Analysis => {
   result.input={market:'crypto',interval:'1h',count:bars.length,firstTime:bars[0]?.time??null,lastBar:bars.at(-1)??null};
   result.bias.long=90;result.bias.short=10;
   result.scenarios=[{side:'long',title:'up',trigger:'break',invalidation:'跌破已确认结构低点',target:'前高',points:[]}];
+  const cutoff=candleAvailableAt(bars.at(-1)!,'crypto','1h');
   result.confluence={
-    advisory:true,asOf:bars.at(-1)!.time,
+    advisory:true,asOf:cutoff,
+    input:{market:'crypto',interval:'1h',symbol:'BTCUSDT',source:'Binance',adjustment:'unadjusted',count:bars.length,firstTime:bars[0]?.time??null,lastBar:bars.at(-1)??null},
     macd:{status:'ready',direction:'long',momentum:'strengthening',dif:1,dea:0.5,hist:0.5,samples:30},
     volume:{status:'ready',ratio:1.8,participation:'expanded',priceDirection:'long',samples:30,benchmark:'rolling-bars',reason:'ready'},
-    higher:{interval:'4h',status:'ready',direction:'short',bars:40,asOf:bars.at(-1)!.time},
+    higher:{interval:'4h',status:'ready',direction:'short',bars:40,asOf:cutoff-1},
     long:{status:'mixed',evidence:[]},short:{status:'opposed',evidence:[]},
   };
   return result;
@@ -59,4 +62,28 @@ test('scores are explicitly evidence strength, never a probability or win rate',
   const bars=candles(100), result=buildComprehensiveAssessment({analysis:prepared(bars),candles:bars,market:'crypto',interval:'1h'});
   assert.ok(result.bullScore!==null&&result.bearScore!==null);
   assert.match(result.note,/不代表未来涨跌概率或胜率/);
+});
+
+test('rejects higher-timeframe evidence that becomes available after the primary cutoff',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.confluence!.higher.asOf=analysis.confluence!.asOf+1;
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.match(result.note,/高周期证据时间晚于当前评估截面/);
+});
+
+test('rejects a ready higher-timeframe result from the wrong interval',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.confluence!.higher.interval='1d';
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.match(result.note,/高周期证据时间晚于当前评估截面/);
+});
+
+test('rejects confluence derived from another primary cutoff',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.confluence!.asOf-=3600;
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.match(result.note,/主行情时间截面不匹配/);
 });
