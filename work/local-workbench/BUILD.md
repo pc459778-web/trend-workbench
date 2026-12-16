@@ -11,6 +11,30 @@ npm run typecheck --prefix work/chan-market
 node --test work/local-workbench/network-bootstrap.test.mjs work/local-workbench/history-cache.test.mjs work/local-workbench/windows/launcher.test.mjs
 ```
 
+
+## Android（Termux）
+
+在 REDMI、Pixel 等 Android 设备上，可使用 Termux 运行同一套本地行情服务。此方式不是 APK：前端由手机浏览器访问本机回环地址，Termux 终端需要保持运行。
+
+首次安装依赖并构建：
+
+```sh
+pkg update
+pkg install git nodejs-lts
+git clone https://github.com/pc459778-web/trend-workbench.git
+cd trend-workbench
+bash work/local-workbench/android/install-termux.sh
+```
+
+日后启动：
+
+```sh
+cd trend-workbench
+bash work/local-workbench/android/start-termux.sh
+```
+
+启动后在同一台手机的浏览器打开 `http://127.0.0.1:43127`。关闭 Termux 进程会停止本地服务；Android 省电策略也可能暂停后台终端。首次安装脚本会检查 Node.js 24.14.1 或更高版本，并构建共享前端和行情服务。更新源码后重新运行安装脚本即可重新构建。
+
 ## Windows x64
 
 在 Windows PowerShell 中运行以下命令。构建产物支持 Windows 10/11 x64，使用系统 Microsoft Edge、Windows Script Host 和 Windows PowerShell。
