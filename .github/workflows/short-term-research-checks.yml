@@ -12,6 +12,8 @@ on:
       - "work/chan-market/tests/short-term-replay.test.ts"
       - "work/chan-market/lib/watch-monitor.ts"
       - "work/local-workbench/server.mjs"
+      - "work/local-workbench/verify_service.py"
+      - "work/local-workbench/BUILD.md"
       - "work/chan-market/components/watch-monitor.tsx"
       - "work/chan-market/app/globals.css"
       - "work/chan-market/tests/short-term-energy.test.ts"
@@ -44,3 +46,5 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+      - name: Verify release smoke-check syntax
+        run: python -m py_compile ../local-workbench/verify_service.py
