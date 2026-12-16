@@ -31,7 +31,8 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     });
     monitor.start();return()=>monitor.stop();
   },[enabled,instruments,interval]);
-  const candidates=instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[]).map(candidate=>({instrument,candidate})));
+  const candidates=instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[]).map(candidate=>({instrument,candidate})))
+    .sort((a,b)=>Number(b.candidate.status==='watch')-Number(a.candidate.status==='watch')||b.candidate.score-a.candidate.score||b.candidate.coveragePct-a.candidate.coveragePct||b.candidate.riskReward-a.candidate.riskReward);
   const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
@@ -44,8 +45,8 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     })}</tbody></table></div>}
     {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('短线候选信号','Short-term signal candidates')}>
       <header><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('证据分，不代表胜率','Evidence score, not win probability')}</span></header>
-      {!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate})=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
-        <div className="watch-candidate-top"><strong>{instrument.symbol}</strong><span>{familyLabel(candidate.family)}</span><span className={candidate.side==='long'?'long':'short'}>{candidate.side==='long'?t('偏多','Long'):t('偏空','Short')}</span><span>{candidate.status==='watch'?t('观察候选','Watch'):t('已过滤','Filtered')}</span></div>
+      {!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate},index)=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
+        <div className="watch-candidate-top"><strong>#{index+1} {instrument.symbol}</strong><span>{familyLabel(candidate.family)}</span><span className={candidate.side==='long'?'long':'short'}>{candidate.side==='long'?t('偏多','Long'):t('偏空','Short')}</span><span>{candidate.status==='watch'?t('观察候选','Watch'):t('已过滤','Filtered')}</span></div>
         <div className="watch-candidate-metrics"><span>{t('证据分','Evidence')} {candidate.score} / {candidate.coveragePct}%</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span></div>
         <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
       </article>)}</div>}
