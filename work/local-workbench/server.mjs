@@ -176,8 +176,8 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/ai-status'){
       if(req.method!=='GET')return json(res,405,{error:'GET required'});
       const {agents,warnings}=loadModelAgents();
-      const debateReady=agents.filter(agent=>Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>0).length>=3;
-      return json(res,200,{configuredModels:agents.length,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
+      const debateReady=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0).length>=3;
+      return json(res,200,{mode:'local-only',allowRemoteModels:false,configuredModels:agents.length,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
     }
     if(url.pathname==='/api/ai-consensus'){
       if(req.method!=='POST')return json(res,405,{error:'POST required'});
@@ -190,7 +190,7 @@ const server=http.createServer(async(req,res)=>{
       if(!/^[A-Z0-9]{4,30}$/.test(symbol)||!symbol.endsWith('USDT'))throw new MarketError('目前大模型研判仅支持USDT加密交易对。',400);
       if(!['5m','15m','1h','4h'].includes(interval))throw new MarketError('研判周期仅支持5m、15m、1h、4h。',400);
       const {agents,warnings}=loadModelAgents();
-      if(agents.length<3)return json(res,503,{error:'可用分析模型不足3个。请在本机环境变量配置模型与API Key。',configuredModels:agents.length,warnings});
+      if(agents.length<3)return json(res,503,{error:'可用分析模型不足3个。请在本机配置至少3个不同的 Ollama 模型。',configuredModels:agents.length,warnings});
       const marketData=await marketRequest(()=>getCandles('crypto',symbol,interval,220));
       let perpetual=null;
       if(interval==='5m'||interval==='15m'){
@@ -211,8 +211,8 @@ const server=http.createServer(async(req,res)=>{
         `高周期样本：${strategy.higherTimeframes.map(item=>item.interval+':'+(item.latestClosedCandle??'无已收盘K线')).join('；')||'当前周期无需额外高周期'}`,
         `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
       );
-      const pricedAgents=agents.filter(agent=>Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>0);
-      if(pricedAgents.length<3)return json(res,503,{error:'完整辩论至少需要3个配置了estimatedCostUsdPerCall的模型。',configuredModels:agents.length,pricedModels:pricedAgents.length,warnings});
+      const pricedAgents=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0);
+      if(pricedAgents.length<3)return json(res,503,{error:'完整辩论至少需要3个真实独立、已配置的本地模型（零API费用）。',configuredModels:agents.length,pricedModels:pricedAgents.length,warnings});
       const modelEvidence=buildDebateEvidence(evidence);
       const snapshotId=`${symbol}:${interval}:${evidence.asOf}:${marketData.candles.filter(c=>c.closed===true).at(-1)?.time??'no-closed-candle'}`;
       const gates=buildDebateGates(marketData,perpetual,higher,strategy,evidence);
