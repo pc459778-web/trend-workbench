@@ -15,7 +15,7 @@ const input = (direction:'up'|'down'='up') => {
     fourHour:series(50,14400,direction,asOf-50*14400),
     oneHour:series(50,3600,direction,asOf-50*3600),
     fifteenMinute:series(40,900,direction,asOf-40*900),
-    fiveMinute:series(10,300,direction,asOf-10*300),
+    fiveMinute:series(20,300,direction,asOf-20*300),
     asOf,
   };
 };
