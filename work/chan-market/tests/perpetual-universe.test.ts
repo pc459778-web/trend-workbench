@@ -136,3 +136,15 @@ test('universe scan skips invalid duplicate ticker rows and keeps the first vali
  assert.equal(rows[0].symbol,'XRPUSDT');
  assert.equal(rows[0].quoteVolume24h,25000000);
 });
+
+test('universe scan excludes extreme 24-hour price dislocations by default',async()=>{
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:[
+  {symbol:'BTCUSDT',quoteVolume:'90000000',priceChangePercent:'65',count:90000,closeTime:123456},
+  {symbol:'ETHUSDT',quoteVolume:'50000000',priceChangePercent:'-4.2',count:50000,closeTime:123456},
+  {symbol:'XRPUSDT',quoteVolume:'50000000',priceChangePercent:'3.1',count:40000,closeTime:123456}
+ ]),()=>123456);
+ const rows=await scan();
+ assert.deepEqual(rows.map(row=>row.symbol),['ETHUSDT','XRPUSDT']);
+ const permissive=await scan({maxAbsPriceChangePct24h:80});
+ assert.equal(permissive[0].symbol,'BTCUSDT');
+});
