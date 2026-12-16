@@ -22,7 +22,7 @@ function parseObject(content: string): JsonObject {
 async function callProvider(agent: ModelAgent, system: string, prompt: string, signal: AbortSignal) {
   const response = await fetch(agent.endpoint, {
     method: 'POST', signal,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agent.apiKey}` },
+    headers: { 'Content-Type': 'application/json', ...(agent.apiKey ? { Authorization: `Bearer ${agent.apiKey}` } : {}) },
     body: JSON.stringify({ model: agent.model, temperature: 0.1, response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }),
   });
@@ -45,7 +45,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
   const providers: ChallengeProviderAdapter[] = agents.map(agent => {
     const id = identity(agent);
     return {
-      ...id, estimatedCostUsdPerCall: agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY,
+      ...id, estimatedCostUsdPerCall: agent.isLocal ? 0 : (agent.estimatedCostUsdPerCall ?? Number.POSITIVE_INFINITY),
       async invoke(request, signal) {
         const value = await callProvider(agent, '你是独立加密市场分析员。只依据证据，不得编造。置信度为0到1的主观证据置信度，不是胜率。只返回JSON。',
           `阶段：独立分析。快照：${request.snapshotId}\n职责：${roleFor(agent.role)}\n证据：${evidencePrompt(request.evidence)}\n输出格式：{"side":"long|short|neutral","confidence":0.0,"thesis":"...","evidenceIds":["证据ID"],"risks":["..."]}`, signal);
