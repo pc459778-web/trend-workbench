@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -73,4 +73,25 @@ test('round-trip costs reduce net R and short direction uses adverse fills',()=>
   const shortRows=twelve();shortRows[1]=candle(1,100,101,99,100);shortRows[2]=candle(2,100,101,89,90);
   const shortOut=replayShortTermCandidate(short,data(shortRows),{feeBps:0,slippageBps:0});
   assert.equal(shortOut.status,'closed');assert.equal(shortOut.exitReason,'target');assert.ok((shortOut.netR??0)>0);
+});
+
+
+test('summary excludes incomplete and ambiguous outcomes from win rate and drawdown',()=>{
+  const outcomes=[
+    {id:'1',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'closed' as const,netR:2,netReturnPct:1,barsObserved:2,reason:'target'},
+    {id:'2',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'closed' as const,netR:-1,netReturnPct:-0.5,barsObserved:1,reason:'stop'},
+    {id:'3',symbol:'BTCUSDT',interval:'5m' as const,side:'short' as const,status:'closed' as const,netR:-0.5,netReturnPct:-0.2,barsObserved:3,reason:'stop'},
+    {id:'4',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'ambiguous-exit' as const,barsObserved:1,reason:'ambiguous'},
+    {id:'5',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'data-gap' as const,barsObserved:2,reason:'gap'},
+  ];
+  const summary=summarizeShortTermReplays(outcomes);
+  assert.equal(summary.total,5);assert.equal(summary.completed,3);
+  assert.equal(summary.wins,1);assert.equal(summary.losses,2);
+  assert.equal(summary.winRatePct,100/3);
+  assert.equal(summary.averageNetR,1/6);
+  assert.equal(summary.averageWinR,2);assert.equal(summary.averageLossR,-0.75);
+  assert.equal(summary.profitFactor,2/1.5);
+  assert.equal(summary.maxDrawdownR,1.5);
+  assert.equal(summary.maxConsecutiveLosses,2);
+  assert.equal(summary.excluded.ambiguousExit,1);assert.equal(summary.excluded.dataGap,1);
 });
