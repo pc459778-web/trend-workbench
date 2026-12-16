@@ -6,7 +6,7 @@ export interface LongShortPoint {
 }
 export interface LongShortHistoryResult {
  venue:PerpetualVenue;instrumentId:string;period:string;series:LongShortSeries;points:LongShortPoint[];
- limited:boolean;warnings:string[];source:string;expectedIntervalSeconds:number;gapCount:number;missingSlots:number;coveragePct:number|null;maxGapSeconds:number;
+ limited:boolean;warnings:string[];source:string;expectedIntervalSeconds:number;gapCount:number;missingSlots:number;coveragePct:number|null;maxGapSeconds:number;latestAgeSeconds:number|null;stale:boolean;
 }
 export interface LongShortFetchOptions {
  instrumentId:string;period:string;series?:LongShortSeries;limit?:number;asOf?:number;signal?:AbortSignal;fetcher?:typeof fetch;
@@ -20,7 +20,7 @@ function coverage(points:readonly LongShortPoint[],intervalSeconds:number){
  return {expectedIntervalSeconds:intervalSeconds,gapCount,missingSlots,coveragePct:points.length<2?null:100*(points.length-1)/(points.length-1+missingSlots),maxGapSeconds};
 }
 function empty(venue:PerpetualVenue,instrumentId:string,period:string,series:LongShortSeries,reason:string):LongShortHistoryResult{
- return {venue,instrumentId,period,series,points:[],limited:true,warnings:[reason],source:venue,expectedIntervalSeconds:PERIOD_SECONDS[period]??0,gapCount:0,missingSlots:0,coveragePct:null,maxGapSeconds:0};
+ return {venue,instrumentId,period,series,points:[],limited:true,warnings:[reason],source:venue,expectedIntervalSeconds:PERIOD_SECONDS[period]??0,gapCount:0,missingSlots:0,coveragePct:null,maxGapSeconds:0,latestAgeSeconds:null,stale:false};
 }
 async function getJson(url:string,fetcher:typeof fetch,signal?:AbortSignal):Promise<unknown>{
  const response=await fetcher(url,{method:'GET',headers:{accept:'application/json'},signal});if(!response.ok)throw new Error('HTTP '+response.status);return response.json();
@@ -44,7 +44,8 @@ export async function fetchBinanceGlobalLongShortRatio(options:LongShortFetchOpt
   }
   points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))return empty('Binance',instrumentId,period,series,'Binance 多空比例时间戳重复。');
-  return {venue:'Binance',instrumentId,period,series,points,limited:points.length===limit,warnings:points.length<2?['多空比例样本不足。']:[],source:'Binance USDⓈ-M globalLongShortAccountRatio',...coverage(points,PERIOD_SECONDS[period])};
+  const latestAgeSeconds=points.length?Math.max(0,asOf-points[points.length-1].periodTime):null,stale=latestAgeSeconds!==null&&latestAgeSeconds>PERIOD_SECONDS[period]*2;
+  return {venue:'Binance',instrumentId,period,series,points,limited:points.length===limit,warnings:[...(points.length<2?['多空比例样本不足。']:[]),...(stale?['最新多空比例超过两个采样周期未更新，标记为过期。']:[])],source:'Binance USDⓈ-M globalLongShortAccountRatio',latestAgeSeconds,stale,...coverage(points,PERIOD_SECONDS[period])};
  }catch(error){return empty('Binance',instrumentId,period,series,'Binance 多空比例请求失败：'+(error instanceof Error?error.message:'未知错误'));}
 }
 /** OKX public contract account/top-trader ratios. Shares are derived from the published long/short ratio, never presented as raw exchange fields. */
@@ -68,6 +69,7 @@ export async function fetchOkxLongShortRatio(options:LongShortFetchOptions):Prom
   }
   points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))return empty('OKX',instrumentId,period,series,'OKX 多空比例时间戳重复。');
-  return {venue:'OKX',instrumentId,period,series,points,limited:points.length===limit,warnings:points.length<2?['多空比例样本不足。']:[],source:'OKX Rubik contract long-short ratio',...coverage(points,PERIOD_SECONDS[period])};
+  const latestAgeSeconds=points.length?Math.max(0,asOf-points[points.length-1].periodTime):null,stale=latestAgeSeconds!==null&&latestAgeSeconds>PERIOD_SECONDS[period]*2;
+  return {venue:'OKX',instrumentId,period,series,points,limited:points.length===limit,warnings:[...(points.length<2?['多空比例样本不足。']:[]),...(stale?['最新多空比例原始时间戳超过两个采样周期，标记为过期；OKX 时间戳周期语义仍未确认。']:[])],source:'OKX Rubik contract long-short ratio',latestAgeSeconds,stale,...coverage(points,PERIOD_SECONDS[period])};
  }catch(error){return empty('OKX',instrumentId,period,series,'OKX 多空比例请求失败：'+(error instanceof Error?error.message:'未知错误'));}
 }
