@@ -110,6 +110,33 @@ test('rejects challenges from a provider that does not own the model identity', 
   assert.equal(result.valid.length, 0);
   assert.equal(result.errors.length, 1);
 });
+test('rejects evidence-free and duplicate cross-challenges', () => {
+  const result = validateChallenges([
+    { ...challenges[0], counterEvidenceIds: [] },
+    { ...challenges[1], counterEvidenceIds: ['trend', 'trend'] },
+    challenges[0],
+  ], reports, evidence);
+  assert.equal(result.valid.length, 1);
+  assert.equal(result.errors.length, 2);
+});
+
+test('malformed adjudication arrays and hard gates fail closed without throwing', () => {
+  const malformed = {
+    ...proposal,
+    acceptedEvidenceIds: undefined,
+    unresolvedConflicts: undefined,
+  } as unknown as AdjudicationProposal;
+  const result = adjudicateDebate({
+    reports, challenges, proposal: malformed,
+    gates: { ...gates, energyConfirmed: undefined as unknown as boolean },
+    availableEvidence: evidence,
+  });
+  assert.equal(result.approved, false);
+  assert.ok(result.blockedBy.some(item => item.includes('证据列表格式无效')));
+  assert.ok(result.blockedBy.some(item => item.includes('未解决冲突列表格式无效')));
+  assert.ok(result.blockedBy.some(item => item.includes('硬门槛字段energyConfirmed')));
+});
+
 test('rejects adjudication based on a different market snapshot', () => {
   const result = adjudicateDebate({
     reports, challenges, proposal: { ...proposal, snapshotId: 'snap-other' }, gates, availableEvidence: evidence,
