@@ -311,3 +311,30 @@ test('weekly crypto feeds use Monday UTC anchors and skip Kraken Thursday-anchor
   assert.ok(data.candles.every(c=>new Date(c.time*1000).getUTCDay()===1));
   assert.equal(visited.includes('api.kraken.com'),false);
 });
+
+test('Binance backward pagination handles short pages without duplicate or missing candles',async()=>{
+  const clock=now(),hour=3600000,base=Math.floor(clock/hour)*hour-800*hour;
+  const history=Array.from({length:800},(_,i)=>{
+    const start=base+i*hour;
+    return [start,'100','102','99','101','20',start+hour-1,'20'];
+  });
+  const requests:Array<{end:number|null;limit:number}>=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    const end=url.searchParams.has('endTime')?Number(url.searchParams.get('endTime')):null;
+    const limit=Number(url.searchParams.get('limit'));
+    requests.push({end,limit});
+    const eligible=end===null?history:history.filter(row=>Number(row[6])<=end);
+    return reply(eligible.slice(-Math.min(300,limit)));
+  },()=>clock);
+  const result=await client.getCryptoCandles('BTCUSDT','1h',800);
+  assert.equal(result.instrument.exchange,'Binance');
+  assert.equal(result.candles.length,800);
+  assert.equal(requests.length,2,'short first page must cause a backward follow-up request');
+  assert.equal(requests[0].end,null);
+  assert.ok(requests[1].end!==null&&requests[1].end<Number(history.at(-300)![0]),'second page cursor must move strictly before the first page');
+  assert.ok(result.candles.every((c,i,a)=>i===0||c.time>a[i-1].time),'merged history must be strictly ascending and unique');
+  assert.deepEqual(result.candles.map(c=>c.time),history.map(row=>Number(row[0])/1000));
+});
