@@ -25,7 +25,7 @@ try {
 const state=loadCryptoMonitorState(rawState);
 async function persistState(ids:string[]) {
   const temporaryPath=statePath+'.tmp-'+process.pid;
-  await writeFile(temporaryPath,JSON.stringify({sent:ids}));
+  await writeFile(temporaryPath,JSON.stringify({sent:ids,...(state.generation?{generation:state.generation}:{})}));
   await rename(temporaryPath,statePath);
 }
 const sent=new Set<string>(state.sent),topic=process.env.NTFY_TOPIC||'';
