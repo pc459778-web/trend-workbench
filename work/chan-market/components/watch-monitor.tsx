@@ -53,7 +53,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   }
   function runBatchReplay(){
     const eligible=instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`]);
-    const outcomes=[];
+    const outcomes:ReturnType<typeof runShortTermHistoricalReplay>=[];
     const errors:string[]=[];
     for(const instrument of eligible){
       const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
