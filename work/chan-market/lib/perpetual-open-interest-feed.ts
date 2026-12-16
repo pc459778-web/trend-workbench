@@ -42,7 +42,7 @@ export async function fetchBinanceOpenInterestHistory(options:OpenInterestFetchO
     return unavailable('Binance',instrumentId,period,'Binance OI 含未来、无效或合约不匹配记录。');
    points.push({venue:'Binance',instrumentId,periodTime:periodEnd,timestampBasis:'candle_close',oiUsd:price});
   }
-  points.sort((a,b)=>a.periodEnd-b.periodEnd);
+  points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('Binance',instrumentId,period,'Binance OI 时间戳重复。');
   return {venue:'Binance',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'Binance USDⓈ-M openInterestHist'};
@@ -70,7 +70,7 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
     return unavailable('OKX',instrumentId,period,'OKX OI 含未来或无效记录。');
    points.push({venue:'OKX',instrumentId,periodTime:periodEnd,timestampBasis:'unknown',oiUsd});
   }
-  points.sort((a,b)=>a.periodEnd-b.periodEnd);
+  points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('OKX',instrumentId,period,'OKX OI 时间戳重复。');
   return {venue:'OKX',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'OKX contracts open-interest-history'};
