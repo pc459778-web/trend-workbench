@@ -14,6 +14,11 @@ on:
         required: false
         type: boolean
         default: false
+      reset_state:
+        description: '危险操作：明确清空去重历史以恢复损坏状态；本次不扫描、不发市场提醒'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -30,7 +35,7 @@ jobs:
           node-version: '24.14.1'
       - name: Restore signal de-duplication state
         id: restore-state
-        if: ${{ !inputs.test_push }}
+        if: ${{ !inputs.test_push && !inputs.reset_state }}
         uses: actions/cache/restore@v4
         with:
           path: work/chan-market/monitor-state.json
@@ -41,11 +46,17 @@ jobs:
           key: trend-monitor-state-current
           restore-keys: |
             trend-monitor-state-
-      # Initialize only the de-duplication file on explicit approval; do not scan
-      # or send market alerts in the same run.
+      # Initialize only when no cache was restored; never overwrite existing history.
       - name: Initialize empty signal state
-        if: ${{ !inputs.test_push && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
-        run: printf '%s\n' '{"sent":[]}' > work/chan-market/monitor-state.json
+        if: ${{ !inputs.test_push && !inputs.reset_state && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
+        run: printf '%s\\n' '{"sent":[]}' > work/chan-market/monitor-state.json
+      # Explicit recovery path for a known-corrupt or deliberately discarded cache.
+      # The unique generation marker guarantees a fresh immutable cache key.
+      - name: Reset signal state with a new generation
+        if: ${{ !inputs.test_push && inputs.reset_state }}
+        env:
+          STATE_GENERATION: ${{ github.run_id }}
+        run: printf '{"sent":[],"generation":"%s"}\\n' "$STATE_GENERATION" > work/chan-market/monitor-state.json
       # The monitor and phone-test entrypoints use only Node.js built-ins
       # and local TypeScript modules; Node 24 strips types without npm install.
       - name: Send manual phone test notification
@@ -55,7 +66,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: node --experimental-strip-types scripts/test-phone-push.ts
       - name: Scan multiple crypto markets
-        if: ${{ !inputs.test_push && !inputs.initialize_state }}
+        if: ${{ !inputs.test_push && !inputs.initialize_state && !inputs.reset_state }}
         working-directory: work/chan-market
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
