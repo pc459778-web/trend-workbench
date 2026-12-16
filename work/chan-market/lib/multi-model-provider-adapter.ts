@@ -61,7 +61,7 @@ export function createDebateAdapters(agents: ModelAgent[]): {
         return { report };
       },
       async challenge(request, signal) {
-        const value = await invoke(agent, '你是严格的反方审查员。必须检查对方论点，引用真实证据ID。不得虚构反证。只返回JSON。',
+        const value = await callProvider(agent, '你是严格的反方审查员。必须检查对方论点，引用真实证据ID。不得虚构反证。只返回JSON。',
           `快照：${request.snapshotId}\n己方报告：${JSON.stringify(request.ownReport)}\n目标报告：${JSON.stringify(request.targetReport)}\n可用证据：${evidencePrompt(request.evidence)}\n输出格式：{"agrees":false,"objection":"...","counterEvidenceIds":["证据ID"]}`, signal);
         if (typeof value.agrees !== 'boolean' || typeof value.objection !== 'string' || !value.objection.trim()) throw new Error('交叉质疑字段无效。');
         const challenge: ModelChallenge = {
