@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle, onlyClosedMonitorCandles } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -59,6 +59,11 @@ test('notification identity survives venue failover but changes with direction, 
   assert.notEqual(cryptoMonitorNotificationId({...base,setupId:'b'}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,symbol:'ETHUSDT'}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,interval:'4h'}),id);
+});
+
+test('monitor analysis excludes forming and unknown-close candles',()=>{
+  const candles=[{time:1,close:10,closed:true},{time:2,close:11,closed:false},{time:3,close:12},{time:4,close:13,closed:true}];
+  assert.deepEqual(onlyClosedMonitorCandles(candles),[candles[0],candles[3]]);
 });
 
 test('forming candles are excluded from the two-candle confirmation pair',()=>{
