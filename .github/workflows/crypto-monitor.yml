@@ -41,7 +41,7 @@ jobs:
       # or send market alerts in the same run.
       - name: Initialize empty signal state
         if: ${{ !inputs.test_push && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
-        run: printf '%s\\n' '{"sent":[]}' > work/chan-market/monitor-state.json
+        run: printf '%s\n' '{"sent":[]}' > work/chan-market/monitor-state.json
       # The monitor and phone-test entrypoints use only Node.js built-ins
       # and local TypeScript modules; Node 24 strips types without npm install.
       - name: Send manual phone test notification
