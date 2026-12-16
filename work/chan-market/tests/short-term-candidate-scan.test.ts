@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scanShortTermCandidates} from '../lib/short-term-candidate-scan.ts';
+import type {Candle} from '../lib/market-types.ts';
+
+function bars(count=80,trend=1):Candle[]{
+  return Array.from({length:count},(_,i)=>{
+    const close=100+i*trend*0.25;
+    return {time:1_800_000_000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>count-6?180:100,closed:true};
+  });
+}
+test('returns no candidate when the closed-bar sample is insufficient',()=>{
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(29),higher:[]}),[]);
+});
+test('ignores forming candles and malformed bars',()=>{
+  const data=bars();data[data.length-1]={...data.at(-1)!,closed:false};
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:data,higher:[]}),[]);
+  const invalid=bars();invalid[20]={...invalid[20],high:1};
+  assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:invalid,higher:[]}),[]);
+});
+test('discovers an upward momentum candidate with explicit reduced coverage when flow is absent',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.coveragePct,55);
+  assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
+  assert.equal(signal.status,'watch');
+});
+test('filters a candidate when a higher timeframe conflicts',()=>{
+  const up=bars(80,1),down=bars(80,-1);
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:up,higher:[{interval:'1h',candles:down}]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.status,'filtered');
+  assert.ok(signal.warnings.some(x=>x.includes('高周期方向')));
+});
+test('includes validated active flow as a score dimension',()=>{
+  const energy={status:'ready',direction:'up',score:80,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:1,relativeVolume:2,takerImbalance:0.4,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]} as const;
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.coveragePct,75);
+  assert.ok(signal.score<=75);
+});
+test('does not create a candidate when recent volume is below its baseline',()=>{
+  const data=bars().map((b,i)=>({...b,volume:i>=75?10:100}));
+  assert.equal(scanShortTermCandidates({symbol:'BTCUSDT',interval:'15m',candles:data,higher:[]}).some(x=>x.family==='momentum-burst'),false);
+});
