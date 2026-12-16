@@ -89,10 +89,13 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
               const seconds=interval==='5m'?300:900;
               const oiStart=closed.at(-6)?.time;
               const oiEnd=closed.at(-1)?.time;
-              const alignedOi=oiStart!==undefined&&oiEnd!==undefined
-                ?value.openInterest.filter(point=>point.time===oiStart+seconds||point.time===oiEnd+seconds)
-                :[];
-              energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:alignedOi});
+              const expected=[oiStart===undefined?null:oiStart+seconds,oiEnd===undefined?null:oiEnd+seconds].filter((time):time is number=>time!==null);
+              const alignedOi=expected.flatMap(time=>{
+                const nearest=value.openInterest.filter(point=>Math.abs(point.time-time)<=30)
+                  .sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0];
+                return nearest?[nearest]:[];
+              }).filter((point,index,all)=>all.findIndex(item=>item.time===point.time)===index);
+              energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:alignedOi,alignmentToleranceSeconds:30});
             }
           }
         }catch(error){
