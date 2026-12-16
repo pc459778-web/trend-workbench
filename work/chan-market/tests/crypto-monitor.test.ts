@@ -165,4 +165,6 @@ test('watch symbol configuration is normalized, deduplicated and safely bounded'
   assert.throws(()=>parseMonitorSymbols(Array.from({length:13},(_,i)=>'COIN'+i+'USDT').join(',')),/最多允许配置12个/);
   assert.throws(()=>parseMonitorSymbols('BTCUSDT,\nTitle: injected'),/无效交易对/);
   assert.throws(()=>parseMonitorSymbols('BTCUSDT, BTC/USDT'),/无效交易对/);
+  assert.throws(()=>parseMonitorSymbols('BTCUSDT,,ETHUSDT'),/空交易对/);
+  assert.throws(()=>parseMonitorSymbols(',,, '),/空交易对/);
 });
