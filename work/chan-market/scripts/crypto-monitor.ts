@@ -40,8 +40,12 @@ const sent=new Set<string>(state.sent),topic=process.env.NTFY_TOPIC||'';
 const results:Array<{symbol:string;status:string;reason?:string}>=[];
 for(const symbol of symbols){
   try{
-    const data=await client.getCryptoCandles(symbol,interval,800);
-    const higher=await client.getCryptoCandles(symbol,higherInterval,800);
+    // Bound the combined 1h + 4h fetch budget for each symbol. Without a
+    // shared deadline, sequential provider failover across 12 symbols could
+    // exceed the scheduled workflow's runtime budget.
+    const symbolDeadline=AbortSignal.timeout(30_000);
+    const data=await client.getCryptoCandles(symbol,interval,800,symbolDeadline);
+    const higher=await client.getCryptoCandles(symbol,higherInterval,800,symbolDeadline);
     // Measure freshness against this symbol's actual fetch completion, not the
     // workflow start; a long multi-symbol scan must not make later feeds appear future-dated.
     const scanNow=Date.now();
