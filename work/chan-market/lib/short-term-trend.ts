@@ -26,14 +26,14 @@ export type ShortTermTrendResult = {
   invalidationReference: number | null;
 };
 
-function validBars(input: readonly Candle[], cutoff: number): Candle[] | null {
+function validBars(input: readonly Candle[], cutoff: number, intervalSeconds: number): Candle[] | null {
   if (!Array.isArray(input)) return null;
   const bars: Candle[] = [];
   for (const bar of input) {
     if (!bar || bar.closed !== true ||
       ![bar.time, bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) ||
       !Number.isInteger(bar.time) || bar.time <= 0 || bar.time > cutoff ||
-      bar.time <= (bars.at(-1)?.time ?? 0) || bar.volume < 0 ||
+      bar.time > cutoff || bar.time + intervalSeconds > cutoff ||\n      bar.time <= (bars.at(-1)?.time ?? 0) ||\n      (bars.length > 0 && bar.time - bars.at(-1)!.time !== intervalSeconds) || bar.volume < 0 ||
       Math.min(bar.open, bar.high, bar.low, bar.close) <= 0 ||
       bar.high < Math.max(bar.open, bar.close) ||
       bar.low > Math.min(bar.open, bar.close) || bar.high < bar.low) return null;
