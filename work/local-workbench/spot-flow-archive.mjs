@@ -18,21 +18,21 @@ function normalize(input,now){
   if(!flow&&!book)return null;
   let cleanFlow=null,cleanBook=null,cleanTrade=null;
   if(flow){
-    if(!finite(flow.buy)||!finite(flow.sell)||flow.buy<0||flow.sell<0||!Number.isSafeInteger(flow.count)||flow.count<0||
-      !finite(flow.firstTime)||!finite(flow.lastTime)||flow.firstTime>flow.lastTime||flow.lastTime>asOf+1.5||
+    if(!finite(flow.buy)||!finite(flow.sell)||flow.buy<0||flow.sell<0||!finite(flow.buy+flow.sell)||flow.buy+flow.sell<=0||!Number.isSafeInteger(flow.count)||flow.count<1||
+      !finite(flow.firstTime)||!finite(flow.lastTime)||flow.firstTime<=0||flow.firstTime>flow.lastTime||flow.lastTime>asOf+1.5||
       !Array.isArray(flow.buckets)||flow.buckets.length!==6||!flow.buckets.every(b=>finite(b.start)&&finite(b.buy)&&finite(b.sell)&&b.buy>=0&&b.sell>=0)||
-      !flow.largest||!finite(flow.largest.time)||!finite(flow.largest.price)||!finite(flow.largest.amount)||flow.largest.amount<=0||!validSide(flow.largest.side))return null;
+      !flow.largest||!finite(flow.largest.time)||flow.largest.time<flow.firstTime||flow.largest.time>flow.lastTime||!finite(flow.largest.price)||flow.largest.price<=0||!finite(flow.largest.amount)||flow.largest.amount<=0||!validSide(flow.largest.side))return null;
     cleanFlow={buy:flow.buy,sell:flow.sell,count:flow.count,firstTime:flow.firstTime,lastTime:flow.lastTime,
       limited:flow.limited===true,buckets:flow.buckets.map(b=>({start:b.start,buy:b.buy,sell:b.sell})),
       largest:{time:flow.largest.time,price:flow.largest.price,amount:flow.largest.amount,side:flow.largest.side}};
   }
   if(book){
-    if(!['bid','ask','bestBid','bestAsk','observedAt'].every(k=>finite(book[k]))||book.bid<0||book.ask<0||
-      book.bestBid<=0||book.bestAsk<=book.bestBid||book.observedAt>asOf+1.5||now-book.observedAt>20)return null;
+    if(!['bid','ask','bestBid','bestAsk','observedAt'].every(k=>finite(book[k]))||book.bid<0||book.ask<0||!finite(book.bid+book.ask)||book.bid+book.ask<=0||
+      book.bestBid<=0||book.bestAsk<=book.bestBid||book.observedAt<=0||book.observedAt>asOf+1.5||now-book.observedAt>20)return null;
     cleanBook={bid:book.bid,ask:book.ask,bestBid:book.bestBid,bestAsk:book.bestAsk,observedAt:book.observedAt,limited:book.limited===true};
   }
   if(lastTrade!==undefined&&lastTrade!==null){
-    if(typeof lastTrade.id!=='string'||lastTrade.id.length>64||!finite(lastTrade.time)||!finite(lastTrade.price)||
+    if(typeof lastTrade.id!=='string'||lastTrade.id.length>64||!finite(lastTrade.time)||lastTrade.time<=0||!finite(lastTrade.price)||
       lastTrade.time>asOf+1.5||lastTrade.price<=0)return null;
     cleanTrade={id:lastTrade.id,time:lastTrade.time,price:lastTrade.price};
   }
