@@ -19,15 +19,20 @@ const tickers=[
  {symbol:'OLDUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456},
  {symbol:'XRPUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456}
 ];
+const books=[
+ {symbol:'BTCUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456},
+ {symbol:'ETHUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456},
+ {symbol:'XRPUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456}
+];
 function scanner(){
  const calls:string[]=[];
- const scan=createBinancePerpetualUniverseScanner(async url=>{calls.push(url);return response(url.includes('exchangeInfo')?{symbols:info}:tickers)},()=>123456);
+ const scan=createBinancePerpetualUniverseScanner(async url=>{calls.push(url);return response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:tickers)},()=>123456);
  return {scan,calls};
 }
 test('universe scan admits only trading USDT perpetual contracts and ranks deterministically',async()=>{
  const {scan,calls}=scanner();
  const rows=await scan();
- assert.equal(calls.length,2);
+ assert.equal(calls.length,3);
  assert.deepEqual(rows.map(x=>x.symbol),['BTCUSDT','ETHUSDT','XRPUSDT']);
  assert.deepEqual(rows.map(x=>x.rank),[1,2,3]);
  assert.ok(rows.every(x=>x.asOf===123456));
@@ -44,7 +49,7 @@ test('universe scan rejects malformed thresholds and malformed exchange payloads
  await assert.rejects(()=>broken(),/格式异常/);
 });
 test('universe scan rejects invalid ticker metrics and does not duplicate symbols',async()=>{
- const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:[
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:[
   {symbol:'BTCUSDT',quoteVolume:'NaN',priceChangePercent:'1',count:10000,closeTime:1},
   {symbol:'ETHUSDT',quoteVolume:'20000000',priceChangePercent:'bad',count:10000,closeTime:1},
   {symbol:'XRPUSDT',quoteVolume:'20000000',priceChangePercent:'1',count:10000,closeTime:1},
@@ -61,4 +66,18 @@ test('universe scan rejects stale and future-dated ticker rows',async()=>{
   {symbol:'ETHUSDT',quoteVolume:'90000000',priceChangePercent:'1',count:9000,closeTime:200000}
  ]),()=>123456);
  assert.deepEqual(await scan(),[]);
+});
+
+test('universe scan rejects wide, crossed and stale best bid/ask quotes',async()=>{
+ const badBooks=[
+  {symbol:'BTCUSDT',bidPrice:'99',askPrice:'101',time:123456},
+  {symbol:'ETHUSDT',bidPrice:'101',askPrice:'100',time:123456},
+  {symbol:'XRPUSDT',bidPrice:'99.99',askPrice:'100.01',time:1}
+ ];
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?badBooks:tickers),()=>123456);
+ assert.deepEqual(await scan(),[]);
+});
+test('universe scan rejects invalid maximum spread threshold',async()=>{
+ const {scan}=scanner();
+ await assert.rejects(()=>scan({maxSpreadBps:0}),/门槛无效/);
 });
