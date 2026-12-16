@@ -5,7 +5,7 @@ import type { IndependentModelReport, ModelEvidence, DebateHardGates, Adjudicati
 
 const evidence:ModelEvidence[]=[{id:'e1',source:'market-data',observedAt:100,value:'closed bar'}];
 const gates:DebateHardGates={dataFresh:true,dataComplete:true,closedCandleTrigger:true,priceInsideEntryZone:true,higherTimeframesAligned:true,energyConfirmed:true,riskRewardAtLeastMinimum:true,noInvalidation:true};
-const budget:DebateBudget={maxCalls:3,maxConcurrent:3,timeoutMs:100,maxEstimatedCostUsd:1,minimumIndependentModels:3,maxChallengeCalls:3,maxChallengeCostUsd:1,adjudicationCostUsd:1};
+const budget:DebateBudget={maxCalls:3,maxConcurrent:3,timeoutMs:100,maxEstimatedCostUsd:3,minimumIndependentModels:3,maxChallengeCalls:3,maxChallengeCostUsd:1,adjudicationCostUsd:1};
 function provider(id:string):ChallengeProviderAdapter{
  const providerId='p-'+id,providerModelId='canonical-'+id,modelId='m-'+id;
  return {
@@ -50,4 +50,12 @@ test('insufficient independent models stop the debate before challenge and adjud
  assert.equal(result.challenges.length,0);
  assert.equal(result.proposal,null);
  assert.equal(result.result.consensus,'insufficient');
+});
+
+test('reserves challenge and adjudication spend inside the shared total budget',async()=>{
+ const result=await runFullDebate({snapshotId:'s1',evidence,providers:[provider('a'),provider('b'),provider('c')],adjudicator,gates,
+  budget:{...budget,maxEstimatedCostUsd:1.01,maxChallengeCostUsd:1,adjudicationCostUsd:1}});
+ assert.equal(result.independent.length,0);
+ assert.equal(result.result.consensus,'insufficient');
+ assert.equal(result.proposal,null);
 });
