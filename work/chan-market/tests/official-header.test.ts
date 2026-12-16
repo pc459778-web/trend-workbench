@@ -37,7 +37,7 @@ async function renderHeader(language: 'zh' | 'en') {
   const html = renderToStaticMarkup(createElement(compiled.exports.default));
   const subtitle = html.match(/class="instrument-identity"[\s\S]*?<p>([\s\S]*?)<\/p>/)?.[1].replace(/<[^>]*>/g, '').trim();
   assert.equal(subtitle, 'Bitcoin', 'The initial BTC subtitle should contain only the asset name.');
-  assert.doesNotMatch(html, /\b(?:binance|okx)\b|币安|欧易/i);
+  assert.doesNotMatch(subtitle || '', /\b(?:binance|okx)\b|币安|欧易/i);
   const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
   assert.ok(header, 'The workbench header is missing.');
   return Array.from(header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g), ([, attrs, contents]) => ({

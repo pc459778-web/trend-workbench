@@ -6,7 +6,12 @@ export interface ForecastNotice {id:string;symbol:string;interval:string;side:'l
 /** Only newly observed changes in the current clear direction produce alerts.
  * The first quote in a window establishes a baseline, not a catch-up alert. */
 export function selectForecastNotices(journal:ForecastJournal,data:MarketData,forecast:MarketForecast,events:ForecastEvent[],options:{now:number;startedAt:number;previousPrice:number|undefined;allowSignals:boolean;seen:Set<string>}):ForecastNotice[] {
-  if(!options.allowSignals||options.previousPrice===undefined||forecast.direction==='neutral')return [];
+  const timeframe=forecast.timeframeAssessment;
+  // An entry/confirmation notice is actionable only when the exact higher-timeframe
+  // snapshot agrees with the current direction. Missing evidence is a veto, not a pass.
+  if(!options.allowSignals||options.previousPrice===undefined||forecast.status!=='ready'||forecast.mode!=='structure'||forecast.direction==='neutral'
+    ||timeframe?.status!=='aligned'||timeframe.reason!=='ready'||timeframe.currentDirection!==forecast.direction
+    ||timeframe.higherDirection!==forecast.direction||timeframe.higherAsOf===null||timeframe.asOf!==forecast.structureAsOf)return [];
   // Preserve older observations for review, but never issue them as alerts for
   // the currently running model or mix them with its input/parameter version.
   const cohort=forecastVersionKey(forecast);

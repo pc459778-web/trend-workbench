@@ -82,6 +82,12 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
   let lastGood: CryptoProvider | undefined;
   let lastGoodMonthly: CryptoProvider | undefined;
   function order(interval?:Interval): CryptoProvider[] {
+    // Kraken's native weekly bars start on Thursday, unlike the UTC-Monday
+    // boundary used by the other feeds. Do not mix incompatible weekly candles.
+    if(interval==='1w') {
+      const aligned:CryptoProvider[]=['binance','okx','bitget','bybit'];
+      return lastGood&&aligned.includes(lastGood)?[lastGood,...aligned.filter(p=>p!==lastGood)]:aligned;
+    }
     // A healthy minute feed must not pin monthly history to Kraken's 720-day
     // retention window. Exhaust native calendar-month feeds before aggregating.
     if(interval==='1M') {
@@ -208,7 +214,9 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
       return rows(payload);
     }
     const observed=(input:Candle[])=>{
-      const parsed=clean(input).filter(c=>c.time*1000<=now());
+      const normalized=clean(input);
+      if(historical&&normalized.some(c=>c.time>before!))throw new CryptoDataError('历史行情返回了晚于游标的K线。');
+      const parsed=normalized.filter(c=>c.time*1000<=now());
       if(historical&&parsed.some(c=>c.time!==currentPeriodStart(interval,c.time*1000)))throw new CryptoDataError('历史K线周期不匹配。');
       const eligible=before===undefined?parsed:parsed.filter(c=>c.time<before&&c.closed===true);
       if(historical&&input.length&&!eligible.length)throw new CryptoDataError('历史行情未返回游标之前的有效K线。');
@@ -233,7 +241,9 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
       const parsed=observed(raw.map(r=>{
         const time=Number(r[0])/1000,d=new Date(time*1000);
         const end=interval==='1M'?Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1):(time+minutes[interval]*60)*1000;
-        return {time,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:end<=now()-2000};
+        // Bitget v2 spot candles expose OHLCV/turnover only, not a confirm flag;
+        // require a ten-second post-boundary grace before treating either venue bar as closed.
+        return {time,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:end<=now()-10_000};
       }));
       if(parsed.some(c=>c.time!==currentPeriodStart(interval,c.time*1000)))throw new CryptoDataError(interval==='1M'
         ?`${labels[provider]} 返回的时间不是UTC月首，未作为月线使用。`:`${labels[provider]} 返回的K线时间与所选周期不符。`);
@@ -253,7 +263,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
           break; // An unavailable backfill page must not erase the live window.
         }
         if(!raw.length)break;
-        const parsed=observed(raw.map(r=>({time:Number(r[0])/1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:Number(r[6])<now()-2000})));
+        const parsed=observed(raw.map(r=>({time:Number(r[0])/1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:Number(r[6])<now()-10_000})));
         // Keep the first, newest response for an overlapping candle.
         accumulated=observed([...parsed,...accumulated]);
         const stamps=raw.map(r=>Number(r[0])).filter(t=>Number.isFinite(t)&&t>0);
@@ -295,7 +305,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     if(data.length!==1)throw new CryptoDataError('Kraken 行情响应缺少唯一交易对。');
     if(data[0][0]!==pair.providerId&&data[0][0]!==pair.responseId)throw new CryptoDataError('Kraken 行情响应的现货交易对不匹配。');
     const raw=rows(data[0][1]),lastTime=Math.max(...raw.map(r=>Number(r[0])));
-    const parsed=observed(raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[6]),closed:Number(r[0])<lastTime&&Number(r[0])+providerInterval*60<now()/1000-2})));
+    const parsed=observed(raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[6]),closed:Number(r[0])<lastTime&&Number(r[0])+providerInterval*60<now()/1000-10})));
     return (interval==='1M'?aggregateCryptoMonths(parsed,now()):parsed).slice(-limit);
   }
   async function getCryptoCandles(rawSymbol:string,interval:Interval,requestedLimit=800,signal?:AbortSignal):Promise<MarketData> {
@@ -376,6 +386,58 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     if(candles.length<limit||candles.length<200)warnings.push(`本次仅取得${candles.length}根K线，结构与统计样本可能不足。`);
     return {instrument:instrument(pair,provider),interval,candles,source:`${labels[provider]} 公共现货行情 · ${pair.providerId}`,asOf:new Date(now()).toISOString(),delayNotice:'交易所公开行情 · 自动刷新取数，非逐笔推送 · 时间为周期开盘时间',adjustment:'原始成交价格，不复权',warnings,availableIntervals:intervals};
   }
+  async function getCrossVenueCloses(rawSymbol:string,interval:Interval,candleTime:number,signal?:AbortSignal) {
+    const symbol=canonical(rawSymbol);
+    if(!intervals.includes(interval)||!Number.isFinite(candleTime)||candleTime<=0)throw new CryptoDataError('跨交易所校验参数无效。',400);
+    const providers:CryptoProvider[]=interval==='1w'?['binance','okx','bitget','bybit']:['binance','okx','bitget','bybit','kraken'];
+    const observations:{venue:string;symbol:string;base:string;quote:string;candleTime:number;close:number}[]=[];
+    const failures:string[]=[];
+    let identity:Pair|undefined;
+    let identityProvider:CryptoProvider|undefined;
+    const identityChecked=new Set<CryptoProvider>();
+    // Establish a single canonical base/quote identity before parallel requests.
+    // A venue already checked unsuccessfully is not retried in the collection phase.
+    for(const provider of providers) {
+      identityChecked.add(provider);
+      if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+      const deadline=AbortSignal.timeout(10000);
+      try {
+        const pair=(await directory(provider,signal?AbortSignal.any([signal,deadline]):deadline,symbol)).find(item=>item.symbol===symbol);
+        if(pair){identity=pair;identityProvider=provider;break;}
+        failures.push(`${labels[provider]} 未收录该交易对`);
+      } catch(error) {
+        if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+        failures.push(error instanceof Error?error.message:`${labels[provider]} 暂不可用`);
+      }
+    }
+    if(!identity)return {observations,failures};
+    let next=0;
+    async function collect() {
+      while(next<providers.length) {
+        if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+        const provider=providers[next++];
+        if(identityChecked.has(provider)&&provider!==identityProvider)continue;
+        const deadline=AbortSignal.timeout(10000);
+        const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
+        try {
+          // Reuse the already verified seed directory result; do not spend
+          // another network round-trip asking that venue for the same identity.
+          const pair=provider===identityProvider?identity:(await directory(provider,requestSignal,symbol,identity)).find(item=>item.symbol===symbol);
+          if(!pair)throw new CryptoDataError(`${labels[provider]} 未收录该交易对`);
+          if(pair.base!==identity!.base||pair.quote!==identity!.quote)throw new CryptoDataError(`${labels[provider]} 交易对身份不一致`);
+          const candles=await candlesFor(provider,pair,interval,5,requestSignal,signal);
+          const candle=candles.find(item=>item.time===candleTime&&item.closed===true);
+          if(!candle)throw new CryptoDataError(`${labels[provider]} 缺少指定时间的已收盘K线`);
+          observations.push({venue:provider,symbol:pair.symbol,base:pair.base,quote:pair.quote,candleTime:candle.time,close:candle.close});
+        } catch(error) {
+          if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
+          failures.push(error instanceof Error?error.message:`${labels[provider]} 暂不可用`);
+        }
+      }
+    }
+    await Promise.all([collect(),collect()]);
+    return {observations,failures};
+  }
   async function searchCrypto(query:string,signal?:AbortSignal):Promise<Instrument[]> {
     const raw=query.trim().slice(0,60),lower=raw.toLowerCase();
     const nameMatches=Object.entries(names).filter(([,name])=>name.toLowerCase().includes(lower)).map(([base])=>base);
@@ -407,7 +469,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     }
     return candlesFor(provider,pair,interval,limit,signal,signal,before);
   }
-  return {getCryptoCandles,getCryptoHistory,searchCrypto,resetMarketNetworkFailures};
+  return {getCryptoCandles,getCryptoHistory,getCrossVenueCloses,searchCrypto,resetMarketNetworkFailures};
 }
 const client=createCryptoClient();
 export const getCryptoCandles=client.getCryptoCandles;

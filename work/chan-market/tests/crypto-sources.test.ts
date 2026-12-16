@@ -243,3 +243,326 @@ test('unknown listing is distinct from an upstream returning a generic 404',asyn
   gateway=true;
   await assert.rejects(client.getCryptoCandles('UNAVAILABLEUSDT','1h'),e=>e instanceof CryptoDataError&&e.status===502);
 });
+
+
+
+test('Bitget candle stays unclosed during the ten-second settlement grace',async()=>{
+  const clock=Date.UTC(2026,10,13,6,0,5);
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]});
+      const rows=Array.from({length:35},(_,i)=>{
+        const time=Math.floor(clock/3600000)*3600000-(i+1)*3600000;
+        return [String(time),'100','102','99','101','20','20','20'];
+      });
+      assert.equal(rows[0].length,8,'Bitget v2 spot candle payload has eight documented fields and no confirm flag');
+      return reply({code:'00000',data:rows});
+    }
+    return reply({},403);
+  },()=>clock);
+  const data=await client.getCryptoCandles('BTCUSDT','1h',35);
+  assert.equal(data.instrument.exchange,'Bitget');
+  assert.equal(data.candles.at(-1)?.closed,false,'only five seconds have elapsed since the hourly boundary');
+  assert.ok(data.candles.slice(0,-1).every(c=>c.closed===true));
+});
+
+
+test('Binance candle closure requires ten seconds after exchange close time',async()=>{
+  const clock=Date.UTC(2026,10,13,6,0,5);
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    const rows=Array.from({length:35},(_,i)=>{
+      const start=Math.floor(clock/3600000)*3600000-i*3600000;
+      return [start,'100','102','99','101','20',start+3600000-1,'20'];
+    });
+    return reply(rows);
+  },()=>clock);
+  const data=await client.getCryptoCandles('BTCUSDT','1h',35);
+  assert.equal(data.instrument.exchange,'Binance');
+  assert.equal(data.candles.at(-1)?.closed,false,'current hourly candle is still forming');
+  assert.equal(data.candles.at(-2)?.closed,false,'only five seconds have elapsed since the previous close');
+  assert.equal(data.candles.at(-3)?.closed,true,'the older candle is beyond the ten-second grace');
+});
+
+
+test('weekly crypto feeds use Monday UTC anchors and skip Kraken Thursday-anchored weeks',async()=>{
+  const visited:string[]=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);visited.push(url.hostname);
+    if(url.hostname==='data-api.binance.vision'||url.hostname==='www.okx.com')return reply({},403);
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      assert.equal(url.searchParams.get('granularity'),'1Wutc');
+      const monday=Date.UTC(2026,10,9);
+      const data=Array.from({length:35},(_,i)=>{
+        const start=monday-i*7*86400000;
+        return [String(start),'100','102','99','101','20','2020','2020'];
+      });
+      return reply({code:'00000',data});
+    }
+    if(url.hostname.includes('kraken'))throw new Error('Kraken Thursday-based weekly bars must not be requested');
+    return reply({},403);
+  },now);
+  const data=await client.getCryptoCandles('BTCUSDT','1w',35);
+  assert.equal(data.instrument.exchange,'Bitget');
+  assert.ok(data.candles.every(c=>new Date(c.time*1000).getUTCDay()===1));
+  assert.equal(visited.includes('api.kraken.com'),false);
+});
+
+test('Binance backward pagination handles short pages without duplicate or missing candles',async()=>{
+  const clock=now(),hour=3600000,base=Math.floor(clock/hour)*hour-800*hour;
+  const history=Array.from({length:800},(_,i)=>{
+    const start=base+i*hour;
+    return [start,'100','102','99','101','20',start+hour-1,'20'];
+  });
+  const requests:Array<{end:number|null;limit:number}>=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    const end=url.searchParams.has('endTime')?Number(url.searchParams.get('endTime')):null;
+    const limit=Number(url.searchParams.get('limit'));
+    requests.push({end,limit});
+    const eligible=end===null?history:history.filter(row=>Number(row[6])<=end);
+    return reply(eligible.slice(-Math.min(300,limit)));
+  },()=>clock);
+  const result=await client.getCryptoCandles('BTCUSDT','1h',800);
+  assert.equal(result.instrument.exchange,'Binance');
+  assert.equal(result.candles.length,800);
+  assert.equal(requests.length,3,'three short pages are required to collect all 800 candles');
+  assert.equal(requests[0].end,null);
+  assert.ok(requests[1].end!==null&&requests[1].end<Number(history.at(-300)![0]),'second page cursor must move strictly before the first page');
+  assert.ok(requests[2].end!==null&&requests[2].end<requests[1].end!,'third page cursor must continue moving backwards');
+  assert.ok(result.candles.every((c,i,a)=>i===0||c.time>a[i-1].time),'merged history must be strictly ascending and unique');
+  assert.deepEqual(result.candles.map(c=>c.time),history.map(row=>Number(row[0])/1000));
+});
+
+test('Bitget and Bybit historical cursors are exclusive and return sorted closed bars',async()=>{
+  const clock=now(),hour=3600000,before=Math.floor(clock/hour)*3600-2*3600;
+  for(const provider of ['bitget','bybit'] as const){
+    let cursorSeen:string|null=null;
+    const client=createCryptoClient(async input=>{
+      const url=new URL(input);
+      if(provider==='bitget'){
+        if(url.hostname!=='api.bitget.com')return reply({},403);
+        if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]});
+        assert.ok(url.pathname.endsWith('/history-candles'));
+        cursorSeen=url.searchParams.get('endTime');
+        const stamps=[before,before-3600,before-7200];
+        return reply({code:'00000',data:stamps.map(t=>[String(t*1000),'100','102','99','101','20','20','20'])});
+      }
+      if(url.hostname!=='api.bybit.com')return reply({},403);
+      if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{status:'Trading',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]}});
+      assert.ok(url.pathname.endsWith('/kline'));
+      cursorSeen=url.searchParams.get('end');
+      const stamps=[before,before-3600,before-7200];
+      return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:stamps.map(t=>[String(t*1000),'100','102','99','101','20','0'])}});
+    },()=>clock);
+    const label=provider==='bitget'?'Bitget':'Bybit';
+    const history=await client.getCryptoHistory('BTCUSDT','1h',10,before,`${label} 公共现货行情 · BTCUSDT`,'原始成交价格，不复权');
+    assert.equal(cursorSeen,String(before*1000-1),`${label} API cursor must end before the requested timestamp`);
+    assert.deepEqual(history?.map(c=>c.time),[before-7200,before-3600],`${label} must exclude the cursor candle and sort older bars ascending`);
+    assert.ok(history?.every(c=>c.closed===true));
+  }
+});
+
+test('Bybit rejects a history page whose rows do not precede the exclusive cursor',async()=>{
+  const clock=now(),hour=3600000,before=Math.floor(clock/hour)*3600-2*3600;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='api.bybit.com')return reply({},403);
+    if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{status:'Trading',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]}});
+    return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:[before-3600,before+3600].map(t=>[String(t*1000),'100','102','99','101','20','0'])}});
+  },()=>clock);
+  await assert.rejects(client.getCryptoHistory('BTCUSDT','1h',10,before,'Bybit 公共现货行情 · BTCUSDT','原始成交价格，不复权'),/晚于游标/);
+});
+
+test('Binance historical pages use an exclusive endTime cursor and exclude the boundary candle',async()=>{
+  const clock=now(),hour=3600000,before=Math.floor(clock/hour)*3600-2*3600;
+  let requestedEnd:string|null=null;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname!=='data-api.binance.vision')return reply({},403);
+    if(url.pathname.endsWith('exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    requestedEnd=url.searchParams.get('endTime');
+    return reply([before,before-3600,before-7200].map(t=>[t*1000,'100','102','99','101','20',t*1000+hour-1]));
+  },()=>clock);
+  const history=await client.getCryptoHistory('BTCUSDT','1h',500,before,'Binance 公共现货行情 · BTCUSDT','原始成交价格，不复权');
+  assert.equal(requestedEnd,String(before*1000-1));
+  assert.deepEqual(history?.map(c=>c.time),[before-7200,before-3600]);
+  assert.ok(history?.every(c=>c.closed===true));
+});
+
+test('provider rate-limit cooldown is shared across symbols within one monitor run',async()=>{
+  let clock=now(),binanceRequests=0;
+  const client=createCryptoClient(async url=>{
+    if(url.includes('binance')){binanceRequests++;return new Response(null,{status:429,headers:{'Retry-After':'120'}});}
+    return new Response(null,{status:403});
+  },()=>clock);
+  await assert.rejects(client.getCryptoCandles('BTCUSDT','1h',35));
+  assert.equal(binanceRequests,1);
+  await assert.rejects(client.getCryptoCandles('ETHUSDT','1h',35));
+  assert.equal(binanceRequests,1,'the second symbol must respect the same provider cooldown');
+  clock+=120000;
+  await assert.rejects(client.getCryptoCandles('SOLUSDT','1h',35));
+  assert.equal(binanceRequests,2,'the provider may be retried after Retry-After expires');
+});
+
+test('crypto source failover never runs more than two backup providers concurrently',async()=>{
+  let active=0,maxActive=0,total=0;
+  const hour=3600,base=Math.floor(now()/3600000)*hour;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    active++;total++;maxActive=Math.max(maxActive,active);
+    try {
+      await new Promise(resolve=>setTimeout(resolve,8));
+      if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('exchangeInfo')) {
+        return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      }
+      if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/klines')) {
+        const end=url.searchParams.has('endTime')?Number(url.searchParams.get('endTime')):base*1000+hour*1000;
+        const latest=Math.floor(end/3600000);
+        const rows=Array.from({length:35},(_,i)=>{
+          const start=(latest-i)*3600*1000;
+          return [start,'100','102','99','101','20',start+hour*1000-1,'20'];
+        });
+        return reply(rows);
+      }
+      // Independent backup directories are unavailable; the preferred feed
+      // still provides a usable but deliberately short history.
+      return reply({},403);
+    } finally {
+      active--;
+    }
+  },now);
+  const data=await client.getCryptoCandles('BTCUSDT','1h',200);
+  assert.equal(data.instrument.exchange,'Binance');
+  assert.equal(maxActive,2,'only two independent backup providers may be in flight');
+  assert.ok(total>=8,'primary pagination and independent backups were exercised');
+});
+
+
+test('cross-venue close fetch uses the same closed BTCUSDT candle from three independent spot feeds',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  const seen:string[]=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);seen.push(url.hostname+url.pathname);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      return reply(Array.from({length:5},(_,i)=>{const t=(candleTime-i*3600)*1000;return [t,'100','102','99','101','20',t+3600000-1,'20'];}));
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply({code:'0',data:[{state:'live',baseCcy:'BTC',quoteCcy:'USDT',instId:'BTC-USDT'}]});
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['binance','bitget','okx']);
+  assert.ok(result.observations.every(x=>x.symbol==='BTCUSDT'&&x.base==='BTC'&&x.quote==='USDT'&&x.candleTime===candleTime&&x.close===101));
+  assert.equal(result.failures.length,2,'unavailable independent sources are recorded rather than fabricated');
+  assert.ok(seen.some(x=>x.includes('/api/v3/klines')));
+  assert.ok(seen.some(x=>x.includes('/api/v5/market/candles')));
+  assert.ok(seen.some(x=>x.includes('/api/v2/spot/market/candles')));
+  assert.equal(seen.filter(x=>x.includes('/api/v3/exchangeInfo')).length,1,'the seed venue identity lookup is reused rather than repeated');
+});
+
+test('cross-venue close fetch rejects a concatenated symbol with a different base/quote split',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      return reply(Array.from({length:5},(_,i)=>{const t=(candleTime-i*3600)*1000;return [t,'100','102','99','101','20',t+3600000-1,'20'];}));
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply({code:'0',data:[{state:'live',baseCcy:'BTC',quoteCcy:'USDT',instId:'BTC-USDT'}]});
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTCU',quoteCoin:'SDT'}]});
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['binance','okx']);
+  assert.ok(result.failures.some(x=>x.includes('交易对身份不一致')));
+});
+
+
+test('cross-venue discovery does not retry a venue whose directory already failed',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  let binanceDirectoryRequests=0;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo')){binanceDirectoryRequests++;return reply({},503);}
+      throw new Error('Binance candles must not be requested after its directory failed');
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply(okxDirectory());
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    if(url.hostname==='api.bybit.com'){
+      if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT',status:'Trading'}]}});
+      return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20'])}});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['bitget','bybit','okx']);
+  assert.equal(binanceDirectoryRequests,1,'failed seed discovery must not be repeated during candle collection');
+});
+
+
+test('cross-venue close fetch aborts as a whole when the caller deadline expires during identity discovery',async()=>{
+  const controller=new AbortController();
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/exchangeInfo')){
+      controller.abort();
+      return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    }
+    throw new Error('no further venue requests should start after caller abort');
+  },now);
+  await assert.rejects(
+    client.getCrossVenueCloses('BTCUSDT','1h',Math.floor(now()/3600000)*3600-3600,controller.signal),
+    (error:unknown)=>error instanceof Error&&error.name==='AbortError',
+  );
+});
+
+
+test('cross-venue close fetch aborts as a whole during candle collection instead of returning partial consensus',async()=>{
+  const controller=new AbortController();
+  const candleTime=Math.floor(now()/3600000)*3600-3600;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/exchangeInfo'))
+      return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+    if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/klines')){
+      controller.abort();
+      throw new DOMException('caller deadline elapsed','AbortError');
+    }
+    if(url.hostname==='www.okx.com'&&url.pathname.endsWith('/instruments'))
+      return reply(okxDirectory());
+    if(url.hostname==='api.bitget.com'&&url.pathname.endsWith('/symbols'))
+      return reply(bitgetDirectory());
+    throw new Error('no additional candle result may turn an aborted request into consensus');
+  },now);
+  await assert.rejects(
+    client.getCrossVenueCloses('BTCUSDT','1h',candleTime,controller.signal),
+    (error:unknown)=>error instanceof Error&&error.name==='AbortError',
+  );
+});

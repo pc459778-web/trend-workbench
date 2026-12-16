@@ -139,3 +139,40 @@
   .battle-frontline :is(b,i),.battle-bars :is(b,i) { transition: none; }
   .army-impact { animation: none; }
 }
+
+
+.battle-orderflow{padding:14px 0;border-top:1px solid var(--border)}
+.battle-orderflow .battle-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.battle-orderflow .battle-section-head>b{font-size:12px;color:var(--muted-foreground);font-weight:650}
+.battle-orderflow .battle-section-head>b[data-orderflow-state="aligned"]{color:var(--positive)}
+.battle-orderflow .battle-section-head>b[data-orderflow-state="divergent"]{color:var(--negative)}
+.battle-orderflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.battle-orderflow-grid>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 10px;border:1px solid var(--border);border-radius:7px}
+.battle-orderflow-grid span{font-size:12px;color:var(--muted-foreground)}
+.battle-orderflow-grid strong{font-size:13px;font-variant-numeric:tabular-nums}
+
+
+.battle-orderflow-alignment{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding:10px;border-radius:7px;background:var(--muted)}
+.battle-orderflow-alignment span{font-size:12px;color:var(--muted-foreground)}
+.battle-orderflow-alignment strong{font-size:12px;color:var(--muted-foreground)}
+.battle-orderflow-alignment strong[data-orderflow-state="aligned"]{color:var(--positive)}
+.battle-orderflow-alignment strong[data-orderflow-state="conflict"]{color:var(--negative)}
+
+
+.battle-archive-load{display:inline-flex;align-items:center;gap:7px;margin-top:10px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);color:var(--foreground);font:inherit;font-size:12px;cursor:pointer}
+.battle-archive-load:disabled{opacity:.55;cursor:default}
+.battle-archive-spin{animation:battle-archive-spin .9s linear infinite}
+@keyframes battle-archive-spin{to{transform:rotate(360deg)}}
+.battle-archive-list{margin-top:10px;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.battle-archive-head,.battle-archive-row{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;padding:8px 10px;font-size:11px}
+.battle-archive-head{background:var(--muted);color:var(--muted-foreground)}
+.battle-archive-row{border-top:1px solid var(--border);font-variant-numeric:tabular-nums}
+.battle-archive-row strong{text-align:right}
+.battle-archive-row time{color:var(--muted-foreground)}
+
+.battle-archive-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px;border-bottom:1px solid var(--border)}
+.battle-archive-summary>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.battle-archive-summary span{font-size:10px;color:var(--muted-foreground)}
+.battle-archive-summary strong{font-size:16px;font-variant-numeric:tabular-nums}
+.battle-archive-row strong[data-orderflow-state="aligned"]{color:var(--positive,#16a34a)}
+.battle-archive-row strong[data-orderflow-state="divergent"]{color:var(--warning,#d97706)}

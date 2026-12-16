@@ -68,7 +68,7 @@ export function useBattleFeed(symbol:string,enabled:boolean,attempt:number) {
         window.clearTimeout(quoteExpiry);expiresAt=expiryMs;
         if(expiryMs)quoteExpiry=window.setTimeout(paint,Math.max(1,expiryMs-Date.now()+1));
       }
-      const data:BattleSnapshot|undefined=flow||book||quote?{source,symbol,currency:'USDT',asOf,flow,book}:undefined;
+      const data:BattleSnapshot|undefined=flow||book||quote?{source,symbol,currency:'USDT',asOf,flow,book,lastTrade:quote?{id:quote.id,time:quote.time,price:quote.price}:null}:undefined;
       setState({status:data?'ok':phase,transport:connection==='live'?'live':cached?'snapshot':connection,
         data,bookLive:!!depth,events,quote,fills:flow?fills:empty.fills,charge:connection==='live'&&frame?charge:null});
     }
@@ -131,6 +131,7 @@ export function useBattleFeed(symbol:string,enabled:boolean,attempt:number) {
         if(!response.ok)throw new Error('Market snapshot unavailable');
         const data:BattleSnapshot=await response.json();
         if(!validSnapshot(data,symbol))throw new Error('Invalid market snapshot');
+        void fetch('/api/spot-flow-snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',keepalive:true}).catch(()=>{});
         if(gen!==generation||ctl.signal.aborted||disposed)return;
         const age=Date.now()-data.asOf*1000;
         if(data.source!==source&&connection!=='live'&&!switched&&age>=-1500&&age<15000)openStreams(data.source);

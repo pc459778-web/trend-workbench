@@ -34,7 +34,7 @@ export function getFeedHealth(data:MarketData|null,options:FeedHealthOptions):Fe
   const market=data?.instrument.market,interval=options.interval||data?.interval||'1h';
   const expectedDelayMs=market==='commodity'?COMMODITY_DELAY_SECONDS*1000:market==='crypto'?0:market==='cn'?120000:market==='us'?900000:null;
   const base={checkedAtMs:nowMs,lastSuccessAtMs,fetchedAtMs,quoteTimeMs:null,lastBarTimeMs,ageMs:lastBarTimeMs==null?null:Math.max(0,nowMs-lastBarTimeMs),expectedDelayMs};
-  const result=(state:FeedHealthState,label:string,labelEn:string,detail:string,detailEn:string):FeedHealth=>({...base,state,allowSignals:state==='fresh'||state==='delayed',label,labelEn,detail,detailEn});
+  const result=(state:FeedHealthState,label:string,labelEn:string,detail:string,detailEn:string):FeedHealth=>({...base,state,allowSignals:state==='fresh',label,labelEn,detail,detailEn});
   if(options.error)return result('error','行情连接异常','Feed error',`最近一次获取失败：${options.error}；暂停新信号。`,'The latest fetch failed. New signals are paused until a successful, current response arrives.');
   if(!Number.isFinite(nowMs)||!data||!last||!market)return result('unknown','等待有效行情','Waiting for valid data','尚无可核对时间的有效K线；不生成新提醒。','No valid timestamped candles are available; no new alerts are generated.');
   const calendar=['1d','1w','1M'].includes(interval);
@@ -85,8 +85,14 @@ export function getFeedHealth(data:MarketData|null,options:FeedHealthOptions):Fe
     return result('fresh','周期覆盖正常','Period coverage current',`${timestampNote}当前自然周期已覆盖，不能据此确认周期内每笔报价的时效。`,`${timestampNoteEn} The current calendar period is covered; this does not verify every price update within it.`);
   }
   const intervalMs=spans[interval as Exclude<Interval,'1M'>];
-  const normalLag=intervalMs+60000,delayedLag=normalLag+(expectedDelayMs||0);
-  const age=nowMs-lastBarTimeMs!;
+  // Crypto adapters explicitly mark candle closure. A closed candle's timestamp
+  // is its OPEN time, so freshness must be measured from its expected close;
+  // otherwise a 5-minute scanner rejects nearly every post-close confirmation.
+  if(market==='crypto'&&typeof last.closed!=='boolean')return result('unknown','K线收盘状态未知','Candle closure unknown','行情源未明确标记最新K线是否收盘；暂停新信号。','The provider did not explicitly classify the latest candle as closed or forming; new signals are paused.');
+  const cryptoClosed=market==='crypto'&&last.closed===true;
+  const age=nowMs-lastBarTimeMs!-(cryptoClosed?intervalMs:0);
+  const normalLag=market==='crypto'&&cryptoClosed?10*60000:intervalMs+60000;
+  const delayedLag=normalLag+(expectedDelayMs||0);
   if(market==='commodity'&&lastDate!==nowDate)return result('stale','等待本期货交易日行情','Waiting for this futures session',
     '最新K线仍属于上一交易日，暂停新提醒。','The latest candle is from a previous trading date. New alerts are paused.');
   if((market==='cn'||market==='us')&&lastDate!==nowDate) {

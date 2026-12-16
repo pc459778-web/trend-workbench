@@ -11,12 +11,23 @@ import type {Analysis,Interval,Market} from '@/lib/market-types';
 import type {MarketForecast} from '@/lib/forecast-types';
 import BattleScenarios,{type BattleMode} from './battle-scenarios';
 import {priceText} from './terminal-chart';
+import {evaluateSpotOrderFlow} from '@/lib/spot-order-flow';
+import {evaluateSpotArchiveCoverage} from '@/lib/spot-archive-coverage';
+import {evaluateSpotFlowDivergence} from '@/lib/spot-flow-divergence';
+import {evaluateSpotFlowForwardOutcomes} from '@/lib/spot-flow-forward-outcomes';
 
 interface Props {
   market:Market; symbol:string; interval:Interval; mode:BattleMode;
   currency:string;
   chartPrice:{price:number;kind:'realtime'|'public'|'candle'}|null;
   analysis:Analysis|null; forecast:MarketForecast|null;
+}
+interface SpotArchiveRow {
+  symbol:string;asOf:number;source:'Binance'|'OKX';
+  flow:{buy:number;sell:number;count:number;firstTime:number;lastTime:number;windowSeconds:60;limited:boolean;
+    buckets:{start:number;buy:number;sell:number}[];largest:{time:number;side:'buy'|'sell';amount:number;price:number}}|null;
+  book:{bid:number;ask:number;bestBid:number;bestAsk:number;bids:number;asks:number;bandBps:25;limited:boolean;observedAt:number}|null;
+  lastTrade:{id:string;time:number;price:number}|null;
 }
 function share(buy:number,sell:number) {
   return buy+sell>0?Math.round(1000*buy/(buy+sell))/10:null;
@@ -109,6 +120,20 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
   const enabled=supported&&(mode==='live'||mode==='unavailable');
   const [attempt,retry]=useState(0);
   const state=useBattleFeed(symbol,enabled,attempt);
+  const [archiveRows,setArchiveRows]=useState<SpotArchiveRow[]>([]);
+  const [archiveStatus,setArchiveStatus]=useState<'idle'|'loading'|'ready'|'empty'|'error'>('idle');
+  async function loadSpotArchive(){
+    if(!snapForArchive)return;
+    setArchiveStatus('loading');
+    try{
+      const query=new URLSearchParams({symbol,source:snapForArchive.source,before:String(Date.now()/1000+1),limit:'500'});
+      const response=await fetch('/api/spot-flow-history?'+query,{cache:'no-store'});
+      if(!response.ok)throw new Error('archive unavailable');
+      const result=await response.json() as {rows:SpotArchiveRow[]};
+      const rows=Array.isArray(result.rows)?result.rows:[];
+      setArchiveRows(rows);setArchiveStatus(rows.length?'ready':'empty');
+    }catch{setArchiveRows([]);setArchiveStatus('error');}
+  }
   const trade=enabled&&state.quote?.symbol===symbol?state.quote:null;
   const price=trade?.price??chartPrice?.price;
   function priceLabel(){
@@ -123,7 +148,14 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
     return t('最近K线价格','Last candle price');
   }
   const snap=enabled&&state.status==='ok'?state.data:undefined;
+  const snapForArchive=snap;
   const flow=snap?.flow,book=snap?.book;
+  const orderFlow=evaluateSpotOrderFlow(snap,Date.now()/1000);
+  const orderFlowLabel=orderFlow.state==='aligned'?t('成交与盘口同向','Flow and depth aligned'):orderFlow.state==='divergent'?t('成交与盘口背离','Flow-depth divergence'):orderFlow.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不可用','Unavailable');
+  const flowForecastAlignment=orderFlow.state!=='aligned'||forecast?.status!=='ready'?'unavailable':
+    orderFlow.direction===forecast.direction?'aligned':'conflict';
+  const flowForecastLabel=flowForecastAlignment==='aligned'?t('与本周期预判同向','Agrees with timeframe'):
+    flowForecastAlignment==='conflict'?t('与本周期预判冲突','Conflicts with timeframe'):t('暂不可比较','Not comparable');
   const battleActive=!!flow;
   useEffect(()=>{
     audio.setBattleActive(battleActive&&sound);
@@ -204,6 +236,76 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
           <small>{key==='bid'?t('买一','Best bid'):t('卖一','Best ask')} {priceText(key==='bid'?book.bestBid:book.bestAsk)} · {key==='bid'?book.bids:book.asks} {t('档','levels')}</small>
         </div>)}</div><p className="battle-caption">{book.limited?t('接口返回档位有限，以上为区间内已取得的挂单。','Depth is truncated. Totals include returned levels within the band.'):t('买卖中间价上下 0.25% 内的可见委托，挂单可随时撤销。','Visible orders within 0.25% of the midpoint. Orders may be cancelled.')}</p></>:
         <p className="battle-empty">{t('暂未取得同一来源的盘口快照。','Depth from the same venue is currently unavailable.')}</p>}
+      </section>}
+      {enabled&&<section className="battle-orderflow">
+        <div className="battle-section-head"><h3><Activity size={17}/>{t('真实现货资金力量','Spot order-flow confirmation')}</h3>
+          <b data-orderflow-state={orderFlow.state}>{orderFlowLabel}</b></div>
+        {orderFlow.state!=='unavailable'?<>
+          <div className="battle-orderflow-grid">
+            <div><span>{t('主动买入占比','Taker buy share')}</span><strong>{(orderFlow.takerBuyShare!*100).toFixed(1)}%</strong></div>
+            <div><span>{t('近价买盘深度占比','Near-price bid depth')}</span><strong>{(orderFlow.bidDepthShare!*100).toFixed(1)}%</strong></div>
+            <div><span>{t('买卖价差','Bid-ask spread')}</span><strong>{orderFlow.spreadBps!.toFixed(2)} bps</strong></div>
+            <div><span>{t('样本质量','Sample quality')}</span><strong>{orderFlow.sample==='partial'?t('部分样本','Partial'):t('完整样本','Complete')}</strong></div>
+            <div><span>{t('10秒分桶同向数','Aligned 10s buckets')}</span><strong>{orderFlow.directionalBuckets}/{orderFlow.totalBuckets}</strong></div>
+          </div>
+          <div className="battle-orderflow-alignment"><span>{t('吸收迹象（候选）','Absorption candidate')}</span><strong data-orderflow-state={orderFlow.absorption==='buyer_absorption'||orderFlow.absorption==='seller_absorption'?'conflict':'unavailable'}>{orderFlow.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):orderFlow.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):orderFlow.absorption==='none'?t('未发现明显迹象','No clear candidate'):t('数据不足','Insufficient data')}</strong></div>
+          <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
+        </>:<p className="battle-empty">{orderFlow.reason}</p>}
+        <div className="battle-orderflow-alignment"><span>{t('现货力量 vs 本周期预判','Spot flow vs timeframe outlook')}</span><strong data-orderflow-state={flowForecastAlignment}>{flowForecastLabel}</strong></div>
+        <button type="button" className="battle-archive-load" onClick={()=>void loadSpotArchive()} disabled={!snap||archiveStatus==='loading'}>
+          <RefreshCw size={14} className={archiveStatus==='loading'?'battle-archive-spin':''}/>
+          {archiveStatus==='loading'?t('读取历史快照…','Loading history…'):t('读取本机历史快照','Load local snapshots')}
+        </button>
+        {archiveStatus==='empty'&&<p className="battle-caption">{t('暂无已保存快照；请保持工作台运行一段时间后再查看。','No saved snapshots yet. Keep the workbench running to collect samples.')}</p>}
+        {archiveStatus==='error'&&<p className="battle-caption">{t('历史接口不可用；请更新并重启本机工作台。','History unavailable. Update and restart the local workbench.')}</p>}
+        {archiveRows.length>0&&(()=>{
+          const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:'USDT',source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
+          const coverage=evaluateSpotArchiveCoverage(archiveRows,{symbol,source:archiveRows[0].source,now:Date.now()/1000,cadenceSeconds:5});
+          const divergence=coverage.state==='good'||coverage.state==='partial'
+            ?evaluateSpotFlowDivergence(archiveRows.map(row=>({
+              symbol:row.symbol,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade
+            })),{symbol,source:archiveRows[0].source,now:Date.now()/1000,maxGapSeconds:15})
+            :{state:'unavailable' as const,count:archiveRows.length,bullishCandidates:0,bearishCandidates:0,latest:null,candidates:[],reason:coverage.reason};
+          const forward=divergence.state==='ready'
+            ?evaluateSpotFlowForwardOutcomes(archiveRows.map(row=>({
+              symbol:row.symbol,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade
+            })),divergence.candidates,{symbol,source:archiveRows[0].source,now:Date.now()/1000,maxGapSeconds:15,dedupeSeconds:60})
+            :null;
+          const aligned=assessments.filter(item=>item.state==='aligned').length;
+          const divergent=assessments.filter(item=>item.state==='divergent').length;
+          const latest=assessments.at(-1);
+          const stateLabel=(item:typeof assessments[number])=>item.state==='aligned'?(item.direction==='long'?t('买方占优','Buy-side aligned'):t('卖方占优','Sell-side aligned')):item.state==='divergent'?t('成交盘口背离','Flow-depth divergence'):item.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不足','Unavailable');
+          return <div className="battle-archive-list" aria-live="polite">
+            <div className="battle-archive-summary"><div><span>{t('历史样本','Samples')}</span><strong>{assessments.length}</strong></div><div><span>{t('同向确认','Aligned')}</span><strong>{aligned}</strong></div><div><span>{t('成交盘口背离','Divergent')}</span><strong>{divergent}</strong></div></div>
+            <div className="battle-archive-summary" data-archive-quality={coverage.state}>
+              <div><span>{t('覆盖质量','Coverage')}</span><strong>{coverage.state==='good'?t('较完整','Good'):coverage.state==='partial'?t('有缺口','Gaps'):coverage.state==='sparse'?t('稀疏','Sparse'):coverage.state==='insufficient'?t('样本不足','Insufficient'):t('不可用','Unavailable')}</strong></div>
+              <div><span>{t('采样覆盖率','Coverage ratio')}</span><strong>{coverage.coveragePct===null?'—':coverage.coveragePct.toFixed(1)+'%'}</strong></div>
+              <div><span>{t('最大间隔','Max gap')}</span><strong>{coverage.maxGapSeconds===null?'—':coverage.maxGapSeconds.toFixed(1)+'s'}</strong></div>
+            </div>
+            <div className="battle-archive-summary" data-archive-quality={divergence.state}>
+              <div><span>{t('价格-资金背离候选','Flow-price divergence')}</span><strong>{divergence.state==='ready'?t('可评估','Evaluated'):divergence.state==='insufficient'?t('样本不足','Insufficient'):t('不可用','Unavailable')}</strong></div>
+              <div><span>{t('买方吸收候选','Buyer-side candidates')}</span><strong>{divergence.bullishCandidates}</strong></div>
+              <div><span>{t('卖方吸收候选','Seller-side candidates')}</span><strong>{divergence.bearishCandidates}</strong></div>
+            </div>
+            {forward&&<div className="battle-archive-summary" data-archive-quality={forward.state}>
+              {forward.horizons.map(item=><div key={item.horizonSeconds}>
+                <span>{item.horizonSeconds/60}{t('分钟后','m forward')}</span>
+                <strong>{item.meanReturnPct===null?(item.eligible?t('样本不足','More samples needed'):t('待观察','Pending')):((item.meanReturnPct>0?'+':'')+item.meanReturnPct.toFixed(3)+'%')}</strong>
+                <small>{t('样本','n')} {item.eligible} · {t('原始正向','raw positive')} {item.positive} · {t('待观察','pending')} {item.pending} · MFE {item.meanMfePct===null?t('样本不足','Insufficient'):item.meanMfePct.toFixed(3)+'%'} / MAE {item.meanMaePct===null?t('样本不足','Insufficient'):item.meanMaePct.toFixed(3)+'%'}</small>
+                <small>{item.meanNetReturnPct===null?t('净值未计算：尚未提供手续费、点差和滑点参数','Net unavailable: fee, spread and slippage assumptions not provided'):t('成本后均值','Net mean')+' '+item.meanNetReturnPct.toFixed(3)+'% · '+t('成本','cost')+' '+item.roundTripCostBps+' bps'}</small>
+                {item.regimeBreakdown.some(group=>group.eligible>0)&&<small>{t('市场状态拆分','Regime split')}: {item.regimeBreakdown.filter(group=>group.eligible>0).map(group=>(group.regime==='trend_up'?'上行趋势':group.regime==='trend_down'?'下行趋势':group.regime==='range'?'震荡':group.regime==='high_volatility'?'高波动':'未知')+' n='+group.eligible+' '+(group.meanReturnPct===null?'样本不足':((group.meanReturnPct>0?'+':'')+group.meanReturnPct.toFixed(3)+'%'))).join(' · ')}</small>}
+              </div>)}
+            </div>}
+            {forward&&<p className="battle-caption">{forward.reason}{forward.horizons.some(item=>item.eligible)?' · '+t('MFE/MAE 为采样价格极值，不是逐笔真实路径','MFE/MAE use sampled prices, not full tick paths'):''}</p>}
+            <p className="battle-caption">{divergence.reason}{divergence.latest?' · '+when(divergence.latest.asOf)+' · '+(divergence.latest.direction==='bullish'?t('疑似买方吸收','Possible buyer absorption'):t('疑似卖方吸收','Possible seller absorption'))+' · '+divergence.latest.priceChangePct.toFixed(3)+'% · '+(divergence.latest.takerBuyShare*100).toFixed(1)+'% '+t('主动买入','taker buy')+' · '+t('市场状态','Regime')+' '+(divergence.latest.regime==='trend_up'?'上行趋势':divergence.latest.regime==='trend_down'?'下行趋势':divergence.latest.regime==='range'?'震荡':divergence.latest.regime==='high_volatility'?'高波动':'未知'):''}</p>
+            <p className="battle-caption">{coverage.reason} · {t('中位采样间隔','Median interval')}: {coverage.medianIntervalSeconds===null?'—':coverage.medianIntervalSeconds.toFixed(1)+'s'} · {t('估算缺失采样点','Estimated missing slots')}: {coverage.missingSlots} · {t('部分样本数','Partial samples')}: {coverage.limitedCount} · {t('最新样本距今','Latest sample age')}: {coverage.latestAgeSeconds===null?'—':coverage.latestAgeSeconds.toFixed(1)+'s'}</p>
+            {latest&&<p className="battle-caption">{t('最新回放判定','Latest replay assessment')}: {stateLabel(latest)} · {latest.directionalBuckets}/{latest.totalBuckets} {t('分桶同向','buckets aligned')} · {latest.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):latest.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):latest.absorption==='none'?t('无明显吸收候选','No clear absorption candidate'):t('吸收数据不足','Absorption unavailable')}</p>}
+            <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('回放状态','Replay')}</span></div>
+            {assessments.slice(-8).reverse().map((item,index)=>{const row=archiveRows[archiveRows.length-1-index];return <div className="battle-archive-row" key={row.source+row.asOf}><time>{when(row.asOf)}</time><strong>{item.takerBuyShare===null?'—':(item.takerBuyShare*100).toFixed(1)+'%'}</strong><strong data-orderflow-state={item.state}>{stateLabel(item)}</strong></div>;})}
+            <p className="battle-caption">{t('使用与实时面板相同的判定器逐条重算；这是历史快照状态统计，不是策略胜率或收益率。','Each snapshot is reevaluated with the same live evaluator. These are historical state counts, not strategy win rate or returns.')}</p>
+          </div>;
+        })()}
+        <p className="battle-caption">{t('现货逐笔主动成交与 ±0.25% 可见盘口；不代表永续合约资金流，挂单可能撤销。','Spot taker prints and visible depth within ±0.25%; not perpetuals flow, and displayed orders can be cancelled.')}</p>
       </section>}
       <section className="battle-structure">
         <div className="battle-section-head"><h3>{interval} · {t('K线依据','Candle evidence')}</h3>

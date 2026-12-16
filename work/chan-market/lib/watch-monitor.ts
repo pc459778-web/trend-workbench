@@ -4,6 +4,7 @@ import type { MarketForecast } from './forecast-types';
 import { analyze } from './chan.ts';
 import { availableForecastCandles, buildForecast, marketSnapshotCutoff } from './forecast.ts';
 import { getFeedHealth, type FeedHealth } from './feed-health.ts';
+import { latestHistoryGap } from './history-gaps.ts';
 import { higherInterval } from './timeframe-context.ts';
 import { deriveHigherFromPrimary } from './higher-from-primary.ts';
 
@@ -61,6 +62,8 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const at=now(),asOf=marketSnapshotCutoff(data.asOf,at);
       const snapshot={...data,candles:availableForecastCandles(data.candles,context,asOf)};
       if(!snapshot.candles.length)throw new Error('截至行情获取时间，没有可用K线');
+      const gap=latestHistoryGap(snapshot);
+      if(gap)throw new Error(`K线历史存在缺口：${new Date(gap.after*1000).toISOString()} 至 ${new Date(gap.before*1000).toISOString()}，暂停该币种信号。`);
       const health=getFeedHealth(snapshot,{nowMs:at,lastSuccessAtMs:at});
       // Match the main chart's history depth. A complete same-source parent can
       // be derived without a second request; short or incomplete coverage stays unavailable.

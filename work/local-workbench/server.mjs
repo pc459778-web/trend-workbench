@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
+import { createSpotFlowArchive } from './spot-flow-archive.mjs';
+import { fetchBinanceOpenInterestHistory, fetchOkxOpenInterestHistory, fetchBinanceFundingHistory, fetchOkxFundingHistory, fetchBinanceGlobalLongShortRatio, fetchOkxLongShortRatio, parsePerpetualApiRequest } from './perpetual-data.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -34,6 +36,12 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const windows=new Set();
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
+const spotFlowArchive=createSpotFlowArchive();
+async function readJsonBody(req,maxBytes=8192){
+  const chunks=[];let size=0;
+  for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new MarketError('请求内容过大。',413);chunks.push(chunk);}
+  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new MarketError('JSON 请求内容无效。',400);}
+}
 let exitTimer;
 function shutdown(){
   console.log('No workbench windows remain. Stopping local service.');
@@ -52,7 +60,7 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Read-only endpoint'});
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&req.url?.startsWith('/api/spot-flow-snapshot')))return json(res,405,{error:'Read-only endpoint'});
   try{
     const url=new URL(req.url||'/',origin);
     if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:true});
@@ -72,7 +80,38 @@ const server=http.createServer(async(req,res)=>{
       const market=parseSearchMarket(url.searchParams.get('market'));
       return json(res,200,await marketRequest(()=>searchInstruments(market,q)));
     }
+    if(url.pathname==='/api/perpetual/open-interest'||url.pathname==='/api/perpetual/funding-history'){
+      const parsed=parsePerpetualApiRequest(url.pathname,url.searchParams);
+      if(!parsed.request)throw new MarketError(parsed.error.message,parsed.error.status);
+      const request=parsed.request,options={instrumentId:request.instrumentId,limit:request.limit,asOf:Math.floor(Date.now()/1000),signal:AbortSignal.timeout(12000)};
+      if(request.kind==='open-interest'){
+        const load=request.venue==='Binance'?fetchBinanceOpenInterestHistory:fetchOkxOpenInterestHistory;
+        return json(res,200,await marketRequest(()=>load({...options,period:request.period})));
+      }
+      if(request.kind==='long-short-ratio'){
+        const load=request.venue==='Binance'?fetchBinanceGlobalLongShortRatio:fetchOkxLongShortRatio;
+        const ratioOptions={...options,period:request.period,series:request.series};
+        const ratioData=await marketRequest(()=>load(ratioOptions));
+        return json(res,200,ratioData);
+      }
+      const load=request.venue==='Binance'?fetchBinanceFundingHistory:fetchOkxFundingHistory;
+      return json(res,200,await marketRequest(()=>load(options)));
+    }
     if(url.pathname==='/api/live-quote')return json(res,200,await marketRequest(()=>getWorkbenchLiveQuote(url.searchParams)));
+    if(url.pathname==='/api/spot-flow-snapshot'){
+      if(req.method!=='POST')return json(res,405,{error:'POST required'});
+      if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return json(res,415,{error:'JSON required'});
+      const input=await readJsonBody(req);
+      return json(res,200,spotFlowArchive.append(input));
+    }
+    if(url.pathname==='/api/spot-flow-history'){
+      if(req.method!=='GET')return json(res,405,{error:'GET required'});
+      const beforeValue=url.searchParams.get('before');
+      const before=beforeValue===null?NaN:Number(beforeValue);
+      const limit=Number(url.searchParams.get('limit')||'200');
+      const result=spotFlowArchive.read({symbol:url.searchParams.get('symbol'),source:url.searchParams.get('source'),before,limit});
+      return json(res,result.reason==='invalid_query'?400:200,result);
+    }
     if(url.pathname==='/api/battle'){
       try{return json(res,200,await marketRequest(()=>getBattleTape(url.searchParams)));}
       catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}

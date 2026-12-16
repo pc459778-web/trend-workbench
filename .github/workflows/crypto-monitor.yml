@@ -1,0 +1,83 @@
+name: Trend Workbench multi-coin monitor
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      test_push:
+        description: '仅发送一条手机测试通知，不扫描市场'
+        required: false
+        type: boolean
+        default: false
+      initialize_state:
+        description: '仅在没有恢复到任何去重缓存时，明确批准初始化空状态'
+        required: false
+        type: boolean
+        default: false
+      reset_state:
+        description: '危险操作：明确清空去重历史以恢复损坏状态；本次不扫描、不发市场提醒'
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: trend-workbench-crypto-monitor
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+      - name: Restore signal de-duplication state
+        id: restore-state
+        if: ${{ !inputs.test_push && !inputs.reset_state }}
+        uses: actions/cache/restore@v4
+        with:
+          path: work/chan-market/monitor-state.json
+          # The restore key is intentionally a non-existent sentinel. The
+          # prefix restore selects the latest saved state snapshot; save uses
+          # the content hash below so unchanged state does not create a cache
+          # entry every five minutes.
+          key: trend-monitor-state-current
+          restore-keys: |
+            trend-monitor-state-
+      # Initialize only when no cache was restored; never overwrite existing history.
+      - name: Initialize empty signal state
+        if: ${{ !inputs.test_push && !inputs.reset_state && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
+        run: printf '%s\n' '{"sent":[]}' > work/chan-market/monitor-state.json
+      # Explicit recovery path for a known-corrupt or deliberately discarded cache.
+      # The unique generation marker guarantees a fresh immutable cache key.
+      - name: Reset signal state with a new generation
+        if: ${{ !inputs.test_push && inputs.reset_state }}
+        env:
+          STATE_GENERATION: ${{ github.run_id }}
+        run: printf '{"sent":[],"generation":"%s"}\n' "$STATE_GENERATION" > work/chan-market/monitor-state.json
+      # The monitor and phone-test entrypoints use only Node.js built-ins
+      # and local TypeScript modules; Node 24 strips types without npm install.
+      - name: Send manual phone test notification
+        if: ${{ inputs.test_push }}
+        working-directory: work/chan-market
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        run: node --experimental-strip-types scripts/test-phone-push.ts
+      - name: Scan multiple crypto markets
+        if: ${{ !inputs.test_push && !inputs.initialize_state && !inputs.reset_state }}
+        working-directory: work/chan-market
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS }}
+          MONITOR_STATE: monitor-state.json
+        run: node --experimental-strip-types scripts/crypto-monitor.ts
+      # Save even when scanning fails: a prior symbol may already have delivered
+      # a notification and committed its de-duplication ID to the local state.
+      - name: Save signal de-duplication state
+        if: ${{ !cancelled() && !inputs.test_push && hashFiles('work/chan-market/monitor-state.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: work/chan-market/monitor-state.json
+          key: trend-monitor-state-${{ hashFiles('work/chan-market/monitor-state.json') }}
