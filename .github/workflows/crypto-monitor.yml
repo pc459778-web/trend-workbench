@@ -34,7 +34,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: work/chan-market/monitor-state.json
-          key: trend-monitor-state-${{ github.run_id }}
+          # The restore key is intentionally a non-existent sentinel. The
+          # prefix restore selects the latest saved state snapshot; save uses
+          # the content hash below so unchanged state does not create a cache
+          # entry every five minutes.
+          key: trend-monitor-state-current
           restore-keys: |
             trend-monitor-state-
       # Initialize only the de-duplication file on explicit approval; do not scan
@@ -65,4 +69,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: work/chan-market/monitor-state.json
-          key: trend-monitor-state-${{ github.run_id }}
+          key: trend-monitor-state-${{ hashFiles('work/chan-market/monitor-state.json') }}
