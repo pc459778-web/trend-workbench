@@ -1,0 +1,61 @@
+# Perpetual derivatives market-data source research
+
+Research date: 2026-12-16
+
+Scope: public, read-only market data for short-term futures research. No account credentials, wallet connection, trading endpoints, or order placement are required for the public endpoints below.
+
+## Findings
+
+### Binance USDⓈ-M Futures
+
+| Evidence | Endpoint | Availability and limits | Design implication |
+|---|---|---|---|
+| Current open interest | `GET /fapi/v1/openInterest?symbol=...` | Public market-data endpoint; one current snapshot with symbol, openInterest and server time. | Useful for a current snapshot only. It is not a historical series and must not be differenced against an unrelated/stale observation. |
+| Historical open-interest statistics | `GET /futures/data/openInterestHist` | Public; periods include 5m, 15m, 30m, 1h, 2h, 4h, 6h, 12h and 1d; max 500 rows; only latest one month; intervals with no trades may be omitted. | Suitable for short-window research, but missing rows are real gaps. Do not interpolate or convert missing records to zero. |
+| Funding history | `GET /fapi/v1/fundingRate` | Public; up to 1,000 rows; time-window pagination; ascending response. | Can reconstruct settlement history, but funding is a discrete settlement series, not a continuously sampled rate. Respect each fundingTime and rateType. |
+| Current funding / mark context | `GET /fapi/v1/premiumIndex` | Public current premium-index response includes mark/index price, last funding rate, next funding time and server time. | Label as current/forecast context; do not treat it as settled historical funding. |
+| Liquidation evidence | Public liquidation-feed coverage not established in this review. The documented `forceOrders` endpoints surfaced are account/user-data history, not a complete public market liquidation tape. | Do not build a market-wide liquidation-flow feature from account force-order history. | Mark unavailable until a public, exchange-documented feed with coverage semantics is verified. |
+
+Primary documentation:
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Open-Interest-Statistics
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Get-Funding-Rate-History
+- https://developers.binance.com/docs/derivatives/usds-margined-futures/market-data/rest-api/Mark-Price
+
+### OKX
+
+| Evidence | Endpoint | Availability and limits | Design implication |
+|---|---|---|---|
+| Current open interest | `GET /api/v5/public/open-interest` | Public; current snapshot by instrument type / instrument ID. | Snapshot only; timestamp and instrument identity must be retained. |
+| Historical contract open interest | `GET /api/v5/rubik/stat/contracts/open-interest-history` | Public; latest 1,440 entries; max 100 per request; periods include 5m, 15m, 30m, 1H, 2H and 4H, plus longer periods. | Useful for short-term OI history, but pagination is bounded by the latest 1,440 records. Retain the exact period and units (contracts, coin, USD). |
+| Funding history | `GET /api/v5/public/funding-rate-history` | Public; up to three months; max 400 rows per request; supports before/after pagination. Response includes predicted fundingRate and realizedRate. | Store predicted and realized rates separately. Use realizedRate for historical settlement evaluation; never substitute a predicted rate for a settled value. |
+| Liquidation events | Public WebSocket `liquidation-orders` channel for SWAP/FUTURES/MARGIN/OPTION. | Documentation explicitly says recent liquidation orders do not represent the total number of OKX liquidations. No historical REST backfill was established in this review. | Treat as partial event observations only; gaps, reconnects and exchange coverage must be visible. Never label event counts as total market liquidations. |
+
+Primary documentation:
+- https://www.okx.com/docs-v5/en/#public-data-rest-api-get-open-interest
+- https://www.okx.com/docs-v5/en/#trading-statistics-rest-api-get-contract-open-interest-history
+- https://www.okx.com/docs-v5/en/#public-data-rest-api-get-funding-rate-history
+- https://www.okx.com/docs-v5/en/#websocket-api-public-channel-liquidation-orders-channel
+
+## Cross-exchange data contract requirements
+
+Before adding an adapter, normalize only after preserving raw exchange identity and units:
+
+- `venue`: Binance or OKX; never merge raw OI, funding, or liquidation values across venues without an explicit aggregation methodology.
+- `instrumentId`: exact perpetual contract identifier (for example, Binance `BTCUSDT` versus OKX `BTC-USDT-SWAP`); never assume symbols are interchangeable.
+- `metric`: `open_interest`, `funding_rate`, or `liquidation_event`.
+- `value` and `unit`: preserve native contract/coin/USD units and rate representation.
+- `observedAt` / `periodEnd`: distinguish server observation time from bar/settlement time.
+- `sourcePeriod`, `isSettled`, `coverage`, `limited`, `warnings`: explicit metadata for sampling and gaps.
+
+Fail closed on malformed, stale, future, out-of-order, mixed-instrument, mixed-venue, or missing data. Missing intervals remain gaps, not zero. Funding is a settlement event series; OI is a position stock, not directional flow by itself. A rise in OI does not identify whether new positions are net long or net short. Liquidation feeds are venue-specific and may be partial.
+
+## Recommended implementation order
+
+1. Add a read-only OKX OI-history adapter first: documented 5m+ series, timestamped and unit-labelled. Validate pagination, maximum history, sparse intervals, and instrument mapping.
+2. Add Binance OI-history as a second independent adapter: explicitly cap expectations to one month / 500 records and preserve omitted no-trade intervals as gaps.
+3. Add funding history for both venues, with separate predicted and realized fields and variable settlement interval handling.
+4. Do not implement a cross-venue liquidation score yet. First build a reconnect-aware OKX event recorder and display its partial-coverage status; Binance public total-market coverage remains unverified here.
+5. Backtest each feature as incremental evidence against price/volume-only baselines. Do not double-count OI, funding and price effects, and do not convert a raw score into win probability.
+
+All of the above is source capability research, not confirmation that the app has connected to these feeds or that a strategy has predictive edge.
