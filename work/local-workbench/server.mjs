@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, scanBinanceUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
+import { analyzeConsensus } from './ai-consensus.mjs';
+import { loadModelAgents } from './ai-config.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -33,6 +35,32 @@ let port,origin;
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ico':'image/x-icon','.png':'image/png','.json':'application/json; charset=utf-8','.wav':'audio/wav','.txt':'text/plain; charset=utf-8'};
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const windows=new Set();
+let lastAiRequestAt=0;
+async function readJsonBody(req,maxBytes=8192){
+  let body='',size=0;
+  for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new MarketError('请求内容过大。',413);body+=chunk.toString('utf8');}
+  try{return JSON.parse(body||'{}');}catch{throw new MarketError('请求必须是有效JSON。',400);}
+}
+function urlPath(req){try{return new URL(req.url||'/',origin||'http://127.0.0.1').pathname;}catch{return '';}}
+function percentile(values,p){const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.min(sorted.length-1,Math.max(0,Math.floor((sorted.length-1)*p)))];}
+function buildAiEvidence(data,perpetual){
+  const candles=data.candles.filter(c=>c.closed!==false&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  if(candles.length<30)throw new MarketError('有效已收盘K线不足30根，暂不进行大模型研判。',422);
+  const last=candles.at(-1),recent=candles.slice(-20),prior=candles.slice(-50,-20);
+  const highs=recent.map(c=>c.high),lows=recent.map(c=>c.low),closes=candles.slice(-21).map(c=>c.close);
+  const returns=closes.slice(1).map((v,i)=>(v/closes[i]-1)*100);
+  const avg=(a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+  const recentVol=avg(recent.map(c=>c.volume)),priorVol=avg(prior.map(c=>c.volume));
+  const support=percentile(lows,.15),resistance=percentile(highs,.85);
+  const technicalEvidence=[
+    `最近20根已收盘K线区间支撑参考=${support}，压力参考=${resistance}（分位数估算，不是保证有效的价位）`,
+    `最近20根收盘价变化=${((last.close/recent[0].close-1)*100).toFixed(3)}%`,
+    `最近20根平均成交量=${recentVol}；此前30根平均成交量=${priorVol}；量能比=${priorVol>0?(recentVol/priorVol).toFixed(3):'不可用'}`,
+    `最近20根单根收益率均值=${avg(returns).toFixed(4)}%；收益率样本数=${returns.length}`,
+    `最近20根最高价=${Math.max(...highs)}；最低价=${Math.min(...lows)}`,
+  ];
+  return {symbol:data.instrument.symbol,timeframe:data.interval,asOf:Date.parse(data.asOf)||Date.now(),snapshot:{market:'crypto',source:data.source,delayNotice:data.delayNotice,lastCandle:{time:last.time,open:last.open,high:last.high,low:last.low,close:last.close,volume:last.volume},candlesUsed:candles.length,supportReference:support,resistanceReference:resistance,perpetual:perpetual??null,warnings:[...data.warnings,...(perpetual?.warnings??[])]},technicalEvidence};
+}
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 let exitTimer;
 function shutdown(){
@@ -52,7 +80,7 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Read-only endpoint'});
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&urlPath(req)==='/api/ai-consensus'))return json(res,405,{error:'Method not allowed'});
   try{
     const url=new URL(req.url||'/',origin);
     if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:true});
@@ -65,6 +93,27 @@ const server=http.createServer(async(req,res)=>{
       const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);
       res.on('close',()=>{clearInterval(heartbeat);windows.delete(res);if(!windows.size)scheduleExit(5000);});
       return;
+    }
+    if(url.pathname==='/api/ai-consensus'){
+      if(req.method!=='POST')return json(res,405,{error:'POST required'});
+      if(Date.now()-lastAiRequestAt<10000)return json(res,429,{error:'大模型研判请求过于频繁，请稍后再试。'});
+      lastAiRequestAt=Date.now();
+      const body=await readJsonBody(req);
+      const symbol=typeof body.symbol==='string'?body.symbol.trim().toUpperCase():'';
+      const interval=typeof body.interval==='string'?body.interval:'15m';
+      if(!/^[A-Z0-9]{4,30}$/.test(symbol)||!symbol.endsWith('USDT'))throw new MarketError('目前大模型研判仅支持USDT加密交易对。',400);
+      if(!['5m','15m','1h','4h'].includes(interval))throw new MarketError('研判周期仅支持5m、15m、1h、4h。',400);
+      const {agents,warnings}=loadModelAgents();
+      if(agents.length<3)return json(res,503,{error:'可用分析模型不足3个。请在本机环境变量配置模型与API Key。',configuredModels:agents.length,warnings});
+      const marketData=await marketRequest(()=>getCandles('crypto',symbol,interval,220));
+      let perpetual=null;
+      if(interval==='5m'||interval==='15m'){
+        try{perpetual=await marketRequest(()=>getPerpetualMetrics(new URLSearchParams({symbol,interval})));}
+        catch(error){perpetual={status:'unavailable',warnings:[error instanceof Error?error.message:'合约能量数据暂不可用。']};}
+      }
+      const evidence=buildAiEvidence(marketData,perpetual);
+      const result=await analyzeConsensus(evidence,agents,{minAnalysts:3,minConfidence:68});
+      return json(res,200,{...result,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
     }
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
