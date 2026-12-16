@@ -44,7 +44,7 @@ async function readJsonBody(req,maxBytes=8192){
 function urlPath(req){try{return new URL(req.url||'/',origin||'http://127.0.0.1').pathname;}catch{return '';}}
 function percentile(values,p){const sorted=[...values].sort((a,b)=>a-b);return sorted[Math.min(sorted.length-1,Math.max(0,Math.floor((sorted.length-1)*p)))];}
 function buildAiEvidence(data,perpetual){
-  const candles=data.candles.filter(c=>c.closed!==false&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  const candles=data.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
   if(candles.length<30)throw new MarketError('有效已收盘K线不足30根，暂不进行大模型研判。',422);
   const last=candles.at(-1),recent=candles.slice(-20),prior=candles.slice(-50,-20);
   const highs=recent.map(c=>c.high),lows=recent.map(c=>c.low),closes=candles.slice(-21).map(c=>c.close);
