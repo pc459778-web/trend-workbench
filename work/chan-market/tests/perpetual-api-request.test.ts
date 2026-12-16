@@ -29,3 +29,12 @@ test('rejects unknown route',()=>{
  const result=parsePerpetualApiRequest('/api/perpetual/nope',new URLSearchParams());
  assert.equal(result.request,null);assert.equal(result.error?.status,404);
 });
+
+test('accepts public long-short ratio routes with exchange-specific series permissions',()=>{
+ const binance=parsePerpetualApiRequest('/api/perpetual/long-short-ratio',new URLSearchParams({venue:'Binance',instrumentId:'BTCUSDT',period:'5m',limit:'100'}));
+ assert.equal(binance.request?.kind,'long-short-ratio');
+ const okx=parsePerpetualApiRequest('/api/perpetual/long-short-ratio',new URLSearchParams({venue:'OKX',instrumentId:'BTC-USDT-SWAP',period:'1H',series:'top-positions',limit:'100'}));
+ assert.equal(okx.request?.kind,'long-short-ratio');
+ const privateTop=parsePerpetualApiRequest('/api/perpetual/long-short-ratio',new URLSearchParams({venue:'Binance',instrumentId:'BTCUSDT',series:'top-accounts'}));
+ assert.equal(privateTop.request,null);assert.equal(privateTop.error?.status,403);
+});
