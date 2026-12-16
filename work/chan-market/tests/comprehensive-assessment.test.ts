@@ -10,6 +10,7 @@ const candles = (n:number):Candle[] => Array.from({length:n},(_,i)=>{
 });
 const prepared = (bars:Candle[]):Analysis => {
   const result=analyze(bars);
+  result.input={market:'crypto',interval:'1h',count:bars.length,firstTime:bars[0]?.time??null,lastBar:bars.at(-1)??null};
   result.bias.long=90;result.bias.short=10;
   result.scenarios=[{side:'long',title:'up',trigger:'break',invalidation:'跌破已确认结构低点',target:'前高',points:[]}];
   result.confluence={
@@ -49,7 +50,7 @@ test('higher timeframe conflict raises risk and invalidation is exposed',()=>{
   const bars=candles(100), analysis=prepared(bars);
   const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
   assert.equal(result.decision,'LONG');
-  assert.equal(result.risk,'MEDIUM');
+  assert.equal(result.risk,'HIGH');
   assert.ok(result.riskReasons.some(x=>x.includes('高周期方向冲突')));
   assert.ok(result.invalidations.some(x=>x.side==='long'&&x.condition==='跌破已确认结构低点'));
 });
