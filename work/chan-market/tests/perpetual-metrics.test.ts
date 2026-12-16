@@ -73,16 +73,55 @@ test('rejects mismatched symbols and malformed taker volumes from upstream paylo
 });
 
 
-test('OKX maps USDT-SWAP public endpoints but never fabricates taker flow or candle-aligned OI',async()=>{
+test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and funding',async()=>{
   const calls:string[]=[];
+  const t1=now-600000,t2=now-300000,t3=now;
   const reader=createOkxPerpetualMetricsReader(async url=>{
     calls.push(url);
     if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
-      [String(now-600000),'100','101','99','100.5','20','20','2010','1'],
-      [String(now-300000),'100','101','99','100.5','20','20','2010','0'],
+      [String(t3),'100','101','99','100.5','20','20','2010','0'],
+      [String(t2),'100','101','99','100.5','20','20','2010','1'],
+      [String(t1),'99','101','98','100','18','18','1800','1'],
     ]}));
-    if(url.includes('/public/open-interest'))return new Response(JSON.stringify({code:'0',data:[
-      {instType:'SWAP',instId:'BTC-USDT-SWAP',oi:'1000',oiCcy:'1',oiUsd:'100000',ts:String(now)},
+    if(url.includes('/taker-volume-contract'))return new Response(JSON.stringify({code:'0',data:[
+      [String(t2),'8','12'],[String(t1),'6','14'],[String(t3),'100','200'],
+    ]}));
+    if(url.includes('/open-interest-history'))return new Response(JSON.stringify({code:'0',data:[
+      [String(t2),'1000','1','101000'],[String(t1),'900','0.9','90000'],[String(t3),'5000','5','500000'],
+    ]}));
+    if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
+      {instId:'BTC-USDT-SWAP',fundingRate:'0.0002',nextFundingTime:String(now+3600000)},
+    ]}));
+    throw new Error('unexpected endpoint '+url);
+  },()=>now);
+  const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
+  assert.equal(result.venue,'OKX USDT-SWAP');
+  assert.equal(result.status,'ready');
+  assert.equal(result.flow.length,2);
+  assert.equal(result.flow[0].takerSellBase,6);
+  assert.equal(result.flow[0].takerBuyBase,14);
+  assert.equal(result.openInterest.length,2);
+  assert.equal(result.openInterest[0].openInterestUsd,90000);
+  assert.equal(result.openInterest[0].timestampBasis,'candle_open');
+  assert.equal(result.fundingRate,0.0002);
+  assert.equal(result.nextFundingTime,now+3600000);
+  assert.ok(calls.some(url=>url.includes('unit=0')));
+  assert.ok(calls.some(url=>url.includes('period=5m')));
+  assert.ok(calls.every(url=>url.startsWith('https://openapi.okx.com/')));
+});
+
+test('OKX drops unconfirmed and timestamp-mismatched flow/OI rows rather than shifting them to adjacent candles',async()=>{
+  const t1=now-600000,t2=now-300000;
+  const reader=createOkxPerpetualMetricsReader(async url=>{
+    if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
+      [String(t2),'100','101','99','100.5','20','20','2010','1'],
+      [String(t1),'99','101','98','100','18','18','1800','1'],
+    ]}));
+    if(url.includes('/taker-volume-contract'))return new Response(JSON.stringify({code:'0',data:[
+      [String(t1+60000),'8','12'],[String(t2),'8','12'],
+    ]}));
+    if(url.includes('/open-interest-history'))return new Response(JSON.stringify({code:'0',data:[
+      [String(t1+60000),'1000','1','100000'],[String(t2),'1100','1.1','110000'],
     ]}));
     if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
       {instId:'BTC-USDT-SWAP',fundingRate:'0.0002',nextFundingTime:String(now+3600000)},
@@ -90,31 +129,30 @@ test('OKX maps USDT-SWAP public endpoints but never fabricates taker flow or can
     throw new Error('unexpected endpoint');
   },()=>now);
   const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
-  assert.equal(result.venue,'OKX USDT-SWAP');
   assert.equal(result.status,'partial');
-  assert.equal(result.flow.length,0);
-  assert.equal(result.openInterest.length,0);
-  assert.equal(result.fundingRate,0.0002);
-  assert.equal(result.nextFundingTime,now+3600000);
-  assert.ok(result.warnings.some(x=>x.includes('主动买卖流保持缺失')));
-  assert.ok(result.warnings.some(x=>x.includes('历史序列')));
-  assert.ok(calls.some(url=>url.includes('instId=BTC-USDT-SWAP')));
+  assert.equal(result.flow.length,1);
+  assert.equal(result.flow[0].time,t2/1000);
+  assert.equal(result.openInterest.length,1);
+  assert.equal(result.openInterest[0].time,t2/1000);
+  assert.ok(result.warnings.some(x=>x.includes('至少两根已收盘K线')));
 });
 
-test('OKX missing derivative endpoints degrade independently and preserve unknown evidence',async()=>{
+test('OKX endpoint failures degrade independently without fabricating flow or OI',async()=>{
   const reader=createOkxPerpetualMetricsReader(async url=>{
     if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[]}));
-    if(url.includes('/public/open-interest'))return new Response('offline',{status:503});
+    if(url.includes('/taker-volume-contract'))return new Response('offline',{status:503});
+    if(url.includes('/open-interest-history'))return new Response(JSON.stringify({code:'50011',msg:'rate limited',data:[]}));
     if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'50011',msg:'rate limited',data:[]}));
     throw new Error('unexpected endpoint');
   },()=>now);
   const result=await reader(new URLSearchParams({symbol:'ETHUSDT',interval:'15m'}));
-  assert.equal(result.status,'partial');
+  assert.equal(result.status,'unavailable');
   assert.equal(result.flow.length,0);
   assert.equal(result.openInterest.length,0);
   assert.equal(result.fundingRate,null);
   assert.ok(result.warnings.some(x=>x.includes('confirm=1')));
-  assert.ok(result.warnings.some(x=>x.includes('OI快照暂不可用')));
+  assert.ok(result.warnings.some(x=>x.includes('主动买卖量历史暂不可用')));
+  assert.ok(result.warnings.some(x=>x.includes('OI历史暂不可用')));
   assert.ok(result.warnings.some(x=>x.includes('资金费率暂不可用')));
 });
 
