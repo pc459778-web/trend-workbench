@@ -38,6 +38,7 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   assert.ok(signal.score<100&&signal.score>0);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
+  assert.equal(signal.entryStatus,'observe');
   assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
   assert.ok(signal.warnings.some(x=>x.includes('未识别到当前及高周期上方多次确认的压力区域')));
 });
@@ -52,6 +53,7 @@ test('uses confirmed higher-timeframe resistance when local resistance is unavai
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[{interval:'1h',candles:higher}]});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
+  assert.equal(signal.entryStatus,'waiting');
   assert.equal(signal.nearestResistance?.timeframe,'1h');
   assert.equal(signal.nearestResistance?.touches,4);
   assert.ok(signal.roomToOpposingZoneR!==null&&signal.roomToOpposingZoneR!>1.5);
@@ -65,6 +67,16 @@ test('reports neutral timeframe separately instead of treating it as direction c
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
   assert.ok(signal.warnings.some(x=>x.includes('高周期15m方向尚未明确')));
+});
+
+test('does not mark a candidate ready with only one aligned higher timeframe',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.entryStatus,'waiting');
+  assert.ok(signal.warnings.some(x=>x.includes('至少需要两个已确认且同向的高周期方向')));
 });
 
 test('filters a candidate when a higher timeframe conflicts',()=>{
