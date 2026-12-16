@@ -59,3 +59,14 @@ Fail closed on malformed, stale, future, out-of-order, mixed-instrument, mixed-v
 5. Backtest each feature as incremental evidence against price/volume-only baselines. Do not double-count OI, funding and price effects, and do not convert a raw score into win probability.
 
 All of the above is source capability research, not confirmation that the app has connected to these feeds or that a strategy has predictive edge.
+
+## Local OI/price context prototype
+
+A pure evaluator has been added at `work/chan-market/lib/perpetual-positioning.ts` with tests at `work/chan-market/tests/perpetual-positioning.test.ts`.
+
+- It accepts normalized USD-denominated OI observations and explicitly closed price candles.
+- Every observation must match the same venue, exact instrument ID, candle period-end timestamp and explicit interval cadence.
+- It rejects mixed venues/instruments, future or malformed data, non-monotonic records, missing OI periods and candle cadence gaps.
+- It reports four descriptive quadrants (price up/down × OI up/down) plus flat/unavailable.
+- The output deliberately does not say "new longs" or "new shorts": every open contract has both sides, and aggregate OI alone cannot identify directional positioning.
+- It is a library prototype only. No Binance/OKX adapter or UI connection has been made yet; source data remains unavailable to the live workbench until adapters are implemented and tested.
