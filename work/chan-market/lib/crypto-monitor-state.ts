@@ -1,5 +1,7 @@
 export interface CryptoMonitorState {
   sent: string[];
+  /** Unique generation marker used only for an explicit state reset. */
+  generation?: string;
 }
 
 export const MAX_CRYPTO_MONITOR_STATE_IDS = 2_000;
@@ -22,11 +24,13 @@ export function loadCryptoMonitorState(raw: string | null): CryptoMonitorState {
   if (!parsed || typeof parsed !== 'object' || !Array.isArray((parsed as { sent?: unknown }).sent)) {
     throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
   }
-  const ids = (parsed as { sent: unknown[] }).sent;
+  const value = parsed as { sent: unknown[]; generation?: unknown };
+  const ids = value.sent;
   if (ids.length > MAX_CRYPTO_MONITOR_STATE_IDS
     || !ids.every(id => typeof id === 'string' && id.length > 0 && id.length <= MAX_CRYPTO_MONITOR_ID_LENGTH)
-    || new Set(ids).size !== ids.length) {
+    || new Set(ids).size !== ids.length
+    || (value.generation !== undefined && (typeof value.generation !== 'string' || value.generation.length === 0 || value.generation.length > 128))) {
     throw new Error('监测去重状态文件格式无效；为避免重复提醒，本轮停止扫描。');
   }
-  return { sent: ids as string[] };
+  return { sent: ids as string[], ...(value.generation === undefined ? {} : { generation: value.generation as string }) };
 }
