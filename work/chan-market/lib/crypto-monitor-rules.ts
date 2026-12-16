@@ -23,8 +23,8 @@ export function isAlignedMonitorForecast(input: {
   direction: MonitorDirection;
   assessment?: {
     status?: string;
-    currentDirection?: string;
-    higherDirection?: string;
+    currentDirection?: string | null;
+    higherDirection?: string | null;
     higherAsOf?: number | string | null;
     asOf?: number | string | null;
   } | null;
