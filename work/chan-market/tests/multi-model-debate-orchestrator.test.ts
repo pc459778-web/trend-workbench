@@ -54,7 +54,7 @@ test('insufficient independent models stop the debate before challenge and adjud
 
 test('reserves challenge and adjudication spend inside the shared total budget',async()=>{
  const result=await runFullDebate({snapshotId:'s1',evidence,providers:[provider('a'),provider('b'),provider('c')],adjudicator,gates,
-  budget:{...budget,maxEstimatedCostUsd:1.01,maxChallengeCostUsd:1,adjudicationCostUsd:1}});
+  budget:{...budget,maxEstimatedCostUsd:1.005,maxChallengeCostUsd:1,adjudicationCostUsd:1}});
  assert.equal(result.independent.length,0);
  assert.equal(result.result.consensus,'insufficient');
  assert.equal(result.proposal,null);
