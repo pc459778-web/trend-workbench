@@ -6,7 +6,7 @@ type Venue='Binance'|'OKX';
 interface OiPoint {periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
 interface FundingPoint {settlementTime:number;predictedRate:number|null;realizedRate:number|null}
 interface LongShortPoint {periodTime:number;series:'global-accounts'|'top-accounts'|'top-positions';ratio:number;longShare:number|null;shortShare:number|null;shareBasis:'exchange_reported'|'derived_from_ratio'|'unavailable'}
-interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;period?:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number}
+interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;series?:LongShortPoint['series'];period?:string;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number}
 interface Props{symbol:string;interval:Interval;disabled?:boolean}
 function formatMoney(value:number){return value>=1e9?'$'+(value/1e9).toFixed(2)+'B':value>=1e6?'$'+(value/1e6).toFixed(2)+'M':'$'+value.toLocaleString(undefined,{maximumFractionDigits:0});}
 function formatRate(value:number|null){return value===null?'—':(value*100).toFixed(4)+'%';}
