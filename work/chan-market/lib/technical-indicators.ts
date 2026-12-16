@@ -57,10 +57,14 @@ function rsiSeries(values:number[],period=14):(number|null)[]{
 }
 function atrSeries(bars:Candle[],period=14):(number|null)[]{
   const out:(number|null)[]=Array(bars.length).fill(null),ranges:number[]=[];
+  let average:number|null=null;
   for(let i=0;i<bars.length;i++){
     const previous=bars[i-1]?.close;
-    ranges.push(Math.max(bars[i].high-bars[i].low,previous===undefined?0:Math.abs(bars[i].high-previous),previous===undefined?0:Math.abs(bars[i].low-previous)));
-    if(i>=period-1)out[i]=ranges.slice(i+1-period,i+1).reduce((a,b)=>a+b,0)/period;
+    const range=Math.max(bars[i].high-bars[i].low,previous===undefined?0:Math.abs(bars[i].high-previous),previous===undefined?0:Math.abs(bars[i].low-previous));
+    ranges.push(range);
+    if(i===period-1)average=ranges.reduce((a,b)=>a+b,0)/period;
+    else if(i>=period&&average!==null)average=(average*(period-1)+range)/period;
+    if(average!==null)out[i]=average;
   }
   return out;
 }
