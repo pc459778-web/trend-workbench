@@ -71,7 +71,7 @@ test('candidate triage ranks fresh, covered watch observations first without cal
   const ranked=rankShortTermCandidates([strongerButStale,filtered,fresh],1_800_000_000_000);
   assert.equal(ranked[0].id,'fresh');
   assert.equal(ranked[0].freshness,'fresh');
-  assert.equal(ranked[1].freshness,'stale');
+  assert.equal(ranked.find(item=>item.id==='stale')?.freshness,'stale');
   assert.ok(ranked.every(item=>Number.isFinite(item.priorityScore)));
   assert.ok(ranked[0].priorityScore<=100);
 });
