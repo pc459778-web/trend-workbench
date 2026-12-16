@@ -115,7 +115,7 @@
 - 现货OHLCV仍来自主图标注的现货行情源；合约成交流、OI和资金费率以独立来源证据加入，绝不把合约成交量覆盖现货成交量。
 - 任一端点缺失、格式错误或时间未对齐时，只返回可用部分并降低证据覆盖度；不伪造数据，不将缺失字段归一化成满分。
 
-**当前限制：** 首轮只支持 Binance USDⓈ-M USDT 永续；OKX SWAP 适配、历史策略回放与实测表现报告仍未完成。当前评分是证据一致性分数，不是胜率。
+**当前限制：** Binance USDⓈ-M 与 OKX USDT-SWAP 均有只读数据适配入口；Binance是默认来源。OKX当前仅接入资金费率与收盘K线确认检查，历史OI序列和主动成交方向汇总仍缺失，因此OKX能量证据覆盖度较低。历史策略回放已有引擎，但跨币种真实数据实测表现报告仍未完成。当前评分是证据一致性分数，不是胜率。
 
 
 ### OKX USDT-SWAP adapter (initial read-only phase)
@@ -126,5 +126,5 @@
 - Funding rate and next funding time are mapped from the public funding-rate endpoint.
 - OKX's public open-interest endpoint currently returns a timestamped current snapshot, not the historical candle-aligned series required by the energy engine. It is therefore not emitted as an `OpenInterestSample` and cannot affect OI-change scoring.
 - OKX candle volume is total contract/base/quote volume, not aggressor-side volume. The adapter leaves `flow=[]`; it does not infer taker buys/sells from candle direction or volume.
-- The adapter therefore reports `partial` status even when funding is available. This is intentional: current OI history and aggressor flow are not yet proven. Binance remains the default provider and the watch monitor continues to validate Binance attribution until the provider selector is integrated.
+- The adapter therefore reports `partial` status even when funding is available. This is intentional: current OI history and aggressor flow are not yet proven. Binance remains the default provider; the watch monitor now has an explicit Binance/OKX selector and validates the venue attribution returned by the selected provider.
 - Official field mapping: [OKX API v5 documentation](https://app.okx.com/docs-v5/en/), Candlesticks, Trades, Get open interest, and Funding rate history sections.
