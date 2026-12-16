@@ -42,10 +42,12 @@ test('invalid JSON, invalid entries and duplicate IDs fail closed', () => {
   assert.match(result.warnings[0], /invalid or duplicate/);
 });
 
-test('API key values are never accepted as apiKeyEnv names', () => {
-  const rows = [{ id: 'a', role: 'trend', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'a', apiKeyEnv: 'sk-live-secret' }];
-  const result = loadModelAgents(JSON.stringify(rows), {});
-  assert.equal(result.agents.length, 0);
+test('local mode ignores API key configuration and never loads secrets', () => {
+  const rows = [{ id: 'a', role: 'trend', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'a', apiKeyEnv: 'TREND_TEST_KEY' }];
+  const result = loadModelAgents(JSON.stringify(rows), { TREND_TEST_KEY: 'secret' });
+  assert.equal(result.agents.length, 1);
+  assert.equal(result.agents[0].apiKey, undefined);
+  assert.equal(JSON.stringify(result).includes('secret'), false);
 });
 
 test('invalid or negative local cost estimates are rejected; zero is valid', () => {
@@ -56,5 +58,5 @@ test('invalid or negative local cost estimates are rejected; zero is valid', () 
   const result = loadModelAgents(JSON.stringify(rows), {});
   assert.equal(result.agents.length, 1);
   assert.equal(result.agents[0].estimatedCostUsdPerCall, 0);
-  assert.match(result.warnings[0], /invalid or duplicate/);
+  assert.match(result.warnings[0], /invalid cost estimate/);
 });
