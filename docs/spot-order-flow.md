@@ -1,0 +1,28 @@
+# Spot order-flow confirmation
+
+The workbench already collects public spot trade prints and near-mid order-book depth from Binance and OKX. This layer is distinct from the OHLCV candle-energy proxy.
+
+## Inputs
+
+- Trade flow: individual exchange matches, taker side, quote-currency notional, rolling 60-second window.
+- Visible depth: bid and ask notional within 0.25% of midpoint, from the same venue as the trade tape.
+- The reader never combines one venue's trades with another venue's book.
+- The snapshot records source and observation timestamps; partial/cropped samples are marked.
+
+## Alignment evaluator
+
+`evaluateSpotOrderFlow` emits `aligned`, `divergent`, `weak`, or `unavailable`.
+
+- Aligned bullish: taker buy share >= 55% and bid depth share >= 52%.
+- Aligned bearish: taker buy share <= 45% and bid depth share <= 48%.
+- Divergent: taker prints and visible depth show materially opposite skews.
+- Weak: at least one side is not directional.
+- Unavailable: either source is missing, malformed, stale, future-dated, or inconsistent.
+
+A cropped trade tape or depth snapshot remains explicitly `partial`; it is not promoted to a complete sample.
+
+## Limits and safe use
+
+This is public **spot** market evidence. It does not describe perpetual futures positioning, open interest, funding, liquidation flow, hidden liquidity, or the full order book. Visible orders can be cancelled and may be spoofed. A short rolling window can be noisy. The evaluator is a diagnostic, not an entry trigger or probability estimate.
+
+Do not combine the alignment state into the candle-energy score as an independent confirmation until the two layers have been replay-tested for incremental value, including fees, spread, slippage, latency, and out-of-sample market regimes.
