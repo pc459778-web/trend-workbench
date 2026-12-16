@@ -26,3 +26,12 @@ A cropped trade tape or depth snapshot remains explicitly `partial`; it is not p
 This is public **spot** market evidence. It does not describe perpetual futures positioning, open interest, funding, liquidation flow, hidden liquidity, or the full order book. Visible orders can be cancelled and may be spoofed. A short rolling window can be noisy. The UI separately compares a complete aligned spot-flow result with the current timeframe outlook and labels agreement or conflict; missing outlook or non-aligned flow remains not comparable. These layers are displayed side-by-side and are not combined into a score. The evaluator is a diagnostic, not an entry trigger or probability estimate.
 
 Do not combine the alignment state into the candle-energy score as an independent confirmation until the two layers have been replay-tested for incremental value, including fees, spread, slippage, latency, and out-of-sample market regimes.
+
+
+## Absorption candidate (diagnostic only)
+
+When taker flow and near-price depth diverge, the evaluator may label a possible absorption candidate only if a later fresh last-trade price is available:
+- Buyer candidate: taker buying dominates, visible ask depth dominates, the largest observed print was a buy, and the later last trade has not cleared that print's price.
+- Seller candidate: taker selling dominates, visible bid depth dominates, the largest observed print was a sell, and the later last trade has not broken below that print's price.
+- The later print must be at least two seconds after the largest print and fresh at evaluation time. Otherwise absorption is unavailable.
+- This is a coarse proxy, not proof of passive institutional absorption or iceberg activity. A displayed order can be cancelled, and the largest print is not necessarily representative. Never treat this label as a reversal signal or trade instruction.
