@@ -11,6 +11,7 @@ if spec is None or spec.loader is None:
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 audit_series = module.audit_series
+series_warnings = module.series_warnings
 
 
 class AuditSeriesTests(unittest.TestCase):
@@ -42,6 +43,33 @@ class AuditSeriesTests(unittest.TestCase):
         self.assertEqual(result["invalid_timestamp_rows"], 1)
         self.assertFalse(result["unique_timestamps"])
         self.assertEqual(result["off_interval_grid"], 1)
+
+    def test_warns_on_stale_samples_and_missing_slots(self):
+        audit = {
+            "rows": 2,
+            "invalid_timestamp_rows": 0,
+            "ordered": True,
+            "unique_timestamps": True,
+            "off_interval_grid": 0,
+            "missing_slots_between_rows": 2,
+            "latest_sample_age_seconds": 1200,
+        }
+        warnings = series_warnings(audit, 900)
+        self.assertTrue(any("missing interval slots" in item for item in warnings))
+        self.assertTrue(any("stale" in item for item in warnings))
+
+    def test_warns_when_provider_has_no_samples(self):
+        audit = {
+            "rows": 0,
+            "invalid_timestamp_rows": 0,
+            "ordered": True,
+            "unique_timestamps": True,
+            "off_interval_grid": 0,
+            "missing_slots_between_rows": 0,
+            "latest_sample_age_seconds": None,
+        }
+        warnings = series_warnings(audit, 900)
+        self.assertTrue(any("no timestamped samples" in item for item in warnings))
 
     def test_rejects_boolean_and_non_finite_timestamps(self):
         result = audit_series(
