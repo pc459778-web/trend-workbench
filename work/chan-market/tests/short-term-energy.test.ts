@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { analyzeShortTermEnergy, type EnergyCandle } from '../lib/short-term-energy.ts';
+
+function series(options: { flow?: boolean; closed?: boolean } = {}): EnergyCandle[] {
+  return Array.from({ length: 24 }, (_, i) => {
+    const close = 100 + i * 0.5;
+    return {
+      time: 1_800_000_000 + i * 300,
+      open: close - 0.2,
+      high: close + 0.3,
+      low: close - 0.3,
+      close,
+      volume: i >= 19 ? 20 : 10,
+      closed: options.closed === false && i === 23 ? false : true,
+      ...(options.flow ? { takerBuyBase: 7, takerSellBase: 3 } : {}),
+    };
+  });
+}
+
+test('uses closed candles only and reports aligned price, volume and taker-flow evidence', () => {
+  const candles = series({ flow: true });
+  const result = analyzeShortTermEnergy({
+    candles,
+    openInterest: [
+      { time: candles[18].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
+      { time: candles[23].time, openInterestUsd: 1_020_000, timestampBasis: 'candle_close' },
+    ],
+  });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.sampleCount, 24);
+  assert.equal(result.direction, 'up');
+  assert.equal(result.oiAligned, true);
+  assert.ok(result.takerImbalance! > 0);
+  assert.ok(result.relativeVolume! > 1);
+  assert.ok(result.score! >= 0 && result.score! <= 100);
+  assert.equal(result.scoreMeaning, 'evidence_alignment_not_win_probability');
+});
+
+test('unknown or misaligned OI is excluded instead of being silently matched', () => {
+  const candles = series({ flow: true });
+  const result = analyzeShortTermEnergy({
+    candles,
+    openInterest: [
+      { time: candles[18].time, openInterestUsd: 1_000_000, timestampBasis: 'unknown' },
+      { time: candles[23].time, openInterestUsd: 1_050_000, timestampBasis: 'unknown' },
+    ],
+  });
+  assert.equal(result.oiAligned, false);
+  assert.equal(result.oiChangePct, null);
+  assert.ok(result.warnings.some((warning) => warning.includes('OI样本不足')));
+});
+
+test('does not fabricate order flow from candle direction and warns when fields are missing', () => {
+  const result = analyzeShortTermEnergy({ candles: series() });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.takerImbalance, null);
+  assert.ok(result.warnings.some((warning) => warning.includes('未用K线涨跌颜色代替订单流')));
+});
+
+test('rejects insufficient, malformed and forming-only samples', () => {
+  assert.equal(analyzeShortTermEnergy({ candles: series().slice(0, 21) }).status, 'insufficient');
+  assert.equal(analyzeShortTermEnergy({ candles: series({ closed: false }) }).sampleCount, 23);
+  const malformed = series();
+  malformed[10] = { ...malformed[10], close: Number.NaN };
+  assert.equal(analyzeShortTermEnergy({ candles: malformed }).status, 'invalid');
+});
+
+test('price and taker-flow disagreement yields mixed direction', () => {
+  const candles = series({ flow: true }).map((bar, index) => index >= 19
+    ? { ...bar, takerBuyBase: 2, takerSellBase: 8 } : bar);
+  const result = analyzeShortTermEnergy({ candles });
+  assert.equal(result.direction, 'mixed');
+});
