@@ -80,3 +80,14 @@ Read-only adapters now exist at `work/chan-market/lib/perpetual-open-interest-fe
 - Both adapters are public GET-only, support injected fetch/AbortSignal for tests, reject future/duplicate/malformed records and return unavailable with warnings on HTTP/API errors.
 - They sort valid response rows chronologically and retain exact venue/instrument identity. They do not silently fill missing timestamps.
 - Adapter tests mock the HTTP response. Passing tests proves parser behavior only; it does not prove the user's network can reach the exchanges or that the live API is currently returning data.
+
+## Public funding-history adapter implementation status
+
+Read-only adapters now exist at `work/chan-market/lib/perpetual-funding-feed.ts`:
+
+- Binance USDⓈ-M `/fapi/v1/fundingRate`: historical settlement events are normalized into `realizedRate`; no forecast is fabricated.
+- OKX `/api/v5/public/funding-rate-history`: `fundingRate` is retained as the forecast/published rate and `realizedRate` is retained separately when explicitly present. Missing realized values remain null.
+- Both are public GET-only, exact-instrument scoped, sorted by settlement timestamp, and reject future, duplicate, malformed, or mismatched records.
+- Adapter tests use mocked HTTP responses; live connectivity and data coverage are not claimed.
+
+The OKX documentation says its historical endpoint provides up to three months and returns forecast and actual rates separately. The current funding endpoint also identifies the settlement state and may use non-standard intervals, so settlement cadence must be read from exchange timestamps rather than assumed to be eight hours.
