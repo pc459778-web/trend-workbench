@@ -135,3 +135,7 @@ The workbench now has a read-only `GET /api/perpetual/long-short-ratio` endpoint
 - The panel refreshes these read-only series alongside OI and funding. Binance top-trader series are explicitly shown as not connected because the official endpoints require an API key. No API credentials, wallet, account positions, or trading permissions are requested.
 
 These ratios measure account counts or aggregate position ratios, not net market-wide capital flow, and can remain crowded in one direction for long periods. They are sentiment context only; no directional score contribution is enabled before independent out-of-sample validation.
+
+### Long/short ratio freshness guard
+
+Both venue adapters now calculate raw latest-observation age against the request `asOf` and mark the feed stale when that age exceeds two configured source periods. Stale observations remain visible for diagnosis but are explicitly labelled expired in the panel and accompanied by a warning; they are not silently presented as current. For OKX, this is only elapsed time since the returned timestamp: the timestamp's candle-boundary semantics remain unknown, so this age check does not validate alignment to a completed period or to price candles. No ratio is added to the trend score.
