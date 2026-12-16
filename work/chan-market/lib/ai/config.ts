@@ -15,6 +15,7 @@ export interface ModelAgentConfig {
   apiKeyEnv: string;
   weight?: number;
   timeoutMs?: number;
+  estimatedCostUsdPerCall?: number;
 }
 
 /**
@@ -54,6 +55,7 @@ export function loadModelAgents(
       id, role, endpoint, model, apiKey,
       ...(typeof row.weight === 'number' && Number.isFinite(row.weight) ? { weight: Math.max(0.1, Math.min(5, row.weight)) } : {}),
       ...(typeof row.timeoutMs === 'number' && Number.isFinite(row.timeoutMs) ? { timeoutMs: Math.max(1000, Math.min(45000, row.timeoutMs)) } : {}),
+      ...(typeof row.estimatedCostUsdPerCall === 'number' && Number.isFinite(row.estimatedCostUsdPerCall) && row.estimatedCostUsdPerCall > 0 ? { estimatedCostUsdPerCall: Math.min(5, row.estimatedCostUsdPerCall) } : {}),
     });
   }
   return { agents, warnings };
