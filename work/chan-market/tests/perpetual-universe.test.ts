@@ -37,7 +37,7 @@ test('universe scan admits only trading USDT perpetual contracts and ranks deter
  assert.deepEqual(rows.map(x=>x.rank),[1,2,3]);
  assert.ok(rows.every(x=>x.asOf===123456));
  assert.equal(rows[0].bidNotionalUsdt,199.98);
- assert.equal(rows[0].askNotionalUsdt,300.03);
+ assert.ok(Math.abs(rows[0].askNotionalUsdt-300.03)<1e-9);
 });
 test('universe scan filters low liquidity and thin trade counts and caps output at 100',async()=>{
  const {scan}=scanner();
