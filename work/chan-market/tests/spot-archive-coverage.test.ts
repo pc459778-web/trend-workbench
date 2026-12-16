@@ -13,7 +13,7 @@ test('reports reasonably continuous five-second archive coverage',()=>{
 test('reports missing slots and partial coverage without interpolating them',()=>{
  const result=evaluateSpotArchiveCoverage(rows([base,base+5,base+30]),{symbol:'BTCUSDT',source:'Binance',now:base+31});
  assert.equal(result.state,'partial');assert.equal(result.gapCount,1);assert.equal(result.missingSlots,4);
- assert.equal(result.coveragePct,50);
+ assert.equal(result.coveragePct,Number((3/7*100).toFixed(1)));
 });
 test('marks sparse, limited, and insufficient archives explicitly',()=>{
  const sparse=evaluateSpotArchiveCoverage(rows([base,base+60]),{symbol:'BTCUSDT',source:'Binance',now:base+61});
