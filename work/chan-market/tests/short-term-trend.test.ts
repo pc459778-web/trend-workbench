@@ -4,16 +4,21 @@ import { evaluateShortTermTrend } from '../lib/short-term-trend.ts';
 import type { Candle } from '../lib/market-types.ts';
 
 const start = 1_700_000_000;
-const series = (count:number, interval:number, direction:'up'|'down'|'flat'='up'):Candle[] =>
+const series = (count:number, interval:number, direction:'up'|'down'|'flat'='up', firstTime=start):Candle[] =>
   Array.from({length:count},(_,i)=>{
     const close = direction==='up' ? 100+i*.5 : direction==='down' ? 200-i*.5 : 100+(i%2)*.02;
-    return {time:start+i*interval,open:close-.1,high:close+.2,low:close-.2,close,volume:direction==='flat'?100: i===count-1?150:100,closed:true};
+    return {time:firstTime+i*interval,open:close-.1,high:close+.2,low:close-.2,close,volume:direction==='flat'?100: i===count-1?150:100,closed:true};
   });
-const input = (direction:'up'|'down'='up') => ({
-  fourHour:series(50,14400,direction), oneHour:series(50,3600,direction),
-  fifteenMinute:series(40,900,direction), fiveMinute:series(10,300,direction),
-  asOf:start+60*14400,
-});
+const input = (direction:'up'|'down'='up') => {
+  const asOf=start+60*14400;
+  return {
+    fourHour:series(50,14400,direction,asOf-50*14400),
+    oneHour:series(50,3600,direction,asOf-50*3600),
+    fifteenMinute:series(40,900,direction,asOf-40*900),
+    fiveMinute:series(10,300,direction,asOf-10*300),
+    asOf,
+  };
+};
 
 test('insufficient history is unavailable, not neutral or a trade signal',()=>{
   const data=input(); data.fourHour=data.fourHour.slice(0,20);
