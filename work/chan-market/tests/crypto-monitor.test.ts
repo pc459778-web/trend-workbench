@@ -9,21 +9,25 @@ test('scheduled monitor defaults to a bounded five-symbol public spot watchlist'
 });
 
 test('confirmed long signal requires a close crossing the trigger inside the zone',()=>{
-  const base={direction:'long' as const,priorClose:99,lastClose:101,triggerPrice:100,zoneLow:100,zoneHigh:102};
+  const base={direction:'long' as const,priorClose:99,lastClose:101,lastHigh:103,lastLow:99,triggerPrice:100,zoneLow:100,zoneHigh:102};
   assert.equal(isConfirmedCloseTrigger(base),true);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:99.99}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:102.01}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100.5,lastClose:101.5}),false,'an earlier crossing must not remain active on later candles');
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:101,lastLow:99,lastClose:101,triggerRule:'touch-then-close-above'}),true,'a retest may start with the prior candle already above the trigger');
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:101,lastLow:100.5,lastClose:101,triggerRule:'touch-then-close-above'}),false,'a retest must actually touch the trigger');
 });
 
 test('confirmed short signal requires a close crossing the trigger inside the zone',()=>{
-  const base={direction:'short' as const,priorClose:101,lastClose:99,triggerPrice:100,zoneLow:98,zoneHigh:100};
+  const base={direction:'short' as const,priorClose:101,lastClose:99,lastHigh:101,lastLow:97,triggerPrice:100,zoneLow:98,zoneHigh:100};
   assert.equal(isConfirmedCloseTrigger(base),true);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:100.01}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:97.99}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:99.5,lastClose:98.5}),false,'an earlier breakdown must not remain active on later candles');
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:99,lastHigh:101,lastClose:99,triggerRule:'touch-then-close-below'}),true,'a short retest may start with the prior candle already below the trigger');
+  assert.equal(isConfirmedCloseTrigger({...base,priorClose:99,lastHigh:99.5,lastClose:99,triggerRule:'touch-then-close-below'}),false,'a short retest must actually touch the trigger');
 });
 
 test('invalid, neutral and malformed zones never create a signal',()=>{
