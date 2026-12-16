@@ -18,8 +18,8 @@ test('watch list is deduplicated and bounded to one hundred symbols',()=>{
   const selected=selectWatchInstruments(input);assert.equal(selected.length,100);assert.equal(new Set(selected.map(i=>i.symbol)).size,100);assert.equal(selected[0].symbol,'T0USDT');assert.equal(selected.at(-1)?.symbol,'T99USDT');
 });
 test('only two requests run concurrently and polling waits at least sixty seconds',async()=>{
-  const schedule=clock(),snapshots:WatchSnapshot[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
-  const monitor=createWatchMonitor({watchlist:Array.from({length:15},(_,i)=>instrument(i)),interval:'1m',pollMs:1,now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),fetcher:url=>{
+  const schedule=clock(),snapshots:WatchSnapshot[]=[],states:WatchRow[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
+  const monitor=createWatchMonitor({watchlist:Array.from({length:15},(_,i)=>instrument(i)),interval:'1m',pollMs:1,now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),onStatus:s=>states.push(s),fetcher:url=>{
     running++;calls++;maxRunning=Math.max(maxRunning,running);const params=new URL(url,'http://local').searchParams;assert.equal(params.get('limit'),'800');const symbol=params.get('symbol')!;
     return new Promise<Response>(resolve=>pending.push({symbol,resolve:r=>{running--;resolve(r);}}));
   }});
