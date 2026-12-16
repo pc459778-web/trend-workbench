@@ -66,6 +66,20 @@ def check_server(resources, host_node, check_feed):
                     assert -60 <= time.time() - times[-1] <= 7200, f"Stale hourly history for {symbol}"
                     assert all(0 < c["low"] <= min(c["open"], c["close"]) <= max(c["open"], c["close"]) <= c["high"] for c in candles)
                     print(f"Received {len(candles)} recent {symbol} hourly candles")
+                metrics = json.loads(read_local(port, "/api/perpetual-metrics?symbol=BTCUSDT&interval=5m"))
+                assert metrics["symbol"] == "BTCUSDT" and metrics["venue"] == "Binance USDⓈ-M"
+                assert metrics["interval"] == "5m" and metrics["status"] in ("ready", "partial", "unavailable")
+                assert isinstance(metrics["asOf"], (int, float))
+                assert isinstance(metrics["flow"], list) and isinstance(metrics["openInterest"], list)
+                for sample in metrics["flow"]:
+                    assert sample["time"] > 0 and sample["takerBuyBase"] >= 0 and sample["takerSellBase"] >= 0
+                for sample in metrics["openInterest"]:
+                    assert sample["time"] > 0 and sample["openInterestUsd"] > 0
+                    assert sample["timestampBasis"] == "candle_close"
+                if metrics["status"] == "ready":
+                    assert metrics["flow"] and len(metrics["openInterest"]) >= 2
+                    assert metrics["fundingRate"] is not None
+                print(f"Perpetual metrics: {metrics['status']}, flow={len(metrics['flow'])}, OI={len(metrics['openInterest'])}")
         finally:
             session.close()
             lease.close()
