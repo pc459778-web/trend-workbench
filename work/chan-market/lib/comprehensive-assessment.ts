@@ -1,4 +1,5 @@
 import type { Analysis, Candle, Interval, Market } from './market-types';
+import { candleAvailableAt, higherInterval } from './timeframe-context.ts';
 
 export type AssessmentDecision = 'LONG' | 'SHORT' | 'WAIT' | 'INSUFFICIENT_DATA';
 export type AssessmentRisk = 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN';
@@ -45,6 +46,25 @@ export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessm
   if (!analysis || candles.length < 35 || !last || last.close <= 0) return empty('有效已完成K线或结构样本不足，暂不评分。');
   if (analysis.input?.lastBar && (analysis.input.lastBar.time !== last.time || analysis.input.lastBar.close !== last.close)) {
     return empty('结构分析与当前K线截面不一致，暂不合并评分。');
+  }
+
+  // Confluence is a separately derived snapshot. Validate its cutoff against
+  // this exact primary candle and reject any higher bar published afterwards.
+  const c = analysis.confluence;
+  if (c) {
+    const expectedCutoff = candleAvailableAt(last, market, interval, analysis.input?.source ?? '');
+    const inputMatches = !c.input || (c.input.market === market && c.input.interval === interval &&
+      c.input.lastBar?.time === last.time && c.input.lastBar?.close === last.close);
+    if (!inputMatches || !Number.isFinite(c.asOf) || c.asOf !== expectedCutoff) {
+      return empty('量价与高周期证据的主行情时间截面不匹配，暂不合并评分。');
+    }
+    if (c.higher.status === 'ready') {
+      const expectedHigher = higherInterval(market, interval);
+      if (!expectedHigher || c.higher.interval !== expectedHigher ||
+          !Number.isFinite(c.higher.asOf) || (c.higher.asOf ?? Infinity) > c.asOf) {
+        return empty('高周期证据时间晚于当前评估截面或周期不匹配，已阻止评分。');
+      }
+    }
   }
 
   const evidence: AssessmentEvidence[] = [];
