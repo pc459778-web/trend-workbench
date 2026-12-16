@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evaluateMarketEnergy } from '../lib/market-energy.ts';
+import type { Candle } from '../lib/market-types.ts';
+
+const interval=900, asOf=1_700_000_000;
+const make=(direction:'up'|'down'|'flat'='up'):Candle[]=>Array.from({length:20},(_,i)=>{
+  const close=direction==='up'?100+i:direction==='down'?200-i:100+(i%2)*.01;
+  const open=direction==='up'?close-.8:direction==='down'?close+.8:close;
+  return {time:asOf-20*interval+i*interval,open,high:Math.max(open,close)+.2,low:Math.min(open,close)-.2,close,volume:i>=17?160:100,closed:true};
+});
+const evaluate=(candles=make())=>evaluateMarketEnergy({candles,asOf,intervalSeconds:interval});
+
+test('upward price pressure with expanding volume and efficient progress is supportive',()=>{
+  const r=evaluate(); assert.equal(r.state,'supportive'); assert.equal(r.direction,'long');
+  assert.ok((r.pressure??0)>0); assert.ok((r.volumeRatio??0)>1);
+});
+test('downward price pressure is classified as short energy',()=>{
+  const r=evaluate(make('down')); assert.equal(r.state,'supportive'); assert.equal(r.direction,'short');
+});
+test('flat price with volume expansion is not treated as trend energy',()=>{
+  const r=evaluate(make('flat')); assert.notEqual(r.state,'supportive');
+});
+test('insufficient samples are unavailable',()=>{
+  assert.equal(evaluate(make().slice(0,10)).state,'unavailable');
+});
+test('future, gapped and malformed candles fail closed',()=>{
+  const future=make(); future[19].time=asOf+interval;
+  assert.equal(evaluate(future).state,'unavailable');
+  const gap=make(); gap[8].time+=interval;
+  assert.equal(evaluate(gap).state,'unavailable');
+});
+test('an unfinished candle is excluded rather than used for energy confirmation',()=>{
+  const bars=make(); bars[19].closed=false;
+  const r=evaluate(bars); assert.equal(r.state,'unavailable');
+});
+test('stale energy data is unavailable',()=>{
+  const bars=make(); assert.equal(evaluateMarketEnergy({candles:bars,asOf:asOf+interval*5,intervalSeconds:interval}).state,'unavailable');
+});
