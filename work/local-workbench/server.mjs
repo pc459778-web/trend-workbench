@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
+import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures, getPerpetualMetrics } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 
@@ -73,6 +73,7 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await marketRequest(()=>searchInstruments(market,q)));
     }
     if(url.pathname==='/api/live-quote')return json(res,200,await marketRequest(()=>getWorkbenchLiveQuote(url.searchParams)));
+    if(url.pathname==='/api/perpetual')return json(res,200,await marketRequest(()=>getPerpetualMetrics(url.searchParams)));
     if(url.pathname==='/api/battle'){
       try{return json(res,200,await marketRequest(()=>getBattleTape(url.searchParams)));}
       catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
