@@ -83,7 +83,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   async function scanPerpetualUniverse(){
     setUniverseLoading(true);setUniverseError('');
     try{
-      const response=await fetch('/api/perpetual-universe?limit=100&minQuoteVolume24h=10000000&minTrades24h=500',{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+      const response=await fetch('/api/perpetual-universe?limit=100&minQuoteVolume24h=10000000&minTrades24h=500&maxAbsPriceChangePct24h=50',{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
       const payload=await response.json() as {candidates?:typeof universeRows;asOf?:number;error?:string};
       if(!response.ok||!Array.isArray(payload.candidates))throw new Error(payload.error||'合约扫描暂不可用，请检查本机行情服务。');
       setUniverseRows(payload.candidates);setUniverseAsOf(payload.asOf??Date.now());
