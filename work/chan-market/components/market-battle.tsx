@@ -126,7 +126,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
     if(!snapForArchive)return;
     setArchiveStatus('loading');
     try{
-      const query=new URLSearchParams({symbol,source:snapForArchive.source,before:String(Date.now()/1000+1),limit:'100'});
+      const query=new URLSearchParams({symbol,source:snapForArchive.source,before:String(Date.now()/1000+1),limit:'500'});
       const response=await fetch('/api/spot-flow-history?'+query,{cache:'no-store'});
       if(!response.ok)throw new Error('archive unavailable');
       const result=await response.json() as {rows:SpotArchiveRow[]};
@@ -290,8 +290,8 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
             {forward&&<div className="battle-archive-summary" data-archive-quality={forward.state}>
               {forward.horizons.map(item=><div key={item.horizonSeconds}>
                 <span>{item.horizonSeconds/60}{t('分钟后','m forward')}</span>
-                <strong>{item.eligible?((item.meanReturnPct!>0?'+':'')+item.meanReturnPct!.toFixed(3)+'%'):t('待观察','Pending')}</strong>
-                <small>{t('样本','n')} {item.eligible} · {t('正向','positive')} {item.positive} · {t('待观察','pending')} {item.pending} · MFE {item.meanMfePct===null?'—':item.meanMfePct.toFixed(3)+'%'} / MAE {item.meanMaePct===null?'—':item.meanMaePct.toFixed(3)+'%'}</small>
+                <strong>{item.meanReturnPct===null?(item.eligible?t('样本不足','More samples needed'):t('待观察','Pending')):((item.meanReturnPct>0?'+':'')+item.meanReturnPct.toFixed(3)+'%')}</strong>
+                <small>{t('样本','n')} {item.eligible} · {t('正向','positive')} {item.positive} · {t('待观察','pending')} {item.pending} · MFE {item.meanMfePct===null?t('样本不足','Insufficient'):item.meanMfePct.toFixed(3)+'%'} / MAE {item.meanMaePct===null?t('样本不足','Insufficient'):item.meanMaePct.toFixed(3)+'%'}</small>
                 <small>{item.meanNetReturnPct===null?t('净值未计算：尚未配置手续费、点差和滑点','Net unavailable: configure fees, spread and slippage'):t('成本后均值','Net mean')+' '+item.meanNetReturnPct.toFixed(3)+'% · '+t('成本','cost')+' '+item.roundTripCostBps+' bps'}</small>
               </div>)}
             </div>}
