@@ -10,9 +10,9 @@ const evidence: MarketEvidence = {
   technicalEvidence: ['15m structure higher highs', 'price near prior resistance'],
 };
 const agents: ModelAgent[] = [
-  { id: 'trend', role: 'trend', endpoint: 'https://models.example/v1/chat/completions', model: 'model-a', apiKey: 'secret-a' },
-  { id: 'momentum', role: 'momentum', endpoint: 'https://models.example/v1/chat/completions', model: 'model-b', apiKey: 'secret-b' },
-  { id: 'risk', role: 'risk', endpoint: 'https://models.example/v1/chat/completions', model: 'model-c', apiKey: 'secret-c' },
+  { id: 'trend', role: 'trend', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'model-a' },
+  { id: 'momentum', role: 'momentum', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'model-b' },
+  { id: 'risk', role: 'risk', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'model-c' },
 ];
 function fakeFetch(directions: string[], confidence = 82): typeof fetch {
   let index = 0;
@@ -67,8 +67,8 @@ test('non-HTTPS remote endpoints and credentials embedded in URLs are rejected',
 test('neutral analysts count against directional agreement', async () => {
   const fiveAgents: ModelAgent[] = [
     ...agents,
-    { id: 'levels', role: 'levels', endpoint: 'https://models.example/v1/chat/completions', model: 'model-d', apiKey: 'secret-d' },
-    { id: 'challenger', role: 'challenger', endpoint: 'https://models.example/v1/chat/completions', model: 'model-e', apiKey: 'secret-e' },
+    { id: 'levels', role: 'levels', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'model-d' },
+    { id: 'challenger', role: 'challenger', endpoint: 'http://127.0.0.1:11434/v1/chat/completions', model: 'model-e' },
   ];
   const result = await analyzeConsensus(evidence, fiveAgents, {
     fetcher: fakeFetch(['LONG', 'LONG', 'LONG', 'NEUTRAL', 'NEUTRAL']),
