@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -78,11 +78,11 @@ test('round-trip costs reduce net R and short direction uses adverse fills',()=>
 
 test('summary excludes incomplete and ambiguous outcomes from win rate and drawdown',()=>{
   const outcomes=[
-    {id:'1',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'closed' as const,netR:2,netReturnPct:1,barsObserved:2,reason:'target'},
-    {id:'2',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'closed' as const,netR:-1,netReturnPct:-0.5,barsObserved:1,reason:'stop'},
-    {id:'3',symbol:'BTCUSDT',interval:'5m' as const,side:'short' as const,status:'closed' as const,netR:-0.5,netReturnPct:-0.2,barsObserved:3,reason:'stop'},
-    {id:'4',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'ambiguous-exit' as const,barsObserved:1,reason:'ambiguous'},
-    {id:'5',symbol:'BTCUSDT',interval:'5m' as const,side:'long' as const,status:'data-gap' as const,barsObserved:2,reason:'gap'},
+    {id:'1',symbol:'BTCUSDT',interval:'5m' as const,family:'momentum-burst' as const,side:'long' as const,status:'closed' as const,netR:2,netReturnPct:1,barsObserved:2,reason:'target'},
+    {id:'2',symbol:'BTCUSDT',interval:'5m' as const,family:'momentum-burst' as const,side:'long' as const,status:'closed' as const,netR:-1,netReturnPct:-0.5,barsObserved:1,reason:'stop'},
+    {id:'3',symbol:'BTCUSDT',interval:'5m' as const,family:'momentum-burst' as const,side:'short' as const,status:'closed' as const,netR:-0.5,netReturnPct:-0.2,barsObserved:3,reason:'stop'},
+    {id:'4',symbol:'BTCUSDT',interval:'5m' as const,family:'momentum-burst' as const,side:'long' as const,status:'ambiguous-exit' as const,barsObserved:1,reason:'ambiguous'},
+    {id:'5',symbol:'BTCUSDT',interval:'5m' as const,family:'momentum-burst' as const,side:'long' as const,status:'data-gap' as const,barsObserved:2,reason:'gap'},
   ];
   const summary=summarizeShortTermReplays(outcomes);
   assert.equal(summary.total,5);assert.equal(summary.completed,3);
@@ -94,4 +94,22 @@ test('summary excludes incomplete and ambiguous outcomes from win rate and drawd
   assert.equal(summary.maxDrawdownR,1.5);
   assert.equal(summary.maxConsecutiveLosses,2);
   assert.equal(summary.excluded.ambiguousExit,1);assert.equal(summary.excluded.dataGap,1);
+});
+
+
+test('groups replay results by strategy family, symbol and interval and ranks completed evidence first',()=>{
+  const make=(id:string,symbol:string,interval:'5m'|'15m',family:'momentum-burst'|'trend-pullback',netR:number):any=>({
+    id,symbol,interval,family,side:'long',status:'closed',netR,netReturnPct:netR,barsObserved:2,reason:'closed',
+  });
+  const grouped=groupShortTermReplays([
+    make('a','BTCUSDT','5m','momentum-burst',1),
+    make('b','BTCUSDT','5m','momentum-burst',-0.5),
+    make('c','ETHUSDT','15m','trend-pullback',2),
+  ]);
+  assert.equal(grouped.length,2);
+  assert.equal(grouped[0].family,'trend-pullback');
+  assert.equal(grouped[0].symbol,'ETHUSDT');
+  assert.equal(grouped[0].completed,1);
+  assert.equal(grouped[1].family,'momentum-burst');
+  assert.equal(grouped[1].completed,2);
 });
