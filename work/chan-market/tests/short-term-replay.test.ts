@@ -278,3 +278,15 @@ test('historical cost scenarios share one causally discovered frozen candidate s
   for(const scenario of scenarios)
     assert.deepEqual(scenario.outcomes.map(x=>x.id),expected);
 });
+
+
+test('historical signal discovery restarts its 30-bar warmup after a candle gap',()=>{
+  const rows=Array.from({length:110},(_,i)=>({...candle(i,100+i,101+i,99+i,100.5+i),volume:i>=30?180:100}));
+  rows.splice(45,1);
+  const captured=data(rows);
+  const frozen=discoverShortTermHistoricalCandidates(captured);
+  const firstAllowedTime=start+75*seconds;
+  assert.ok(frozen.length>0);
+  assert.ok(frozen.every(item=>item.asOf>=firstAllowedTime),
+    'no signal may use a lookback window that reaches across the missing candle');
+});
