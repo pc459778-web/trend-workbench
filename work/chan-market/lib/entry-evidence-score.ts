@@ -74,6 +74,10 @@ export function calculateEntryEvidence(analysis:Analysis|null,forecast:MarketFor
   const reward=Math.abs(side.targets[0].price-reference);
   if(!(risk>0&&reward>0&&Number.isFinite(risk)&&Number.isFinite(reward)))
     return blank('无法可靠计算结构风险回报，暂不评分。',direction);
+  const directionalGeometry=direction==='long'
+    ?side.invalidationPrice<reference&&side.targets[0].price>reference
+    :side.invalidationPrice>reference&&side.targets[0].price<reference;
+  if(!directionalGeometry)return blank('当前价格已偏离有效结构风险回报区间，暂不评分。',direction);
   const rr=reward/risk;
   const riskScore=rr>=2?100:rr>=1.5?85:rr>=1.2?65:rr>=1?45:15;
   const components:EntryEvidenceComponent[]=[
