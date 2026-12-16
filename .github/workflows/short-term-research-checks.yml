@@ -17,6 +17,7 @@ on:
       - "work/local-workbench/android/install-termux.sh"
       - "work/local-workbench/android/start-termux.sh"
       - "work/local-workbench/android/check-termux-feed.py"
+      - "work/local-workbench/android/test_check_termux_feed.py"
       - "work/chan-market/components/watch-monitor.tsx"
       - "work/chan-market/app/globals.css"
       - "work/chan-market/tests/short-term-energy.test.ts"
@@ -50,6 +51,6 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - name: Verify release smoke-check syntax
-        run: python -m py_compile ../local-workbench/verify_service.py ../local-workbench/android/check-termux-feed.py
+        run: python -m py_compile ../local-workbench/verify_service.py ../local-workbench/android/check-termux-feed.py ../local-workbench/android/test_check_termux_feed.py\n      - name: Test Android live-feed diagnostic helpers\n        run: python ../local-workbench/android/test_check_termux_feed.py
       - name: Verify Android Termux scripts
         run: bash -n ../local-workbench/android/install-termux.sh ../local-workbench/android/start-termux.sh
