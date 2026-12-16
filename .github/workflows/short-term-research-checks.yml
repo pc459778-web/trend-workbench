@@ -14,6 +14,8 @@ on:
       - "work/local-workbench/server.mjs"
       - "work/local-workbench/verify_service.py"
       - "work/local-workbench/BUILD.md"
+      - "work/local-workbench/android/install-termux.sh"
+      - "work/local-workbench/android/start-termux.sh"
       - "work/chan-market/components/watch-monitor.tsx"
       - "work/chan-market/app/globals.css"
       - "work/chan-market/tests/short-term-energy.test.ts"
@@ -48,3 +50,5 @@ jobs:
       - run: npm run build
       - name: Verify release smoke-check syntax
         run: python -m py_compile ../local-workbench/verify_service.py
+      - name: Verify Android Termux scripts
+        run: bash -n ../local-workbench/android/install-termux.sh ../local-workbench/android/start-termux.sh
