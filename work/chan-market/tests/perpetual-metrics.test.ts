@@ -75,19 +75,22 @@ test('rejects mismatched symbols and malformed taker volumes from upstream paylo
 
 test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and funding',async()=>{
   const calls:string[]=[];
-  const t1=now-600000,t2=now-300000,t3=now;
+  const t1=now-1500000,t2=now-1200000,t3=now-900000,t4=now-600000,t5=now-300000,t6=now;
   const reader=createOkxPerpetualMetricsReader(async url=>{
     calls.push(url);
     if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
-      [String(t3),'100','101','99','100.5','20','20','2010','0'],
+      [String(t6),'100','101','99','100.5','20','20','2010','0'],
+      [String(t5),'100','101','99','100.5','20','20','2010','1'],
+      [String(t4),'100','101','99','100.5','20','20','2010','1'],
+      [String(t3),'100','101','99','100.5','20','20','2010','1'],
       [String(t2),'100','101','99','100.5','20','20','2010','1'],
       [String(t1),'99','101','98','100','18','18','1800','1'],
     ]}));
     if(url.includes('/taker-volume-contract'))return new Response(JSON.stringify({code:'0',data:[
-      [String(t2),'8','12'],[String(t1),'6','14'],[String(t3),'100','200'],
+      [String(t5),'8','12'],[String(t4),'8','12'],[String(t3),'8','12'],[String(t2),'8','12'],[String(t1),'6','14'],[String(t6),'100','200'],
     ]}));
     if(url.includes('/open-interest-history'))return new Response(JSON.stringify({code:'0',data:[
-      [String(t2),'1000','1','101000'],[String(t1),'900','0.9','90000'],[String(t3),'5000','5','500000'],
+      [String(t5),'1000','1','101000'],[String(t1),'900','0.9','90000'],[String(t6),'5000','5','500000'],
     ]}));
     if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
       {instId:'BTC-USDT-SWAP',fundingRate:'0.0002',nextFundingTime:String(now+3600000)},
