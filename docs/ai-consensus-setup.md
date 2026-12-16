@@ -1,45 +1,52 @@
-# 多模型研判配置（本机）
+# 多模型研判配置（零 API 费用本地模式）
 
-多模型研判在本机服务端运行。浏览器只提交交易对和周期；模型 API Key 不会发送到浏览器，也不应提交到 Git。
+多模型研判默认且目前仅允许本机模型。默认 `TREND_AI_MODE=local`；远程 HTTPS 模型服务会被拒绝，不会自动切换到付费 API。Ollama 的 OpenAI-compatible Chat Completions 接口可直接接入，无需 API Key。
 
 ## 当前接入范围
 
-- 仅支持 USDT 加密交易对。
-- 支持 5m、15m、1h、4h 周期。
-- 至少配置 3 个可用模型；最多读取 5 个分析角色。
+- 仅支持 USDT 加密交易对；研判周期为 5m、15m、1h、4h。
+- 完整多模型辩论至少需要 3 个真实、不同的模型 ID，并基于同一行情快照分析。
 - 角色：trend（趋势）、momentum（动能）、levels（支撑阻力）、risk（风险）、challenger（反方质疑）。
-- 当前适配 OpenAI-compatible Chat Completions 接口。每个服务商必须提供兼容的 endpoint、model 名称和 Bearer API Key。
-- 完整辩论引擎还要求每个模型配置正数 `estimatedCostUsdPerCall`（美元/次的保守预算估值）；缺少该值的模型不会参与辩论，以免把未知调用成本当成免费。该估值是预算输入，不是服务商账单承诺。
-- 5m/15m 会尝试附带 Binance USDⓈ-M 主动买卖量、OI 与资金费率；数据不可用时会明确标记，不会伪造补齐。1h/4h 不请求这组短周期合约数据。
+- 仅接受 loopback 地址：`127.0.0.1`、`localhost`、`::1`。默认 Ollama 地址为 `http://127.0.0.1:11434/v1/chat/completions`。
+- 本地模型 API 调用费用按 0 USD 计；这不代表手机算力、电量或散热成本为零。
+- 若模型未安装、服务未启动、调用失败或超时，系统会返回不足/观望，不会调用远程付费服务补位。
+- 多模型身份按真实模型 ID 区分；同一模型换角色或别名不算多个独立模型。
 
-## 在 Termux 设置
+## 在本机准备 Ollama
 
-先按服务商文档取得 API endpoint、模型 ID 和 API Key。不要把真实 Key 发到聊天、写进配置文件或提交 Git。
-
-在启动工作台的同一个 Termux shell 中设置环境变量（以下 Key 值仅为占位符）：
+先在实际运行模型的设备上安装 Ollama，并启动服务；再按 Ollama 的模型库选择并下载至少 3 个不同模型。模型名称必须与本机实际安装的名称完全一致。下面的名称仅为配置格式示例，不保证适合 REDMI K80 的内存或散热能力：
 
 ```sh
-export TREND_AI_TREND_KEY='替换为趋势模型API_KEY'
-export TREND_AI_MOMENTUM_KEY='替换为动能模型API_KEY'
-export TREND_AI_LEVELS_KEY='替换为支撑阻力模型API_KEY'
-export TREND_AI_RISK_KEY='替换为风险模型API_KEY'
-export TREND_AI_CHALLENGER_KEY='替换为反方模型API_KEY'
+ollama pull qwen2.5:3b
+ollama pull llama3.2:3b
+ollama pull gemma2:2b
+```
 
+如果设备资源不足以同时运行多个模型，不要勉强在手机上运行。可以把 Ollama 放在自己的电脑上，再通过受控网络接入；但当前安全配置只允许本机 loopback，因此跨设备访问尚未开放。单个模型可用于本地辅助分析，但不能宣称为多模型独立共识。
+
+## 配置工作台
+
+在启动工作台的同一个 shell 中设置：
+
+```sh
+export TREND_AI_MODE=local
 export TREND_AI_MODELS='[
-  {"id":"trend-1","role":"trend","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_TREND_KEY","weight":1.2,"estimatedCostUsdPerCall":0.01},
-  {"id":"momentum-1","role":"momentum","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_MOMENTUM_KEY","weight":1.0,"estimatedCostUsdPerCall":0.01},
-  {"id":"levels-1","role":"levels","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_LEVELS_KEY","weight":1.0,"estimatedCostUsdPerCall":0.01},
-  {"id":"risk-1","role":"risk","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_RISK_KEY","weight":1.3,"estimatedCostUsdPerCall":0.01},
-  {"id":"challenger-1","role":"challenger","endpoint":"https://你的服务商兼容地址/v1/chat/completions","model":"你的模型ID","apiKeyEnv":"TREND_AI_CHALLENGER_KEY","weight":1.1,"estimatedCostUsdPerCall":0.01}
+  {"id":"trend-local","role":"trend","endpoint":"http://127.0.0.1:11434/v1/chat/completions","model":"qwen2.5:3b"},
+  {"id":"momentum-local","role":"momentum","endpoint":"http://127.0.0.1:11434/v1/chat/completions","model":"llama3.2:3b"},
+  {"id":"levels-local","role":"levels","endpoint":"http://127.0.0.1:11434/v1/chat/completions","model":"gemma2:2b"},
+  {"id":"risk-local","role":"risk","endpoint":"http://127.0.0.1:11434/v1/chat/completions","model":"qwen2.5:3b"},
+  {"id":"challenger-local","role":"challenger","endpoint":"http://127.0.0.1:11434/v1/chat/completions","model":"llama3.2:3b"}
 ]'
 ```
 
-随后在该 shell 中启动工作台。若工作台已运行，先正常停止并重新启动，使新环境变量生效。不要将上面的占位符原样当作真实 endpoint 或模型 ID 使用。
+注意：上面的 5 个角色示例只使用了 3 个不同模型 ID。它们只能形成 3 个独立模型身份，不会被计作 5 个模型。若设备只能安装一个模型，完整辩论不会通过最低独立模型数门槛。
 
-## 研判门槛
+不要配置远程 API Key。不要把密钥发到聊天或提交到 Git。服务端 `/api/ai-status` 会报告 `mode: local-only` 与 `allowRemoteModels: false`，不会返回密钥。
 
-当前服务端已接入独立分析、交叉质疑和中央裁决。至少 3 个身份不同的有效模型必须基于同一冻结行情快照提交可追溯证据；模型别名不能冒充独立模型。费用预算、并发数和超时由服务端限制。模型置信度是主观证据置信度，不是历史胜率。
+## 研判门槛与安全边界
 
-**入场硬门槛仍保持关闭。** 预测日志目前保存在浏览器本地，尚未安全同步给服务端；因此服务端无法核实 forecast journal 的触发K线、入场区间和当前价格状态。缺少这些证据时，辩论结果只能用于研究和观望，不会批准入场。
+服务端使用独立分析、交叉质疑、中央裁决，并结合短周期能量、支撑/压力区、高周期方向与独立风险规则。模型置信度是主观证据置信度，不是胜率。
 
-API Key 缺失、模型调用失败、行情证据不足或模型意见冲突时，不生成方向性共识。模型共识仍不是交易指令，后续必须经过工作台独立策略和风险规则。当前面板只展示研判结果，尚未把模型结果接入自动下单或推送信号。即使模型裁决给出 ready，本地确定性硬门槛仍可否决。
+**入场硬门槛仍保持关闭。** 预测日志目前保存在浏览器本地，尚未安全同步给服务端；因此服务端无法核实预测日志的触发K线、入场区间和当前价格状态。缺少这些证据时，辩论结果只能用于研究和观望，不会批准入场。
+
+模型意见冲突、证据不足、模型未启动或调用失败时保持观望。不会自动下单，也不会把模型意见直接当作交易信号。
