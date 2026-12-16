@@ -78,7 +78,12 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
           const response=await fetcher(`/api/perpetual-metrics?symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}`,{signal:controller.signal});
           if(response.ok){
             const value=await response.json() as PerpetualMetrics;
-            if(value.symbol===instrument.symbol&&value.interval===interval&&Array.isArray(value.flow)&&Array.isArray(value.openInterest)){
+            const metricsAgeMs=at-value.asOf;
+            const maxMetricsAgeMs=(interval==='5m'?300:900)*2000;
+            if(value.symbol===instrument.symbol&&value.venue==='Binance USDⓈ-M'&&value.interval===interval
+              &&['ready','partial','unavailable'].includes(value.status)
+              &&Number.isFinite(value.asOf)&&metricsAgeMs>=-60000&&metricsAgeMs<=maxMetricsAgeMs
+              &&Array.isArray(value.flow)&&Array.isArray(value.openInterest)){
               perpetual=value;
               const flowByTime=new Map(value.flow.map(sample=>[sample.time,sample]));
               const energyCandles:EnergyCandle[]=snapshot.candles.map(bar=>{
