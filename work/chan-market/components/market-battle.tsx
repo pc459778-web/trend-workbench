@@ -260,9 +260,11 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         {archiveRows.length>0&&(()=>{
           const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:'USDT',source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
           const coverage=evaluateSpotArchiveCoverage(archiveRows,{symbol,source:archiveRows[0].source,now:Date.now()/1000,cadenceSeconds:5});
-          const divergence=evaluateSpotFlowDivergence(archiveRows.map(row=>({
-            symbol:row.symbol,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade
-          })),{symbol,source:archiveRows[0].source,now:Date.now()/1000,maxGapSeconds:15});
+          const divergence=coverage.state==='good'||coverage.state==='partial'
+            ?evaluateSpotFlowDivergence(archiveRows.map(row=>({
+              symbol:row.symbol,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade
+            })),{symbol,source:archiveRows[0].source,now:Date.now()/1000,maxGapSeconds:15})
+            :{state:'unavailable' as const,count:archiveRows.length,bullishCandidates:0,bearishCandidates:0,latest:null,reason:coverage.reason};
           const aligned=assessments.filter(item=>item.state==='aligned').length;
           const divergent=assessments.filter(item=>item.state==='divergent').length;
           const latest=assessments.at(-1);
