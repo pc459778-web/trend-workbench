@@ -14,7 +14,7 @@ test('phone push posts to the fixed ntfy host using the configured topic',async(
 });
 test('invalid or short topics are rejected before network access',async()=>{
   let calls=0;
-  await assert.rejects(()=>sendPhonePush('public',{title:'x',message:'y'},{fetcher:async()=>{calls++;return new Response();}}),/private/);
+  await assert.rejects(()=>sendPhonePush('public',{title:'x',message:'y'},{fetcher:async()=>{calls++;return new Response();}}),/configured 16–64 character topic name/);
   assert.equal(calls,0);
 });
 test('empty notices and provider errors are rejected',async()=>{
