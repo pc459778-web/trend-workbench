@@ -65,7 +65,6 @@ export function replayShortTermCandidate(
     throw new Error('Replay history contains malformed or unordered closed candles.');
   const signalIndex = bars.findIndex(b=>b.time===candidate.asOf);
   if (signalIndex<0) throw new Error('Frozen candidate candle is absent from replay history.');
-  const signal = bars[signalIndex];
   if (candidate.asOf + seconds > capturedAt)
     throw new Error('Candidate candle was not yet closed at the saved capture time.');
   if (![candidate.triggerPrice,candidate.invalidationPrice,candidate.targetPrice].every(positive)
