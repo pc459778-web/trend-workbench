@@ -11,7 +11,7 @@ const candidate:SpotFlowDivergenceCandidate={asOf:base,direction:'bullish',price
  takerBuyShare:.6,bidDepthShare:.4,price:100,reason:'test'};
 test('measures only later sampled prices and reports raw directional return and excursions',()=>{
  const prices=Array.from({length:73},(_,i)=>100+i*.01);
- const result=evaluateSpotFlowForwardOutcomes(makeRows(prices),[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ const result=evaluateSpotFlowForwardOutcomes(makeRows(prices),[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,minSamplesForSummary:1});
  assert.equal(result.state,'ready');assert.equal(result.events,1);
  assert.equal(result.horizons[0].eligible,1);assert.ok(result.horizons[0].meanReturnPct!>0);
  assert.equal(result.horizons[0].pending,0);
@@ -21,7 +21,7 @@ test('applies explicit round-trip fees, spread and slippage; otherwise net remai
  const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
  const noCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
  assert.equal(noCosts.horizons[0].meanNetReturnPct,null);
- const withCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,
+ const withCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,minSamplesForSummary:1,
   costs:{feeBpsPerSide:4,spreadBps:2,slippageBpsPerSide:1}});
  assert.equal(withCosts.horizons[0].roundTripCostBps,12);
  assert.ok(withCosts.horizons[0].meanNetReturnPct!<withCosts.horizons[0].meanReturnPct!);
@@ -32,9 +32,17 @@ test('uses directional sign consistently for bearish candidates',()=>{
  const prices=Array.from({length:73},(_,i)=>100-i*.01);
  const rows=makeRows(prices);
  const bearish={...candidate,direction:'bearish' as const};
- const result=evaluateSpotFlowForwardOutcomes(rows,[bearish],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ const result=evaluateSpotFlowForwardOutcomes(rows,[bearish],{symbol:'BTCUSDT',source:'Binance',now:base+360,minSamplesForSummary:1});
  assert.ok(result.horizons[0].meanReturnPct!>0);
  assert.equal(result.horizons[0].meanMaePct,0);
+});
+test('withholds averages until the configured independent-event threshold is met',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ const result=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.equal(result.minimumSampleCount,30);
+ assert.equal(result.horizons[0].eligible,1);
+ assert.equal(result.horizons[0].meanReturnPct,null);
+ assert.equal(result.horizons[0].meanMfePct,null);
 });
 test('leaves incomplete horizons pending instead of using earlier prices',()=>{
  const result=evaluateSpotFlowForwardOutcomes(makeRows([100,100.1,100.2,100.3]),[candidate],
