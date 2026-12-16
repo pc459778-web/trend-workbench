@@ -42,7 +42,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
  useEffect(()=>{if(disabled||!supported)return;const timer=window.setInterval(()=>setRevision(v=>v+1),60000);return()=>window.clearInterval(timer);},[disabled,supported]);
  const points=oi?.points??[],first=points[0],last=points.at(-1);
  const oiCoverageComplete=(oi?.gapCount??0)===0&&(oi?.coveragePct===null||oi?.coveragePct===undefined||oi.coveragePct>=99.9);
- const oiChange=oiCoverageComplete&&points.length>=2&&first&&last&&first.oiUsd>0?(last.oiUsd/first.oiUsd-1)*100:null;
+ const oiChange=oiCoverageComplete&&points.length>=6&&first&&last&&first.oiUsd>0?(last.oiUsd/first.oiUsd-1)*100:null;
  const latestFunding=funding?.points.at(-1);
  return <section className="perpetual-context-panel panel">
   <div className="perpetual-context-head"><span><Activity size={15}/><b>永续合约持仓与费率</b></span>
@@ -51,7 +51,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
   </div>
   {disabled||!supported?<p className="perpetual-context-note">仅在实时加密货币 USDT 交易对中读取公开永续数据；回放和导入数据不请求实时合约信息。</p>:<>
    <div className="perpetual-context-grid">
-    <div><span>未平仓量 · USD · {venue} · OI周期 {oi?.period??'等待数据'}</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<2?'样本不足':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
+    <div><span>未平仓量 · USD · {venue} · OI周期 {oi?.period??'等待数据'}</span><strong>{last?formatMoney(last.oiUsd):'—'}</strong><small>{oiChange===null?(points.length<6?'有效连续样本不足 6 条，暂不计算变化率':`存在 ${oi?.missingSlots??0} 个缺失周期，暂不计算变化率`):(oiChange>=0?'+':'')+oiChange.toFixed(2)+'% · '+points.length+' 个样本'}</small></div>
     <div><span>最近已结算资金费率</span><strong>{formatRate(latestFunding?.realizedRate??null)}</strong><small>预测/发布值：{formatRate(latestFunding?.predictedRate??null)}</small></div>
    </div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
