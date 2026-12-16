@@ -176,8 +176,9 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/ai-status'){
       if(req.method!=='GET')return json(res,405,{error:'GET required'});
       const {agents,warnings}=loadModelAgents();
-      const debateReady=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0).length>=3;
-      return json(res,200,{mode:'local-only',allowRemoteModels:false,configuredModels:agents.length,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
+      const independentModels=new Set(agents.filter(agent=>agent.isLocal===true).map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
+      const debateReady=independentModels>=3;
+      return json(res,200,{mode:'local-only',allowRemoteModels:false,configuredModels:agents.length,independentModels,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
     }
     if(url.pathname==='/api/ai-consensus'){
       if(req.method!=='POST')return json(res,405,{error:'POST required'});
@@ -212,7 +213,8 @@ const server=http.createServer(async(req,res)=>{
         `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
       );
       const pricedAgents=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0);
-      if(pricedAgents.length<3)return json(res,503,{error:'完整辩论至少需要3个真实独立、已配置的本地模型（零API费用）。',configuredModels:agents.length,pricedModels:pricedAgents.length,warnings});
+      const independentModels=new Set(pricedAgents.map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
+      if(independentModels<3)return json(res,503,{error:'完整辩论至少需要3个真实独立、已配置的本地模型（零API费用）。',configuredModels:agents.length,independentModels,warnings});
       const modelEvidence=buildDebateEvidence(evidence);
       const snapshotId=`${symbol}:${interval}:${evidence.asOf}:${marketData.candles.filter(c=>c.closed===true).at(-1)?.time??'no-closed-candle'}`;
       const gates=buildDebateGates(marketData,perpetual,higher,strategy,evidence);
