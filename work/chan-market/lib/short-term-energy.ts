@@ -96,9 +96,18 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
   const tolerance = Math.max(0, input.alignmentToleranceSeconds ?? 0);
   const oiStart = validOi ? oi[0] : undefined;
   const oiEnd = validOi ? oi.at(-1) : undefined;
-  const oiAligned = Boolean(oiStart && oiEnd
-    && Math.abs(oiStart.time - candles.at(-6)!.time) <= tolerance
-    && Math.abs(oiEnd.time - latest.time) <= tolerance);
+  const intervalSeconds = latest.time - candles.at(-2)!.time;
+  const startBarIndex = candles.length - 6;
+  const expectedOiTime = (sample: OpenInterestSample, barIndex: number) => {
+    const bar = candles[barIndex];
+    const closeTime = barIndex + 1 < candles.length
+      ? candles[barIndex + 1].time
+      : bar.time + intervalSeconds;
+    return sample.timestampBasis === 'candle_open' ? bar.time : closeTime;
+  };
+  const oiAligned = Boolean(oiStart && oiEnd && intervalSeconds > 0
+    && Math.abs(oiStart.time - expectedOiTime(oiStart, startBarIndex)) <= tolerance
+    && Math.abs(oiEnd.time - expectedOiTime(oiEnd, candles.length - 1)) <= tolerance);
   const oiChangePct = oiAligned && oiStart && oiEnd
     ? (oiEnd.openInterestUsd / oiStart.openInterestUsd - 1) * 100 : null;
   if (!oiAligned) warnings.push('OI样本不足、时间戳语义未知或未与K线时间对齐；不参与能量评分。');
