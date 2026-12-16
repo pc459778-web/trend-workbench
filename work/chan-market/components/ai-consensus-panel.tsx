@@ -45,7 +45,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
           <p><b>本地硬门槛</b> · {Object.entries(result.debate.gates).map(([key,passed])=><span key={key}>{key}：{passed?'通过':'未通过'}；</span>)}</p>
           {result.debate.result.blockedBy.map((reason,i)=><p key={i}>阻断：{reason}</p>)}
           <small>预估调用成本：{result.debate.estimatedCostUsd.toFixed(4)} USD（按配置估值，不代表最终账单）</small>
-        </details>
+        </details>}
         {result.evidence&&<details className="ai-evidence"><summary>行情证据与数据来源</summary><p>行情源：{result.evidence.source} · 合约能量：{result.evidence.perpetualStatus}</p>{result.evidence.technicalEvidence.map((x,i)=><p key={i}>{x}</p>)}</details>}
         {result.errors.length>0&&<p className="ai-muted">部分模型失败：{result.errors.map(x=>x.agentId).join('、')}</p>}
         {result.configWarnings?.map((x,i)=><p className="ai-muted" key={i}>{x}</p>)}
