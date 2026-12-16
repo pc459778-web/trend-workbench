@@ -52,3 +52,22 @@ export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | 
   if (closed.length < 2) return null;
   return [closed[closed.length - 2], closed[closed.length - 1]];
 }
+
+/** Return first-target reward/risk only when stop and targets are on the correct side. */
+export function monitorRiskReward(input: {
+  direction: MonitorDirection;
+  entry: number;
+  stop: number;
+  target1: number;
+  target2: number;
+}): number | null {
+  const { direction, entry, stop, target1, target2 } = input;
+  if (direction === 'neutral' || ![entry,stop,target1,target2].every(Number.isFinite)) return null;
+  if (direction === 'long') {
+    if (!(stop < entry && target1 > entry && target2 > target1)) return null;
+  } else if (!(stop > entry && target1 < entry && target2 < target1)) return null;
+  const risk = Math.abs(entry - stop);
+  const reward = Math.abs(target1 - entry);
+  const ratio = reward / risk;
+  return Number.isFinite(ratio) && risk > 0 && ratio > 0 ? ratio : null;
+}
