@@ -223,6 +223,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
             <div><span>{t('样本质量','Sample quality')}</span><strong>{orderFlow.sample==='partial'?t('部分样本','Partial'):t('完整样本','Complete')}</strong></div>
             <div><span>{t('10秒分桶同向数','Aligned 10s buckets')}</span><strong>{orderFlow.directionalBuckets}/{orderFlow.totalBuckets}</strong></div>
           </div>
+          <div className="battle-orderflow-alignment"><span>{t('吸收迹象（候选）','Absorption candidate')}</span><strong data-orderflow-state={orderFlow.absorption==='buyer_absorption'||orderFlow.absorption==='seller_absorption'?'conflict':'unavailable'}>{orderFlow.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):orderFlow.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):orderFlow.absorption==='none'?t('未发现明显迹象','No clear candidate'):t('数据不足','Insufficient data')}</strong></div>
           <p className="battle-caption">{orderFlow.reason} · {orderFlow.source} · {when(orderFlow.asOf)}</p>
         </>:<p className="battle-empty">{orderFlow.reason}</p>}
         <div className="battle-orderflow-alignment"><span>{t('现货力量 vs 本周期预判','Spot flow vs timeframe outlook')}</span><strong data-orderflow-state={flowForecastAlignment}>{flowForecastLabel}</strong></div>
