@@ -11,6 +11,9 @@ import { evaluateRiskGate } from './ai-risk-gate.mjs';
 import { detectSupportResistance } from './support-resistance.mjs';
 import { analyzeShortTermEnergy } from './short-term-energy.mjs';
 import { scanShortTermCandidates } from './short-term-candidate-scan.mjs';
+import { runFullDebate } from './multi-model-debate.mjs';
+import { createDebateAdapters } from './multi-model-provider-adapter.mjs';
+import { buildDebateHardGates } from './ai-debate-gates.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -96,6 +99,45 @@ function buildStrategyContext(data,perpetual,higher){
   };
 }
 
+
+function emaDirection(candles){
+  const closed=candles.filter(c=>c.closed===true&&Number.isFinite(c.close)).slice(-80);
+  if(closed.length<30)return null;
+  const calc=(period)=>{const alpha=2/(period+1);let value=closed.slice(0,period).reduce((s,c)=>s+c.close,0)/period;
+    for(const candle of closed.slice(period))value=candle.close*alpha+value*(1-alpha);
+    return value;};
+  const fast=calc(9),slow=calc(21),last=closed.at(-1).close;
+  if(last>fast&&fast>slow)return 'up';
+  if(last<fast&&fast<slow)return 'down';
+  return 'mixed';
+}
+function buildDebateEvidence(evidence){
+  return evidence.technicalEvidence.map((value,index)=>({
+    id:`evidence-${index+1}`,
+    source:/支撑|压力|摆动高点|摆动低点/.test(value)?'structure':
+      /合约|主动买|主动卖|持仓|OI|资金费率|能量/.test(value)?'derivatives':
+      /K线|收盘|价格变化|成交量/.test(value)?'market-data':'indicator',
+    observedAt:evidence.asOf,value,
+  }));
+}
+function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
+  const closed=marketData.candles.filter(c=>c.closed===true&&[c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  const candidate=[...strategy.candidates].filter(item=>['long','short'].includes(item.side)&&item.status!=='filtered')
+    .sort((a,b)=>b.score-a.score)[0]??null;
+  const higherTimeframes=higher.map(item=>({
+    interval:item.interval,direction:emaDirection(item.data.candles),
+    fresh:Number.isFinite(Date.parse(item.data.asOf))&&Date.now()-Date.parse(item.data.asOf)<=({ '1h':7200000,'4h':28800000 }[item.interval]??0),
+  }));
+  const entry=null; // Forecast journal is browser-local; never fabricate an entry confirmation on the server.
+  return buildDebateHardGates({
+    asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
+    latestClosedCandleTime:closed.at(-1)?.time??null,
+    energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
+    higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated:false}:null,
+    entry,
+  });
+}
+
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 let exitTimer;
 function shutdown(){
@@ -132,7 +174,8 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/ai-status'){
       if(req.method!=='GET')return json(res,405,{error:'GET required'});
       const {agents,warnings}=loadModelAgents();
-      return json(res,200,{configuredModels:agents.length,roles:agents.map(agent=>agent.role),ready:agents.length>=3,warnings});
+      const debateReady=agents.filter(agent=>Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>0).length>=3;
+      return json(res,200,{configuredModels:agents.length,roles:agents.map(agent=>agent.role),ready:debateReady,debateReady,warnings});
     }
     if(url.pathname==='/api/ai-consensus'){
       if(req.method!=='POST')return json(res,405,{error:'POST required'});
@@ -166,13 +209,36 @@ const server=http.createServer(async(req,res)=>{
         `高周期样本：${strategy.higherTimeframes.map(item=>item.interval+':'+(item.latestClosedCandle??'无已收盘K线')).join('；')||'当前周期无需额外高周期'}`,
         `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
       );
-      const result=await analyzeConsensus(evidence,agents,{minAnalysts:3,minConfidence:68});
-      const riskGate=evaluateRiskGate(result.direction,marketData.candles.filter(c=>c.closed===true));
-      if(result.status==='AGREED'&&riskGate.status!=='PASS'){
-        result.status='RISK_BLOCKED';result.direction='NEUTRAL';
-        result.summary='模型方向已被独立风险规则否决：'+riskGate.reasons.join('；');
-      }
-      return json(res,200,{...result,riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
+      const pricedAgents=agents.filter(agent=>Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>0);
+      if(pricedAgents.length<3)return json(res,503,{error:'完整辩论至少需要3个配置了estimatedCostUsdPerCall的模型。',configuredModels:agents.length,pricedModels:pricedAgents.length,warnings});
+      const modelEvidence=buildDebateEvidence(evidence);
+      const snapshotId=`${symbol}:${interval}:${evidence.asOf}:${marketData.candles.filter(c=>c.closed===true).at(-1)?.time??'no-closed-candle'}`;
+      const gates=buildDebateGates(marketData,perpetual,higher,strategy,evidence);
+      const adapters=createDebateAdapters(pricedAgents);
+      const adjudicatorCost=adapters.adjudicator.estimatedCostUsdPerCall;
+      const totalIndependentCost=adapters.providers.reduce((sum,provider)=>sum+provider.estimatedCostUsdPerCall,0);
+      const debate=await runFullDebate({
+        snapshotId,evidence:modelEvidence,providers:adapters.providers,adjudicator:adapters.adjudicator,gates,
+        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:3,timeoutMs:18000,
+          maxEstimatedCostUsd:totalIndependentCost,maxChallengeCalls:Math.min(5,adapters.providers.length),
+          maxChallengeCostUsd:totalIndependentCost,adjudicationCostUsd:adjudicatorCost,
+          minimumIndependentModels:3,challengeTimeoutMs:18000,adjudicationTimeoutMs:18000},
+      });
+      const side=debate.result.side;
+      const direction=debate.result.approved?(side==='long'?'LONG':'SHORT'):'NEUTRAL';
+      const riskGate=evaluateRiskGate(direction,marketData.candles.filter(c=>c.closed===true));
+      const status=debate.result.consensus==='insufficient'?'INSUFFICIENT':
+        debate.result.consensus==='mixed'?'CONFLICT':
+        debate.result.approved&&riskGate.status==='PASS'?'AGREED':'CONFLICT';
+      const confidence=debate.independent.length?Math.round(debate.independent.reduce((sum,item)=>sum+item.confidence,0)/debate.independent.length*100):0;
+      const agreement=debate.independent.length&&debate.result.consensus==='aligned'?100:0;
+      const opinions=debate.independent.map(item=>({agentId:item.modelId,role:item.role,direction:item.side==='long'?'LONG':item.side==='short'?'SHORT':'NEUTRAL',confidence:Math.round(item.confidence*100),reasons:[item.thesis],risks:item.risks,invalidation:[]}));
+      const summary=debate.result.approved&&riskGate.status==='PASS'?'多模型辩论通过且独立风险规则通过。':
+        [...debate.result.blockedBy,...(riskGate.status==='PASS'?[]:riskGate.reasons)].join('；')||'模型辩论未达到可执行门槛，保持观望。';
+      return json(res,200,{status,direction,confidence,agreement,opinions,summary,errors:debate.errors.map(message=>({agentId:'debate',message})),
+        generatedAt:Date.now(),engineMode:'adversarial-debate',debate:{snapshotId,independent:debate.independent,challenges:debate.challenges,proposal:debate.proposal,result:debate.result,logs:debate.logs,estimatedCostUsd:debate.estimatedCostUsd,gates},
+        riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},
+        configWarnings:warnings,disclaimer:'多模型辩论仅为研究意见，不是交易指令。入场确认日志当前未接入服务端，因此入场硬门槛默认阻断；不会据此自动下单或推送交易信号。'});
     }
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
