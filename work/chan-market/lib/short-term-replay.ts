@@ -305,11 +305,16 @@ export function discoverShortTermHistoricalCandidates(data: MarketData): SignalC
     throw new Error('Historical replay requires valid, strictly ordered completed candles.');
   const candidates: SignalCandidate[] = [];
   if (bars.length < MIN_SHORT_TERM_REPLAY_BARS) return candidates;
+  let segmentStart = 0;
   for (let end=29; end+12<bars.length; end++) {
     const signal = bars[end]!;
+    if (end > 0 && signal.time !== bars[end-1]!.time + seconds) segmentStart = end;
+    // Never calculate indicators across missing candles. Restart the warm-up
+    // window after each gap, then require 30 consecutive completed bars.
+    if (end - segmentStart + 1 < 30) continue;
     const availableAt = signal.time + seconds;
     if (availableAt > capturedAt) continue;
-    const prefix: MarketData = {...data,asOf:new Date(availableAt*1000).toISOString(),candles:bars.slice(0,end+1)};
+    const prefix: MarketData = {...data,asOf:new Date(availableAt*1000).toISOString(),candles:bars.slice(segmentStart,end+1)};
     const higher = deriveHigherFromPrimary(prefix);
     const found = scanShortTermCandidates({
       symbol:data.instrument.symbol,
