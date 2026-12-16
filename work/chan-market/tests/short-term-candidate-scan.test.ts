@@ -35,6 +35,7 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
   assert.equal(signal.coveragePct,55);
+  assert.equal(signal.score,89);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
 });
@@ -52,7 +53,8 @@ test('includes validated active flow as a score dimension',()=>{
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
   assert.equal(signal.coveragePct,75);
-  assert.ok(signal.score<=75);
+  assert.ok(signal.score>=0&&signal.score<=100);
+  assert.ok(signal.score>signal.coveragePct);
 });
 test('does not create a candidate when recent volume is below its baseline',()=>{
   const data=bars().map((b,i)=>({...b,volume:i>=75?10:100}));
