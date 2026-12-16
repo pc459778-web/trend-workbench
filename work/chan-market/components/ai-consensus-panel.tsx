@@ -10,8 +10,8 @@ type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR';direction:'LONG'|
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
 export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
   const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
-  useEffect(()=>{if(!enabled||!supported){setStatus(null);return;}const controller=new AbortController();fetch('/api/ai-status',{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||'模型配置状态暂不可用');setStatus(data as AiStatus);setStatusError('');}).catch(error=>{if(!controller.signal.aborted)setStatusError(error instanceof Error?error.message:'模型状态读取失败');});return()=>controller.abort();},[enabled,supported,symbol,interval]);
   const supported=market==='crypto'&&symbol.endsWith('USDT')&&['5m','15m','1h','4h'].includes(interval);
+  useEffect(()=>{if(!enabled||!supported){setStatus(null);return;}const controller=new AbortController();fetch('/api/ai-status',{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||'模型配置状态暂不可用');setStatus(data as AiStatus);setStatusError('');}).catch(error=>{if(!controller.signal.aborted)setStatusError(error instanceof Error?error.message:'模型状态读取失败');});return()=>controller.abort();},[enabled,supported,symbol,interval]);
   async function run(){
     if(!supported||!enabled||busy)return;
     setBusy(true);setError('');setResult(null);
