@@ -87,7 +87,7 @@ test('summary excludes incomplete and ambiguous outcomes from win rate and drawd
   const summary=summarizeShortTermReplays(outcomes);
   assert.equal(summary.total,5);assert.equal(summary.completed,3);
   assert.equal(summary.wins,1);assert.equal(summary.losses,2);
-  assert.equal(summary.winRatePct,100/3);
+  assert.ok(Math.abs((summary.winRatePct??0)-100/3)<1e-9);
   assert.equal(summary.averageNetR,1/6);
   assert.equal(summary.averageWinR,2);assert.equal(summary.averageLossR,-0.75);
   assert.equal(summary.profitFactor,2/1.5);
