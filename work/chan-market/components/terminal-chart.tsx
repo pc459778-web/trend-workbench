@@ -184,7 +184,9 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const vwapPrices=visibleVwap.map(p=>p.value);
   const planPrices=forecastSide?[forecastSide.zoneLow,forecastSide.zoneHigh,forecastSide.triggerPrice,forecastSide.invalidationPrice,...forecastSide.targets.map(item=>item.price)]
     :plan?[plan.entryLow,plan.entryHigh,plan.triggerPrice,plan.stopLoss,plan.target1,plan.target2]:[];
-  let lo = Math.min(...visible.map(c=>c.low),...scenarioPrices,...vwapPrices,...planPrices), hi=Math.max(...visible.map(c=>c.high),...scenarioPrices,...vwapPrices,...planPrices);
+  const visibleTimes=new Set(visible.map(bar=>bar.time));
+  const technicalPriceValues=technical.status==='ready'?technical.points.filter(point=>visibleTimes.has(point.time)).flatMap(point=>[point.ema9,point.ema21,point.ema55,point.bollinger?.upper,point.bollinger?.lower].filter((value):value is number=>typeof value==='number'&&Number.isFinite(value))):[];
+  let lo = Math.min(...visible.map(c=>c.low),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues), hi=Math.max(...visible.map(c=>c.high),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues);
   if (!Number.isFinite(lo)||!Number.isFinite(hi)){lo=0;hi=100;}
   const pad=Math.max((hi-lo)*.075,Math.max(Math.abs(hi),Math.abs(lo))*.0001,1e-12);
   lo=market==='commodity'?lo-pad:Math.max(0,lo-pad);
