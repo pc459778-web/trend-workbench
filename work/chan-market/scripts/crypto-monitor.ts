@@ -6,7 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,12);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -32,8 +32,9 @@ for(const symbol of symbols){
     const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
     const assessment=forecast.timeframeAssessment;
     if(!isAlignedMonitorForecast({status:forecast.status,mode:forecast.mode,direction:forecast.direction,assessment,structureAsOf:forecast.structureAsOf}))throw new Error('结构或高周期未完全一致');
-    const closed=snapshot.candles.filter(c=>c.closed!==false),last=closed.at(-1),prior=closed.at(-2);
-    if(!last||!prior)throw new Error('已收盘K线不足');
+    const latestClosed=latestTwoClosedCandles(snapshot.candles);
+    if(!latestClosed)throw new Error('已收盘K线不足');
+    const [prior,last]=latestClosed;
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')throw new Error('当前方向没有有效进场条件');
     if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh}))throw new Error('尚未出现收盘确认进场信号');
