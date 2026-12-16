@@ -9,7 +9,7 @@ import { sendPhonePush } from '../lib/push-notifications.ts';
 import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle, onlyClosedMonitorCandles } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
-const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
+const interval='1h',higherInterval='4h',client=createCryptoClient();
 const statePath=process.env.MONITOR_STATE||'monitor-state.json';
 let state:{sent:string[]}={sent:[]};
 try {
@@ -42,8 +42,11 @@ for(const symbol of symbols){
   try{
     const data=await client.getCryptoCandles(symbol,interval,800);
     const higher=await client.getCryptoCandles(symbol,higherInterval,800);
+    // Measure freshness against this symbol's actual fetch completion, not the
+    // workflow start; a long multi-symbol scan must not make later feeds appear future-dated.
+    const scanNow=Date.now();
     if(data.source.split(' 公共现货行情 ')[0]!==higher.source.split(' 公共现货行情 ')[0])throw new Error('高周期行情源不一致，暂停信号');
-    const asOf=marketSnapshotCutoff(data.asOf,now);
+    const asOf=marketSnapshotCutoff(data.asOf,scanNow);
     const context={market:'crypto',symbol:data.instrument.symbol,interval,source:data.source,adjustment:data.adjustment} as const;
     // The monitor must not let an in-progress candle influence either the
     // current structure or the higher-timeframe direction used for confirmation.
@@ -53,8 +56,8 @@ for(const symbol of symbols){
     const higherClosedCandles=onlyClosedMonitorCandles(higher.candles);
     const higherSnapshot={...higher,candles:availableForecastCandles(higherClosedCandles,higherContext,asOf)};
     if(latestHistoryGap(snapshot)||latestHistoryGap(higherSnapshot))throw new Error('K线历史存在缺口');
-    const health=getFeedHealth(snapshot,{nowMs:now,interval});
-    const higherHealth=getFeedHealth(higherSnapshot,{nowMs:now,interval:higherInterval});
+    const health=getFeedHealth(snapshot,{nowMs:scanNow,interval});
+    const higherHealth=getFeedHealth(higherSnapshot,{nowMs:scanNow,interval:higherInterval});
     if(health.state!=='fresh'||!health.allowSignals)throw new Error('1h 行情非 fresh 状态，暂停信号');
     if(higherHealth.state!=='fresh'||!higherHealth.allowSignals)throw new Error('4h 高周期行情非 fresh 状态，暂停信号');
     const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:{interval:higherInterval,status:'ready',data:higherSnapshot}}});
@@ -64,7 +67,7 @@ for(const symbol of symbols){
     const latestClosed=latestTwoClosedCandles(snapshot.candles);
     if(!latestClosed)throw new Error('已收盘K线不足');
     const [prior,last]=latestClosed;
-    if(!isRecentClosedCandle({candleOpenTime:last.time,nowMs:now,intervalMs:3_600_000,maxDelayMs:10*60_000}))throw new Error('确认K线已过期，禁止补发旧信号');
+    if(!isRecentClosedCandle({candleOpenTime:last.time,nowMs:scanNow,intervalMs:3_600_000,maxDelayMs:10*60_000}))throw new Error('确认K线已过期，禁止补发旧信号');
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')throw new Error('当前方向没有有效进场条件');
     if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,lastHigh:last.high,lastLow:last.low,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh,triggerRule:side.triggerRule}))throw new Error('尚未出现收盘确认进场信号');
@@ -80,4 +83,4 @@ for(const symbol of symbols){
   }catch(error){if(persistenceFailed)throw error;results.push({symbol,status:'paused',reason:error instanceof Error?error.message:'未知错误'});}
 }
 await persistState([...sent].slice(-2000));
-console.log(JSON.stringify({checkedAt:new Date(now).toISOString(),interval,symbols:results},null,2));
+console.log(JSON.stringify({checkedAt:new Date().toISOString(),interval,symbols:results},null,2));
