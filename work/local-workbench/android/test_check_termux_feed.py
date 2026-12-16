@@ -43,6 +43,23 @@ class AuditSeriesTests(unittest.TestCase):
         self.assertFalse(result["unique_timestamps"])
         self.assertEqual(result["off_interval_grid"], 1)
 
+    def test_rejects_boolean_and_non_finite_timestamps(self):
+        result = audit_series(
+            [
+                {"time": 300},
+                {"time": True},
+                {"time": float("nan")},
+                {"time": float("inf")},
+                {"time": 600},
+            ],
+            300,
+        )
+        self.assertEqual(result["invalid_timestamp_rows"], 3)
+        self.assertTrue(result["ordered"])
+        self.assertTrue(result["unique_timestamps"])
+        self.assertEqual(result["off_interval_grid"], 0)
+        self.assertEqual(result["missing_slots_between_rows"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
