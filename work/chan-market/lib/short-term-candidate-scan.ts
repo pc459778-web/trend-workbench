@@ -77,6 +77,12 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
   if(input.candles.some(bar=>bar.closed===true&&!valid(bar)))return [];
   const bars=closedBars(input.candles);
   if(bars.length<30)return [];
+  // Do not calculate EMA, volume baselines or trigger structures across missing candles.
+  // A gap distorts the meaning of the last-N-bar windows even when every bar is individually valid.
+  const recentWindow=bars.slice(-30);
+  const gaps=recentWindow.slice(1).map((bar,index)=>bar.time-recentWindow[index].time);
+  const expectedStep=[...gaps].sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
+  if(!Number.isFinite(expectedStep)||expectedStep<=0||gaps.some(step=>step!==expectedStep))return [];
   const last=bars.at(-1)!, prior=bars.at(-2)!;
   const recent=bars.slice(-5), baseline=bars.slice(-25,-5);
   const relVol=mean(recent.map(b=>b.volume))/(mean(baseline.map(b=>b.volume))||Infinity);
