@@ -89,6 +89,10 @@ def check_metrics(base_url, venue, query):
     flow, oi = data.get("flow"), data.get("openInterest")
     if not isinstance(flow, list) or not isinstance(oi, list):
         raise RuntimeError(f"Missing derivatives series for {venue}")
+    if not all(isinstance(row, dict) for row in flow):
+        raise RuntimeError(f"Malformed flow sample from {venue}: expected objects")
+    if not all(isinstance(row, dict) for row in oi):
+        raise RuntimeError(f"Malformed open-interest sample from {venue}: expected objects")
     flow_audit, oi_audit = audit_series(flow, 300), audit_series(oi, 300)
     max_sample_age = 3 * (300 if data["interval"] == "5m" else 900)
     diagnostic_warnings = []
