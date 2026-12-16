@@ -136,8 +136,12 @@ export async function analyzeConsensus(
     try { return { opinion: await askAgent(agent, evidence, fetcher) }; }
     catch (error) { return { error: { agentId: agent.id, message: error instanceof Error ? error.message : 'Model request failed.' } }; }
   }));
-  const opinions = settled.flatMap(x => 'opinion' in x ? [x.opinion] : []);
-  const errors = settled.flatMap(x => 'error' in x ? [x.error] : []);
+  const opinions: AnalystOpinion[] = [];
+  const errors: { agentId: string; message: string }[] = [];
+  for (const item of settled) {
+    if ('opinion' in item && item.opinion) opinions.push(item.opinion);
+    else if ('error' in item && item.error) errors.push(item.error);
+  }
   const directional = opinions.filter(x => x.direction !== 'NEUTRAL');
   const long = directional.filter(x => x.direction === 'LONG');
   const short = directional.filter(x => x.direction === 'SHORT');
@@ -152,7 +156,7 @@ export async function analyzeConsensus(
   const status: ConsensusResult['status'] = !opinions.length ? 'ERROR' : !enoughOpinions ? 'INSUFFICIENT' : agreed ? 'AGREED' : 'CONFLICT';
   return {
     status,
-    direction: agreed && winner ? winner[0].direction : 'NEUTRAL',
+    direction: agreed && winner?.[0] ? winner[0].direction : 'NEUTRAL',
     confidence: Math.round(confidence),
     agreement: Math.round(agreement),
     opinions,
