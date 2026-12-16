@@ -35,6 +35,14 @@ bash work/local-workbench/android/start-termux.sh
 
 启动后在同一台手机的浏览器打开 `http://127.0.0.1:43127`。关闭 Termux 进程会停止本地服务；Android 省电策略也可能暂停后台终端。首次安装脚本会检查 Node.js 24.14.1 或更高版本，并构建共享前端和行情服务。更新源码后重新运行安装脚本即可重新构建。
 
+检查手机上的真实行情接口（保持服务运行，在另一个 Termux 会话或新标签中，从仓库根目录执行）：
+
+```sh
+python work/local-workbench/android/check-termux-feed.py
+```
+
+该脚本通过本机服务读取 XRPUSDT/BTCUSDT 小时K线，以及 Binance USDⓈ-M、OKX USDT-SWAP 的 BTCUSDT 5分钟合约指标；检查身份、时间戳顺序/重复/周期网格，并报告样本缺口、年龄、资金费率和警告。`ready`、`partial`、`unavailable` 会原样报告：脚本成功表示接口可访问且结构检查通过，不代表所有证据齐全或策略有效。
+
 ## Windows x64
 
 在 Windows PowerShell 中运行以下命令。构建产物支持 Windows 10/11 x64，使用系统 Microsoft Edge、Windows Script Host 和 Windows PowerShell。
