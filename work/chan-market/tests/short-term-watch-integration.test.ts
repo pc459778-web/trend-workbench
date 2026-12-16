@@ -162,8 +162,8 @@ test('watch monitor consumes aligned OKX contract taker flow and historical OI e
   const metrics={symbol:'BTCUSDT',venue:'OKX USDT-SWAP',interval:'5m',status:'ready',asOf:now,
     flow:closed.slice(-5).map((bar,i)=>({time:bar.time,takerBuyBase:70+i,takerSellBase:30})),
     openInterest:[
-      {time:closed.at(-6)!.time,openInterestUsd:1_000_000,timestampBasis:'candle_open'},
-      {time:closed.at(-1)!.time,openInterestUsd:1_020_000,timestampBasis:'candle_open'},
+      {time:closed.at(-6)!.time+300,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:closed.at(-1)!.time+300,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
     ],
     fundingRate:0.0002,nextFundingTime:now+3600000,warnings:[]};
   const urls:string[]=[];
