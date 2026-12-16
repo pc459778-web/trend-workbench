@@ -1,7 +1,8 @@
-export const WORKBENCH_THEME_KEY = 'workbench-theme-v1';
-export const DEFAULT_THEME = 'mint';
+export const WORKBENCH_THEME_KEY = 'workbench-theme-v2';
+export const DEFAULT_THEME = 'nebula';
 
 export const workbenchThemes = [
+  {id:'nebula', zh:'星云霓虹', en:'Nebula Neon', scheme:'dark', surface:'#080d19', chart:'#0b1222', accent:'#8b7cff', up:'#36e0c1', down:'#ff718f'},
   {id:'mint', zh:'薄荷白', en:'Mint White', scheme:'light', surface:'#ffffff', chart:'#ffffff', accent:'#056c67', up:'#087e65', down:'#c94249'},
   {id:'tradingview', zh:'TradingView 深色', en:'TradingView Dark', scheme:'dark', surface:'#1e222d', chart:'#131722', accent:'#2962ff', up:'#26a69a', down:'#ef5350'},
   {id:'parchment', zh:'暖纸铜', en:'Parchment Copper', scheme:'light', surface:'#fffcf6', chart:'#fffaf0', accent:'#924721', up:'#207555', down:'#ab4540'},
