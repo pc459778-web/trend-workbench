@@ -496,3 +496,32 @@ test('cross-venue close fetch rejects a concatenated symbol with a different bas
   assert.deepEqual(result.observations.map(x=>x.venue).sort(),['binance','okx']);
   assert.ok(result.failures.some(x=>x.includes('交易对身份不一致')));
 });
+
+
+test('cross-venue discovery does not retry a venue whose directory already failed',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  let binanceDirectoryRequests=0;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo')){binanceDirectoryRequests++;return reply({},503);}
+      throw new Error('Binance candles must not be requested after its directory failed');
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply(okxDirectory());
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    if(url.hostname==='api.bybit.com'){
+      if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT',status:'Trading'}]}});
+      return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20'])}});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['bitget','bybit','okx']);
+  assert.equal(binanceDirectoryRequests,1,'failed seed discovery must not be repeated during candle collection');
+});
