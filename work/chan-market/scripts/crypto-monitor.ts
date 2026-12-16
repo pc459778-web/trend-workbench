@@ -10,18 +10,19 @@ import { sendPhonePush } from '../lib/push-notifications.ts';
 const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,12);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
 const statePath=process.env.MONITOR_STATE||'monitor-state.json';
-let state={sent:[]};
+let state:{sent:string[]}={sent:[]};
 try{state=JSON.parse(await readFile(statePath,'utf8'));if(!Array.isArray(state.sent))state={sent:[]};}catch{}
-const sent=new Set(state.sent),topic=process.env.NTFY_TOPIC||'',results=[];
+const sent=new Set<string>(state.sent),topic=process.env.NTFY_TOPIC||'';
+const results:Array<{symbol:string;status:string;reason?:string}>=[];
 for(const symbol of symbols){
   try{
     const data=await client.getCryptoCandles(symbol,interval,800);
     const higher=await client.getCryptoCandles(symbol,higherInterval,800);
     if(data.source.split(' 公共现货行情 ')[0]!==higher.source.split(' 公共现货行情 ')[0])throw new Error('高周期行情源不一致，暂停信号');
     const asOf=marketSnapshotCutoff(data.asOf,now);
-    const context={market:'crypto',symbol:data.instrument.symbol,interval,source:data.source,adjustment:data.adjustment};
+    const context={market:'crypto',symbol:data.instrument.symbol,interval,source:data.source,adjustment:data.adjustment} as const;
     const snapshot={...data,candles:availableForecastCandles(data.candles,context,asOf)};
-    const higherContext={market:'crypto',symbol:higher.instrument.symbol,interval:higherInterval,source:higher.source,adjustment:higher.adjustment};
+    const higherContext={market:'crypto',symbol:higher.instrument.symbol,interval:higherInterval,source:higher.source,adjustment:higher.adjustment} as const;
     const higherSnapshot={...higher,candles:availableForecastCandles(higher.candles,higherContext,asOf)};
     if(latestHistoryGap(snapshot)||latestHistoryGap(higherSnapshot))throw new Error('K线历史存在缺口');
     const health=getFeedHealth(snapshot,{nowMs:now,lastSuccessAtMs:now});
