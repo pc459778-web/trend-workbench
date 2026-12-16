@@ -104,3 +104,25 @@ test('candle-open OI timestamps align to bar opens', () => {
   assert.equal(result.oiAligned, true);
   assert.ok(Math.abs((result.oiChangePct ?? 0) - 2) < 1e-9);
 });
+
+test('accepts exchange OI period-end samples only inside explicit timestamp tolerance',()=>{
+  const candles=series({flow:true});
+  const result=analyzeShortTermEnergy({
+    candles,
+    alignmentToleranceSeconds:30,
+    openInterest:[
+      {time:candles[20].time+20,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:candles[24].time+300-25,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
+    ],
+  });
+  assert.equal(result.oiAligned,true);
+  const outside=analyzeShortTermEnergy({
+    candles,
+    alignmentToleranceSeconds:30,
+    openInterest:[
+      {time:candles[20].time+31,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:candles[24].time+300-25,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
+    ],
+  });
+  assert.equal(outside.oiAligned,false);
+});
