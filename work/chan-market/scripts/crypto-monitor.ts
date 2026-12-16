@@ -23,10 +23,6 @@ try {
   else throw error;
 }
 const state=loadCryptoMonitorState(rawState);
-if(rawState===null) {
-  // Only an explicit, operator-approved first initialization may create an empty state.
-  await writeFile(statePath,JSON.stringify(state));
-}
 async function persistState(ids:string[]) {
   const temporaryPath=statePath+'.tmp-'+process.pid;
   await writeFile(temporaryPath,JSON.stringify({sent:ids}));
