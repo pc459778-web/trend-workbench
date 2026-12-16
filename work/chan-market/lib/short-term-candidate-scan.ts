@@ -102,6 +102,12 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const score=Math.round(components.reduce((s,x)=>s+x.value*x.weight,0));
     const coveragePct=components.reduce((s,x)=>s+x.weight,0);
     const swing=bars.slice(-7,-1);
+    const priorAtr=atr(bars.slice(0,-1));
+    const lastRange=Math.max(last.high-last.low,Math.abs(last.high-prior.close),Math.abs(last.low-prior.close));
+    const rangeSpike=priorAtr!==null&&lastRange>priorAtr*3;
+    const energyOpposes=Boolean(energy&&(side==='long'?energy.direction==='down':energy.direction==='up'));
+    const energyMoveLimit=input.interval==='5m'?8:12;
+    const energyMoveSpike=energy?.priceChangePct!==null&&energy?.priceChangePct!==undefined&&Math.abs(energy.priceChangePct)>energyMoveLimit;
     const invalidationPrice=side==='long'?Math.min(...swing.map(b=>b.low)):Math.max(...swing.map(b=>b.high));
     const triggerPrice=last.close;
     const risk=Math.abs(triggerPrice-invalidationPrice);
@@ -110,6 +116,10 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
+    if(energyOpposes)warnings.push('5/15分钟综合能量方向与候选方向相反；候选已过滤。');
+    if(energy&&energy.direction==='mixed')warnings.push('短周期能量方向混合，趋势确认不足。');
+    if(energyMoveSpike)warnings.push(`短周期5根K线价格变化超过${energyMoveLimit}%；疑似异常波动，候选已过滤。`);
+    if(rangeSpike)warnings.push('最新单根K线真实波幅超过此前ATR的3倍；疑似异常波动，候选已过滤。');
     if(!energy)warnings.push('合约能量数据不可用；当前候选仅使用现货K线和高周期结构。');
     if(!flowKnown)warnings.push('缺少主动买卖流；未以K线颜色代替。');
     if(energy&&!energy.oiAligned)warnings.push('OI数据缺失或时间未对齐；未参与评分。');
@@ -119,7 +129,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
