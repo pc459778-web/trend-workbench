@@ -66,6 +66,11 @@ export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | 
   return [closed[closed.length - 2], closed[closed.length - 1]];
 }
 
+/** Estimated ATR fallback targets are not sufficiently grounded for an automatic phone alert. */
+export function hasStructuralTargets(targets: Array<{price:number;estimated:boolean}> | null | undefined): boolean {
+  return !!targets && targets.length >= 2 && targets.slice(0,2).every(target => target.estimated === false && Number.isFinite(target.price) && target.price > 0);
+}
+
 /** Return first-target reward/risk only when stop and targets are on the correct side. */
 export function monitorRiskReward(input: {
   direction: MonitorDirection;
