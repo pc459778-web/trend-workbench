@@ -165,6 +165,8 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const score=coveragePct>0?Math.round(weightedEvidence/coveragePct*100):0;
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
+    const uncertainHigher=higherDirections.filter(item=>item.direction==='unknown'||item.direction==='flat');
+    if(uncertainHigher.length)warnings.push(`高周期${uncertainHigher.map(item=>item.interval).join('/')}方向尚未明确；不作为有效方向确认。`);
     if(technicalScore===null)warnings.push('EMA9/21/55、RSI14或布林带数据不足；技术指标未参与评分。');
     else warnings.push(`技术指标评分已纳入：EMA趋势${technical.trend==='bullish'?'偏多':technical.trend==='bearish'?'偏空':'混合'}，RSI14 ${indicator!.rsi14!.toFixed(1)}，布林带位置已评估。`);
     if(!opposingZone)warnings.push(side==='long'?'未识别到当前及高周期上方多次确认的压力区域；仅保留观察候选，不允许升级为入场。':'未识别到当前及高周期下方多次确认的支撑区域；仅保留观察候选，不允许升级为入场。');
