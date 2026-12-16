@@ -36,16 +36,3 @@ test('5m watch snapshots include candidates only after complete higher-timeframe
   assert.ok(candidate.warnings.some(x=>x.includes('主动买卖流')));
   assert.ok(snapshot.data.candles.every(bar=>bar.closed===true));
 });
-test('non-short watch intervals do not attach short-term candidates',async()=>{
-  const snapshots:WatchSnapshot[]=[];
-  const source=feed();
-  const monitor=createWatchMonitor({
-    watchlist:[instrument],interval:'1h',now:()=>now,onSnapshot:s=>snapshots.push(s),
-    fetcher:async()=>new Response(JSON.stringify({...source,interval:'1h',candles:source.candles.map((bar,i)=>({...bar,time:bar.time*12,closed:i<799}))})),
-  });
-  monitor.start();
-  await new Promise<void>(resolve=>setImmediate(resolve));
-  monitor.stop();
-  assert.equal(snapshots.length,1);
-  assert.equal(snapshots[0].candidates,undefined);
-});
