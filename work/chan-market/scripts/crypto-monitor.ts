@@ -6,9 +6,9 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols } from '../lib/crypto-monitor-rules.ts';
 
-const symbols=(process.env.WATCH_SYMBOLS||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean).slice(0,12);
+const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
 const statePath=process.env.MONITOR_STATE||'monitor-state.json';
 let state:{sent:string[]}={sent:[]};
