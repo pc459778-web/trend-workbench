@@ -332,9 +332,10 @@ test('Binance backward pagination handles short pages without duplicate or missi
   const result=await client.getCryptoCandles('BTCUSDT','1h',800);
   assert.equal(result.instrument.exchange,'Binance');
   assert.equal(result.candles.length,800);
-  assert.equal(requests.length,2,'short first page must cause a backward follow-up request');
+  assert.equal(requests.length,3,'three short pages are required to collect all 800 candles');
   assert.equal(requests[0].end,null);
   assert.ok(requests[1].end!==null&&requests[1].end<Number(history.at(-300)![0]),'second page cursor must move strictly before the first page');
+  assert.ok(requests[2].end!==null&&requests[2].end<requests[1].end!,'third page cursor must continue moving backwards');
   assert.ok(result.candles.every((c,i,a)=>i===0||c.time>a[i-1].time),'merged history must be strictly ascending and unique');
   assert.deepEqual(result.candles.map(c=>c.time),history.map(row=>Number(row[0])/1000));
 });
