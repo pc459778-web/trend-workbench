@@ -12,6 +12,7 @@ import type { PerpetualMetrics } from './perpetual-metrics.ts';
 
 export const MAX_WATCH_INSTRUMENTS=100;
 export const MAX_DERIVATIVES_INSTRUMENTS=20;
+export const WATCH_POLL_CONCURRENCY=4;
 export const WATCH_POLL_MS=60000;
 export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
 export interface WatchRow {
@@ -145,7 +146,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
   async function round(epoch:number) {
     let next=0;
     const worker=async()=>{while(active&&epoch===generation&&next<instruments.length){const item=instruments[next++];await load(item,epoch);}};
-    await Promise.all([worker(),worker()]);
+    await Promise.all(Array.from({length:Math.min(WATCH_POLL_CONCURRENCY,instruments.length)},()=>worker()));
     if(active&&epoch===generation)timer(()=>void round(epoch),pollMs);
   }
   return {
