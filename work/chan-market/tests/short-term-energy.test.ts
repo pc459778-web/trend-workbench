@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { analyzeShortTermEnergy, type EnergyCandle } from '../lib/short-term-energy.ts';
 
 function series(options: { flow?: boolean; closed?: boolean } = {}): EnergyCandle[] {
-  return Array.from({ length: 24 }, (_, i) => {
+  return Array.from({ length: 25 }, (_, i) => {
     const close = 100 + i * 0.5;
     return {
       time: 1_800_000_000 + i * 300,
@@ -23,18 +23,19 @@ test('uses closed candles only and reports aligned price, volume and taker-flow 
   const result = analyzeShortTermEnergy({
     candles,
     openInterest: [
-      { time: candles[18].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
-      { time: candles[23].time, openInterestUsd: 1_020_000, timestampBasis: 'candle_close' },
+      { time: candles[19].time, openInterestUsd: 1_000_000, timestampBasis: 'candle_close' },
+      { time: candles[24].time, openInterestUsd: 1_020_000, timestampBasis: 'candle_close' },
     ],
   });
   assert.equal(result.status, 'ready');
-  assert.equal(result.sampleCount, 24);
+  assert.equal(result.sampleCount, 25);
   assert.equal(result.direction, 'up');
   assert.equal(result.oiAligned, true);
   assert.ok(result.takerImbalance! > 0);
   assert.ok(result.relativeVolume! > 1);
   assert.ok(result.score! >= 0 && result.score! <= 100);
   assert.equal(result.scoreMeaning, 'evidence_alignment_not_win_probability');
+  assert.equal(result.coveragePct, 100);
 });
 
 test('unknown or misaligned OI is excluded instead of being silently matched', () => {
@@ -60,7 +61,7 @@ test('does not fabricate order flow from candle direction and warns when fields 
 
 test('rejects insufficient, malformed and forming-only samples', () => {
   assert.equal(analyzeShortTermEnergy({ candles: series().slice(0, 21) }).status, 'insufficient');
-  assert.equal(analyzeShortTermEnergy({ candles: series({ closed: false }) }).sampleCount, 23);
+  assert.equal(analyzeShortTermEnergy({ candles: series({ closed: false }) }).sampleCount, 24);
   const malformed = series();
   malformed[10] = { ...malformed[10], close: Number.NaN };
   assert.equal(analyzeShortTermEnergy({ candles: malformed }).status, 'invalid');
