@@ -33,7 +33,7 @@
    - Name：`WATCH_SYMBOLS`
    - Value 示例：`BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT`
    - 留空时使用上述默认五个币种；最多 12 个。
-5. 经维护者批准将草稿 PR 合并到默认分支 `main` 后，进入 **Actions → Trend Workbench multi-coin monitor**。首次启用或去重缓存已丢失时，先勾选 `initialize_state` 单独初始化空去重状态；该次运行只创建状态文件并保存缓存，不扫描行情、不发送市场提醒。确认初始化成功后，再取消勾选 `initialize_state`，勾选 `test_push` 验证手机通道；随后取消 `test_push` 手动运行一次真实行情扫描。之后 GitHub Actions 按工作流计划定时运行。GitHub 的定时任务可能延迟，不保证精确在每个五分钟整点启动。
+5. 经维护者批准将草稿 PR 合并到默认分支 `main` 后，进入 **Actions → Trend Workbench multi-coin monitor**。首次启用或去重缓存已丢失时，先勾选 `initialize_state` 单独初始化空去重状态；该次运行只创建状态文件并保存缓存，不扫描行情、不发送市场提醒。勾选 `initialize_state` 的运行始终不会扫描行情或发送市场提醒：如果没有缓存，就只创建并保存空状态；如果已经恢复到缓存，则保留原状态、不覆盖，也不扫描。完成后取消勾选 `initialize_state`，再勾选 `test_push` 验证手机通道；随后取消 `test_push` 手动运行一次真实行情扫描。之后 GitHub Actions 按工作流计划定时运行。GitHub 的定时任务可能延迟，不保证精确在每个五分钟整点启动。
 
 ## 去重与可靠性边界
 
