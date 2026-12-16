@@ -140,7 +140,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
     if(!levels)warnings.push('支撑压力样本不足；未将缺失结构当作无阻力空间。');
     else if(!opposingZone)warnings.push(side==='long'?'未识别到上方多次确认的压力区域。':'未识别到下方多次确认的支撑区域。');
-    else if(!zoneRoomAdequate)warnings.push(`前方${side==='long'?'压力':'支撑'}区域距离仅${roomToOpposingZoneR!.toFixed(2)}R，空间不足，候选已过滤。');
+    else if(!zoneRoomAdequate)warnings.push(`前方${side==='long'?'压力':'支撑'}区域距离仅${roomToOpposingZoneR!.toFixed(2)}R，空间不足，候选已过滤。`);
     if(energyOpposes)warnings.push('5/15分钟综合能量方向与候选方向相反；候选已过滤。');
     if(energy&&energy.direction==='mixed')warnings.push('短周期能量方向混合，趋势确认不足。');
     if(energyMoveSpike)warnings.push(`短周期5根K线价格变化超过${energyMoveLimit}%；疑似异常波动，候选已过滤。`);
