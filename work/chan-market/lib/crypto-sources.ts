@@ -255,7 +255,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
           break; // An unavailable backfill page must not erase the live window.
         }
         if(!raw.length)break;
-        const parsed=observed(raw.map(r=>({time:Number(r[0])/1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:Number(r[6])<now()-2000})));
+        const parsed=observed(raw.map(r=>({time:Number(r[0])/1000,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:Number(r[6])<now()-10_000})));
         // Keep the first, newest response for an overlapping candle.
         accumulated=observed([...parsed,...accumulated]);
         const stamps=raw.map(r=>Number(r[0])).filter(t=>Number.isFinite(t)&&t>0);
@@ -297,7 +297,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     if(data.length!==1)throw new CryptoDataError('Kraken 行情响应缺少唯一交易对。');
     if(data[0][0]!==pair.providerId&&data[0][0]!==pair.responseId)throw new CryptoDataError('Kraken 行情响应的现货交易对不匹配。');
     const raw=rows(data[0][1]),lastTime=Math.max(...raw.map(r=>Number(r[0])));
-    const parsed=observed(raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[6]),closed:Number(r[0])<lastTime&&Number(r[0])+providerInterval*60<now()/1000-2})));
+    const parsed=observed(raw.map(r=>({time:Number(r[0]),open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[6]),closed:Number(r[0])<lastTime&&Number(r[0])+providerInterval*60<now()/1000-10})));
     return (interval==='1M'?aggregateCryptoMonths(parsed,now()):parsed).slice(-limit);
   }
   async function getCryptoCandles(rawSymbol:string,interval:Interval,requestedLimit=800,signal?:AbortSignal):Promise<MarketData> {
