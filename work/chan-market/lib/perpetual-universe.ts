@@ -57,4 +57,32 @@ export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)
     return rows.map((row,index)=>({...row,rank:index+1}));
   };
 }
-export const scanBinanceUsdtPerpetuals=createBinancePerpetualUniverseScanner();
+export function createCachedPerpetualUniverseScanner(
+  scanner=createBinancePerpetualUniverseScanner(),
+  ttlMs=15_000,
+  now:()=>number=Date.now
+){
+  if(!Number.isFinite(ttlMs)||ttlMs<1)throw new RangeError('合约扫描缓存时长无效。');
+  const cache=new Map<string,{expiresAt:number;rows:PerpetualUniverseCandidate[]}>();
+  const pending=new Map<string,Promise<PerpetualUniverseCandidate[]>>();
+  return async function scanCached(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number;maxSpreadBps?:number}={}){
+    const key=JSON.stringify({
+      limit:options.limit??100,
+      minQuoteVolume24h:options.minQuoteVolume24h??10_000_000,
+      minTrades24h:options.minTrades24h??500,
+      maxSpreadBps:options.maxSpreadBps??30
+    });
+    const cached=cache.get(key);
+    if(cached&&cached.expiresAt>now())return cached.rows.map(row=>({...row,warnings:[...row.warnings]}));
+    let request=pending.get(key);
+    if(!request){
+      request=scanner(options).then(rows=>{
+        cache.set(key,{expiresAt:now()+ttlMs,rows});
+        return rows;
+      }).finally(()=>pending.delete(key));
+      pending.set(key,request);
+    }
+    return (await request).map(row=>({...row,warnings:[...row.warnings]}));
+  };
+}
+export const scanBinanceUsdtPerpetuals=createCachedPerpetualUniverseScanner();
