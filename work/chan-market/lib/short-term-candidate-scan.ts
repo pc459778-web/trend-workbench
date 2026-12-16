@@ -27,8 +27,8 @@ export interface SignalCandidate {
   invalidationPrice: number;
   targetPrice: number;
   riskReward: number;
-  nearestSupport?: { low:number; high:number; touches:number; distancePct:number } | null;
-  nearestResistance?: { low:number; high:number; touches:number; distancePct:number } | null;
+  nearestSupport?: { low:number; high:number; touches:number; distancePct:number; timeframe:Interval } | null;
+  nearestResistance?: { low:number; high:number; touches:number; distancePct:number; timeframe:Interval } | null;
   roomToOpposingZoneR?: number | null;
   takerImbalance?: number | null;
   oiChangePct?: number | null;
@@ -100,7 +100,19 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
   const longAligned=known.length>0&&known.every(x=>x.direction==='up');
   const shortAligned=known.length>0&&known.every(x=>x.direction==='down');
   const energy=input.energy?.status==='ready'?input.energy:undefined;
-  const levels=detectSupportResistance(bars);
+  const localLevels=detectSupportResistance(bars);
+  const higherLevels=input.higher.map(feed=>({interval:feed.interval,levels:detectSupportResistance(feed.candles)}));
+  const supportLevels=[
+    ...(localLevels?.support?[{zone:localLevels.support,interval:input.interval}]:[]),
+    ...higherLevels.flatMap(item=>item.levels?.support?[{zone:item.levels.support,interval:item.interval}]:[]),
+  ].filter(item=>item.zone.high<last.close).sort((a,b)=>(last.close-a.zone.high)-(last.close-b.zone.high));
+  const resistanceLevels=[
+    ...(localLevels?.resistance?[{zone:localLevels.resistance,interval:input.interval}]:[]),
+    ...higherLevels.flatMap(item=>item.levels?.resistance?[{zone:item.levels.resistance,interval:item.interval}]:[]),
+  ].filter(item=>item.zone.low>last.close).sort((a,b)=>(a.zone.low-last.close)-(b.zone.low-last.close));
+  const levels={support:supportLevels[0]?.zone??null,resistance:resistanceLevels[0]?.zone??null};
+  const supportTimeframe=supportLevels[0]?.interval??null;
+  const resistanceTimeframe=resistanceLevels[0]?.interval??null;
   const technical=calculateTechnicalIndicators(bars);
   const flowLong=energy?.takerImbalance!=null&&energy.takerImbalance>0.05;
   const flowShort=energy?.takerImbalance!=null&&energy.takerImbalance< -0.05;
@@ -155,8 +167,8 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
     if(technicalScore===null)warnings.push('EMA9/21/55、RSI14或布林带数据不足；技术指标未参与评分。');
     else warnings.push(`技术指标评分已纳入：EMA趋势${technical.trend==='bullish'?'偏多':technical.trend==='bearish'?'偏空':'混合'}，RSI14 ${indicator!.rsi14!.toFixed(1)}，布林带位置已评估。`);
-    if(!levels)warnings.push('支撑压力样本不足；仅保留观察候选，不允许升级为入场。');
-    else if(!opposingZone)warnings.push(side==='long'?'未识别到上方多次确认的压力区域；仅保留观察候选，不允许升级为入场。':'未识别到下方多次确认的支撑区域；仅保留观察候选，不允许升级为入场。');
+    if(!levels.support&&!levels.resistance)warnings.push('当前及高周期支撑压力样本不足；仅保留观察候选，不允许升级为入场。');
+    else if(!opposingZone)warnings.push(side==='long'?'未识别到当前及高周期上方多次确认的压力区域；仅保留观察候选，不允许升级为入场。':'未识别到当前及高周期下方多次确认的支撑区域；仅保留观察候选，不允许升级为入场。');
     else if(!zoneRoomAdequate)warnings.push(`前方${side==='long'?'压力':'支撑'}区域距离仅${roomToOpposingZoneR!.toFixed(2)}R，空间不足，候选已过滤。`);
     if(energyOpposes)warnings.push('5/15分钟综合能量方向与候选方向相反；候选已过滤。');
     if(energy&&energy.direction==='mixed')warnings.push('短周期能量方向混合，趋势确认不足。');
@@ -172,8 +184,8 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
     candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,
-      nearestSupport:levels?.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100}:null,
-      nearestResistance:levels?.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100}:null,
+      nearestSupport:levels.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100,timeframe:supportTimeframe??input.interval}:null,
+      nearestResistance:levels.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100,timeframe:resistanceTimeframe??input.interval}:null,
       roomToOpposingZoneR,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||!zoneRoomAdequate||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
