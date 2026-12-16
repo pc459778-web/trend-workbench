@@ -82,5 +82,6 @@ test('watch monitor enriches candidates with timestamp-aligned futures flow, OI 
   assert.ok(snapshot.energy?.takerImbalance!>0);
   const candidate=snapshot.candidates?.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(candidate);
+  assert.equal(candidate.derivativeVenue,'Binance USDⓈ-M');
   assert.ok(candidate.warnings.some(x=>x.includes('资金费率偏正')));
 });
