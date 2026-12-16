@@ -42,6 +42,7 @@ def audit_series(samples, interval_seconds, basis_key=None):
     latest_age_seconds = round(time.time() - max(numeric), 1) if numeric else None
     return {
         "rows": len(samples),
+        "invalid_timestamp_rows": len(samples) - len(numeric),
         "ordered": ordered,
         "unique_timestamps": unique,
         "off_interval_grid": off_grid,
@@ -56,6 +57,8 @@ def audit_perpetual_metrics(metrics, venue, interval_seconds):
     oi = metrics["openInterest"]
     flow_audit = audit_series(flow, interval_seconds)
     oi_audit = audit_series(oi, interval_seconds, "timestampBasis")
+    assert flow_audit["invalid_timestamp_rows"] == 0
+    assert oi_audit["invalid_timestamp_rows"] == 0
     assert flow_audit["ordered"] and flow_audit["unique_timestamps"]
     assert oi_audit["ordered"] and oi_audit["unique_timestamps"]
     assert flow_audit["off_interval_grid"] == 0
