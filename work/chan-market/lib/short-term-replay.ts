@@ -148,8 +148,12 @@ export interface ShortTermReplaySummary {
 
 /** Summarize only unambiguous, fully completed replay trades. */
 export function summarizeShortTermReplays(outcomes: ShortTermReplayOutcome[]): ShortTermReplaySummary {
-  const completed = outcomes.filter((item): item is ShortTermReplayOutcome & { netR: number; netReturnPct: number } =>
-    item.status === 'closed' && Number.isFinite(item.netR) && Number.isFinite(item.netReturnPct));
+  const completed = outcomes
+    .filter((item): item is ShortTermReplayOutcome & { netR: number; netReturnPct: number } =>
+      item.status === 'closed' && Number.isFinite(item.netR) && Number.isFinite(item.netReturnPct))
+    .map((item,index)=>({item,index}))
+    .sort((a,b)=>(a.item.entryAt??a.item.exitAt??0)-(b.item.entryAt??b.item.exitAt??0)||a.index-b.index)
+    .map(({item})=>item);
   const wins = completed.filter(item => item.netR > 1e-12);
   const losses = completed.filter(item => item.netR < -1e-12);
   const breakeven = completed.length - wins.length - losses.length;
