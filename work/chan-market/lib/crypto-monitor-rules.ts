@@ -4,18 +4,25 @@ export function isConfirmedCloseTrigger(input: {
   direction: MonitorDirection;
   priorClose: number;
   lastClose: number;
+  lastHigh: number;
+  lastLow: number;
   triggerPrice: number;
+  triggerRule?: 'close-above' | 'close-below' | 'touch-then-close-above' | 'touch-then-close-below';
   zoneLow: number;
   zoneHigh: number;
 }): boolean {
-  const { direction, priorClose, lastClose, triggerPrice, zoneLow, zoneHigh } = input;
-  if (![priorClose,lastClose,triggerPrice,zoneLow,zoneHigh].every(Number.isFinite)) return false;
+  const { direction, priorClose, lastClose, lastHigh, lastLow, triggerPrice, zoneLow, zoneHigh, triggerRule } = input;
+  if (![priorClose,lastClose,lastHigh,lastLow,triggerPrice,zoneLow,zoneHigh].every(Number.isFinite)) return false;
+  if (lastHigh < Math.max(lastClose,lastLow) || lastLow > Math.min(lastClose,lastHigh)) return false;
   if ((direction !== 'long' && direction !== 'short') || zoneLow > zoneHigh) return false;
   if (triggerPrice < zoneLow || triggerPrice > zoneHigh) return false;
-  const crossed = direction === 'long'
-    ? priorClose < triggerPrice && lastClose >= triggerPrice
-    : priorClose > triggerPrice && lastClose <= triggerPrice;
-  return crossed && lastClose >= zoneLow && lastClose <= zoneHigh;
+  const retest = triggerRule === 'touch-then-close-above' || triggerRule === 'touch-then-close-below';
+  if (direction === 'long' && triggerRule && triggerRule !== 'close-above' && triggerRule !== 'touch-then-close-above') return false;
+  if (direction === 'short' && triggerRule && triggerRule !== 'close-below' && triggerRule !== 'touch-then-close-below') return false;
+  const confirmed = direction === 'long'
+    ? (retest ? lastLow <= triggerPrice && lastClose >= triggerPrice : priorClose < triggerPrice && lastClose >= triggerPrice)
+    : (retest ? lastHigh >= triggerPrice && lastClose <= triggerPrice : priorClose > triggerPrice && lastClose <= triggerPrice);
+  return confirmed && lastClose >= zoneLow && lastClose <= zoneHigh;
 }
 
 export function isAlignedMonitorForecast(input: {
