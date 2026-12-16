@@ -21,3 +21,22 @@ test('empty notices and provider errors are rejected',async()=>{
   await assert.rejects(()=>sendPhonePush(topic,{title:' ',message:'x'}),/required/);
   await assert.rejects(()=>sendPhonePush(topic,{title:'x',message:'y'},{fetcher:async()=>new Response(null,{status:503})}),/HTTP 503/);
 });
+
+test('phone push preserves multi-line alert formatting and applies priority',async()=>{
+  let captured:RequestInit|undefined;
+  const message=['BTCUSDT · 1h','方向：做多','确认收盘价：100','触发价：101','止损：98'].join('\n');
+  await sendPhonePush(topic,{title:'Trend Workbench · BTCUSDT 进场确认',message,priority:'high'},{
+    fetcher:async(_url,init)=>{captured=init;return new Response(null,{status:200});}
+  });
+  assert.equal(captured?.body,message);
+  assert.match(String(captured?.body),/BTCUSDT · 1h\n方向：做多\n确认收盘价：100/);
+  assert.equal(new Headers(captured?.headers).get('Priority'),'high');
+});
+test('phone push bounds title and message lengths before sending',async()=>{
+  let captured:RequestInit|undefined;
+  await sendPhonePush(topic,{title:'T'.repeat(140),message:'M'.repeat(4100)},{
+    fetcher:async(_url,init)=>{captured=init;return new Response(null,{status:200});}
+  });
+  assert.equal(new Headers(captured?.headers).get('Title')?.length,120);
+  assert.equal(String(captured?.body).length,4000);
+});
