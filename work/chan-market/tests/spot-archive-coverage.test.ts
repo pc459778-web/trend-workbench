@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {evaluateSpotArchiveCoverage} from '../lib/spot-archive-coverage.ts';
 
 const base=1_800_000_000;
-const rows=(times:number[],patch:Record<string,unknown>={})=>times.map(asOf=>({symbol:'BTCUSDT',source:'Binance' as const,asOf,...patch}));
+const rows=(times:number[],patch:{flow?:{limited?:boolean}|null;book?:{limited?:boolean}|null}={})=>times.map(asOf=>({symbol:'BTCUSDT',source:'Binance' as const,asOf,...patch}));
 
 test('reports reasonably continuous five-second archive coverage',()=>{
  const result=evaluateSpotArchiveCoverage(rows([base,base+5,base+10,base+15]),{symbol:'BTCUSDT',source:'Binance',now:base+16});
@@ -13,7 +13,7 @@ test('reports reasonably continuous five-second archive coverage',()=>{
 test('reports missing slots and partial coverage without interpolating them',()=>{
  const result=evaluateSpotArchiveCoverage(rows([base,base+5,base+30]),{symbol:'BTCUSDT',source:'Binance',now:base+31});
  assert.equal(result.state,'partial');assert.equal(result.gapCount,1);assert.equal(result.missingSlots,4);
- assert.equal(result.coveragePct,Number((3/7*100).toFixed(1)));
+ assert.ok(Math.abs(result.coveragePct!-3/7*100)<1e-9);
 });
 test('marks sparse, limited, and insufficient archives explicitly',()=>{
  const sparse=evaluateSpotArchiveCoverage(rows([base,base+60]),{symbol:'BTCUSDT',source:'Binance',now:base+61});
