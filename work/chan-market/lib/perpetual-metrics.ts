@@ -95,8 +95,10 @@ function okxInstrument(symbol:string):string {
 /**
  * Public, read-only OKX USDT-SWAP metrics.
  * The Rubik contract statistics endpoints provide period-based taker volume
- * and OI history. We only accept rows whose millisecond timestamp exactly
- * matches a confirmed candle's opening timestamp; all other rows are dropped.
+ * and OI history. Rows are only accepted on exact timestamp matches to confirmed
+ * candle opens. OKX documents ts as a millisecond timestamp but does not specify
+ * its candle-boundary semantics, so OI timestamps remain unknown and are never
+ * shifted to candle close or used in energy scoring until live validation.
  */
 export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(url,init),now:()=>number=Date.now) {
   return async function getOkxPerpetualMetrics(params:URLSearchParams):Promise<PerpetualMetrics> {
@@ -152,13 +154,14 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
         const time=okxNumber(row[0]),value=okxNumber(row[3]);
         if(!Number.isFinite(time)||!confirmed.has(time)||seen.has(time)||!Number.isFinite(value)||value<=0)continue;
         seen.add(time);
-        // Rubik timestamps identify the matching period's candle open. Normalize
-        // to the period close because watch-monitor joins OI at candle-close time.
-        const seconds=interval==='5m'?300:900;
-        openInterest.push({time:time/1000+seconds,openInterestUsd:value,timestampBasis:'candle_close'});
+        // Exact candle-open equality is a useful data-integrity filter, but the
+        // public docs do not define Rubik ts as an open or close timestamp.
+        // Preserve the source time and mark it unknown: energy scoring rejects it.
+        openInterest.push({time:time/1000,openInterestUsd:value,timestampBasis:'unknown'});
       }
       openInterest.sort((a,b)=>a.time-b.time);
       if(openInterest.length<2)warnings.push('OKX历史OI未与至少两根已收盘K线精确对齐，OI不参与评分。');
+      else warnings.push('OKX官方未明确Rubik OI时间戳对应K线开盘或收盘；暂标记为未知，不参与能量评分，需真实接口样本核验。');
     }else warnings.push('OKX合约OI历史暂不可用。');
 
     let fundingRate:number|null=null,nextFundingTime:number|null=null;
@@ -170,7 +173,8 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       if(row&&Number.isFinite(rate)&&Number.isFinite(next)){fundingRate=rate;nextFundingTime=next;}
       else warnings.push('OKX未返回匹配交易对的有效settFundingRate；预测费率不替代已结算费率。');
     }else warnings.push('OKX合约资金费率暂不可用。');
-    const asOf=now(),ready=flow.length>=5&&openInterest.length>=2&&fundingRate!==null;
+    const verifiedOi=openInterest.filter(point=>point.timestampBasis!=='unknown').length;
+    const asOf=now(),ready=flow.length>=5&&verifiedOi>=2&&fundingRate!==null;
     return {symbol,venue:'OKX USDT-SWAP',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
       asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
   };
