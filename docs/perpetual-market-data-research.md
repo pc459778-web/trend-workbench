@@ -151,3 +151,7 @@ The reusable Binance OI/price quadrant evaluator now requires every candle's ful
 ### Synchronized OI and global account-ratio diagnostic
 
 A descriptive cross-metric evaluator now compares the Binance USD-denominated OI series with the Binance global account long/short ratio series only when both have documented period-end semantics, the same contract and venue, and exact matching timestamps for each of the latest six observations. It rejects OKX (timestamp-boundary semantics remain unknown), stale feeds, mixed series, future or duplicate timestamps, missing intervals, and near-match timestamps. It reports OI percentage change and account-ratio percentage change separately, with descriptive co-movement labels. Rising account ratio means the account-count ratio moved toward long accounts; it does not mean net long capital entered, and OI expansion is paired position stock rather than directional flow. The panel displays this as context only; it is not combined with spot energy, price signals, or the trend score. Prototype thresholds require out-of-sample validation.
+
+### OI/account-ratio relation input validation
+
+The synchronized OI/account-ratio diagnostic additionally rejects negative feed-age values, non-integer analysis cutoffs and mixed OI timestamp-basis records, even if the numerical timestamps happen to match. The panel labels the supported Binance USDⓈ-M source and displays the exact matched sample count and time window. These safeguards do not change the diagnostic into a directional signal.
