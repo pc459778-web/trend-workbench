@@ -13,8 +13,8 @@ The workbench already collects public spot trade prints and near-mid order-book 
 
 `evaluateSpotOrderFlow` emits `aligned`, `divergent`, `weak`, or `unavailable`.
 
-- Aligned bullish: taker buy share >= 55% and bid depth share >= 52%.
-- Aligned bearish: taker buy share <= 45% and bid depth share <= 48%.
+- Aligned bullish: taker buy share >= 55%, bid depth share >= 52%, and at least four of six 10-second buckets agree with the aggregate taker direction.
+- Aligned bearish: taker buy share <= 45%, bid depth share <= 48%, and at least four of six 10-second buckets agree with the aggregate taker direction.
 - Divergent: taker prints and visible depth show materially opposite skews.
 - Weak: at least one side is not directional.
 - Unavailable: either source is missing, malformed, stale, future-dated, or inconsistent.
