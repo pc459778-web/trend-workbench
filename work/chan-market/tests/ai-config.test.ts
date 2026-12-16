@@ -11,7 +11,7 @@ const localRows = [
 test('local Ollama models need no API key and default to zero API cost', () => {
   const result = loadModelAgents(JSON.stringify(localRows), {});
   assert.equal(result.agents.length, 3);
-  assert.equal(result.agents[0].apiKey, '');
+  assert.equal(result.agents[0].apiKey, undefined);
   assert.equal(result.agents[0].isLocal, true);
   assert.equal(result.agents[0].estimatedCostUsdPerCall, 0);
   assert.equal(result.agents[2].estimatedCostUsdPerCall, 0);
