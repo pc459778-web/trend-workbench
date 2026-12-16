@@ -30,7 +30,7 @@ export function createPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(u
   return async function getPerpetualMetrics(params:URLSearchParams):Promise<PerpetualMetrics>{
     const symbol=(params.get('symbol')??'').trim().toUpperCase();
     const interval=params.get('interval');
-    if(!/^[A-Z0-9]{4,30}USDT$/.test(symbol)||!(interval==='5m'||interval==='15m'))
+    if(!/^[A-Z0-9]{2,26}USDT$/.test(symbol)||!(interval==='5m'||interval==='15m'))
       throw new RangeError('合约行情只支持有效的USDT永续交易对及5m/15m周期。');
     const warnings:string[]=[];
     const request=async(url:string)=>{
