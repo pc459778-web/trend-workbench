@@ -87,7 +87,7 @@ test('a confirmed crypto candle gap blocks the watch snapshot instead of allowin
   const schedule=clock(),snapshots:WatchSnapshot[]=[],states:WatchRow[]=[];
   const feed=await response('T0USDT').json() as MarketData;
   // Create a missing one-minute candle between two completed bars.
-  feed.candles[20].time+=60;
+  for(let i=20;i<feed.candles.length;i++)feed.candles[i].time+=60;
   const monitor=createWatchMonitor({watchlist:[instrument(0)],interval:'1m',now:()=>now,...schedule,
     onSnapshot:s=>snapshots.push(s),onStatus:r=>states.push(r),
     fetcher:async()=>new Response(JSON.stringify(feed))});
