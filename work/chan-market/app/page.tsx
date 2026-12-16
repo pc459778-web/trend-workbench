@@ -314,16 +314,6 @@ function HomeContent(){
         </a>
 
       </div>
-      <nav className="official-links" aria-label={t('开发者与社区','Developer and community')}>
-        <a href={WORKBENCH_BRAND.developerUrl} target="_blank" rel="noopener noreferrer" title={t('在 X 查看开发者主页','Open the developer profile on X')}>
-          <span className="official-x" aria-hidden="true">𝕏</span>
-          <span>{t(`开发者（${WORKBENCH_BRAND.developer}）`,`Developer (${WORKBENCH_BRAND.developer})`)}</span>
-        </a>
-        <a href={WORKBENCH_BRAND.communityUrl} target="_blank" rel="noopener noreferrer" title={t('在 Telegram 打开社区','Open the community on Telegram')}>
-          <Send size={16} aria-hidden="true"/>
-          <span>{t('社区交流','Community')}</span>
-        </a>
-      </nav>
       <div className="top-right"><button type="button" className="top-signals-toggle" onClick={()=>document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'})}>{t("短线候选","Short-term signals")}</button><button type="button" className="mobile-watch-toggle" aria-expanded={mobileWatchOpen} onClick={()=>setMobileWatchOpen(v=>!v)}>{t("我的自选","Watchlist")} ({watchlist.length})</button><button type="button" className="top-refresh" disabled={loading||imported} aria-busy={loading} aria-label={t('刷新行情','Refresh market data')} title={imported?t('本地导入数据无需在线刷新','Imported data does not need an online refresh'):t('刷新当前标的行情和分析','Refresh this instrument and its analysis')} onClick={()=>void fetchData()}><RefreshCw size={17} className={loading?'spin':''} aria-hidden="true"/><span>{loading?t('刷新中','Refreshing'):t('刷新行情','Refresh')}</span></button><span className={`connection ${error?'warning':''}`}><i/>{connectionLabel}</span><WorkbenchThemePicker/></div>
     </header>
     <aside className="sidebar">
