@@ -33,9 +33,8 @@ jobs:
           key: trend-monitor-state-${{ github.run_id }}
           restore-keys: |
             trend-monitor-state-
-      - name: Install dependencies
-        working-directory: work/chan-market
-        run: npm ci
+      # The monitor and phone-test entrypoints use only Node.js built-ins
+      # and local TypeScript modules; Node 24 strips types without npm install.
       - name: Send manual phone test notification
         if: ${{ inputs.test_push }}
         working-directory: work/chan-market
