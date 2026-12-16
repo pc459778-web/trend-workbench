@@ -6,6 +6,7 @@ import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSn
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import type { SignalCandidate } from '@/lib/short-term-candidate-scan';
+import { runShortTermHistoricalReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
   watchlist:Instrument[];interval:Interval;enabled?:boolean;
@@ -13,18 +14,20 @@ export interface WatchMonitorProps {
 }
 export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
-  const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({});
+  const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
   useEffect(()=>{
-    if(!enabled){setCandidateRows({});return;}
-    setCandidateRows({});
+    if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
+    setCandidateRows({});setSnapshotRows({});setReplayRows({});
     const monitor=createWatchMonitor({watchlist:instruments,interval,
       onSnapshot:snapshot=>{
         callback.current?.(snapshot);
-        setCandidateRows(previous=>({...previous,[`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}`]:snapshot.candidates??[]}));
+        const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}`;
+        setSnapshotRows(previous=>({...previous,[key]:snapshot}));
+        setCandidateRows(previous=>({...previous,[key]:snapshot.candidates??[]}));
       },
       onStatus:row=>setRows(previous=>{const next:Record<string,WatchRow>={};for(const i of instruments){const key=`${i.market}:${i.symbol}`;if(previous[key])next[key]=previous[key];}next[`${row.instrument.market}:${row.instrument.symbol}`]=row;return next;}),
     });
@@ -33,6 +36,19 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const candidates=instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[]).map(candidate=>({instrument,candidate})))
     .sort((a,b)=>Number(b.candidate.status==='watch')-Number(a.candidate.status==='watch')||b.candidate.score-a.candidate.score||b.candidate.coveragePct-a.candidate.coveragePct||b.candidate.riskReward-a.candidate.riskReward);
   const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
+  function runReplay(instrument:Instrument){
+    const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
+    if(!snapshot)return;
+    try{
+      // Bound the on-device calculation to the latest 250 completed candles.
+      // Candidate discovery remains causal; the full captured suffix is used for its forward window.
+      const data={...snapshot.data,candles:snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250)};
+      const outcomes=runShortTermHistoricalReplay(data);
+      setReplayRows(previous=>({...previous,[key]:{summary:summarizeShortTermReplays(outcomes),groups:groupShortTermReplays(outcomes)}}));
+    }catch(error){
+      setReplayRows(previous=>({...previous,[key]:{summary:summarizeShortTermReplays([]),groups:[],error:error instanceof Error?error.message:'Replay failed'}}));
+    }
+  }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
     <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
@@ -49,6 +65,29 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('证据分','Evidence')} {candidate.score} / {candidate.coveragePct}%</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('资金费率','Funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}</div>
         <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
       </article>)}</div>}
+    </section>}
+
+    {(interval==='5m'||interval==='15m')&&<section className="watch-replay" aria-label={t('历史策略回放','Historical strategy replay')}>
+      <header><h3>{t('历史策略回放','Historical strategy replay')}</h3><span>{t('最近250根已收盘K线 · 仅模拟研究','Latest 250 completed candles · research only')}</span></header>
+      <p>{t('逐根重建历史候选，再观察后续12根K线。历史主动成交流、OI未回填，不会伪造这些证据。','Rebuilds candidates candle by candle and evaluates the next 12 bars. Historical taker flow and OI are not backfilled or fabricated.')}</p>
+      <div className="watch-replay-actions">{instruments.filter(i=>i.market==='crypto'&&i.symbol.endsWith('USDT')).map(instrument=>{
+        const key=`${instrument.market}:${instrument.symbol}`,result=replayRows[key],ready=Boolean(snapshotRows[key]);
+        return <article key={key}>
+          <div><strong>{instrument.symbol}</strong><small>{result? t(`完整样本 ${result.summary.completed} / 候选 ${result.summary.total}`,`Completed ${result.summary.completed} / candidates ${result.summary.total}`):t('等待行情快照','Waiting for market snapshot')}</small></div>
+          <button type="button" disabled={!enabled||!ready} onClick={()=>runReplay(instrument)}>{t('运行回放','Run replay')}</button>
+          {result&&<div className="watch-replay-result">
+            {result.error?<small>{result.error}</small>:<>
+              <span>{t('胜率','Win rate')} <b>{result.summary.winRatePct===null?'—':`${result.summary.winRatePct.toFixed(1)}%`}</b></span>
+              <span>{t('平均净R','Avg net R')} <b>{result.summary.averageNetR===null?'—':result.summary.averageNetR.toFixed(2)}</b></span>
+              <span>{t('盈亏因子','Profit factor')} <b>{result.summary.profitFactor===null?'—':result.summary.profitFactor.toFixed(2)}</b></span>
+              <span>{t('最大回撤R','Max drawdown R')} <b>{result.summary.maxDrawdownR.toFixed(2)}</b></span>
+              <span>{t('排除样本','Excluded')} <b>{result.summary.total-result.summary.completed}</b></span>
+              <small>{result.summary.completed<30?t('样本不足30笔，不参与策略排名。','Fewer than 30 completed trades; not eligible for ranking.'):t('达到最低样本门槛；仍需跨周期和成本敏感性验证。','Minimum sample reached; cross-timeframe and cost sensitivity checks remain necessary.')}</small>
+              {result.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足','Insufficient sample')}</small>)}
+            </>}
+          </div>}
+        </article>;
+      })}</div>
     </section>}
   </section>;
 }
