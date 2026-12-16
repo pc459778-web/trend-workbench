@@ -8,7 +8,7 @@ function sample(asOf=start,source='Binance'){
     flow:{buy:1200,sell:800,count:12,firstTime:asOf-55,lastTime:asOf-1,limited:false,
       buckets:Array.from({length:6},(_,i)=>({start:asOf-60+i*10,buy:200,sell:100})),
       largest:{time:asOf-2,side:'buy',amount:500,price:100}},
-    book:{bid:700,ask:300,bestBid:99.99,bestAsk:100.01,observedAt:asOf,limited:false},
+    book:{bid:700,ask:300,bestBid:99.99,bestAsk:100.01,bids:8,asks:7,bandBps:25,observedAt:asOf,limited:false},
     lastTrade:{id:'123',time:asOf-1,price:100.01}};
 }
 
@@ -21,6 +21,9 @@ test('stores and replays bounded public spot snapshots for one venue and symbol'
     const result=archive.read({symbol:'BTCUSDT',source:'Binance',before:now+1,limit:20});
     assert.equal(result.reason,'ok');assert.equal(result.rows.length,2);
     assert.equal(result.rows[0].source,'Binance');assert.equal(result.rows[1].asOf,now);
+    assert.equal(result.rows[1].flow.windowSeconds,60);assert.equal(result.rows[1].flow.largest.price,100);
+    assert.equal(result.rows[1].book.bandBps,25);assert.equal(result.rows[1].book.bids,8);
+    assert.equal(result.rows[1].lastTrade.price,100.01);
     assert.equal(archive.read({symbol:'BTCUSDT',source:'OKX',before:now+1}).rows.length,0);
   }finally{archive.close();}
 });
