@@ -1,6 +1,6 @@
 import type { Candle } from './market-types.ts';
 import { evaluateMarketRegime } from './market-regime.ts';
-import { evaluateMarketEnergy } from './market-energy.ts';
+import { evaluateMarketEnergy, type EnergyPattern } from './market-energy.ts';
 
 const MARKET_ENERGY_MIN_BARS = 20;
 
@@ -26,7 +26,7 @@ export type ShortTermTrendResult = {
   trigger5m: 'long' | 'short' | 'neutral' | 'unavailable';
   volumeRatio15m: number | null;
   energy15m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
-  energy5m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
+  energy5m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';\n  energyPattern15m: EnergyPattern;\n  energyPattern5m: EnergyPattern;
   entryReference: number | null;
   invalidationReference: number | null;
 };
@@ -65,7 +65,7 @@ function unavailable(asOf: number, reason: string): ShortTermTrendResult {
   return {
     version: 'mtf-momentum-v1', status: 'unavailable', direction: 'neutral', asOf, reason,
     context4h: 'unavailable', context1h: 'unavailable', momentum15m: 'unavailable',
-    trigger5m: 'unavailable', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable', entryReference: null,
+    trigger5m: 'unavailable', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable', energyPattern15m: 'unavailable', energyPattern5m: 'unavailable', entryReference: null,
     invalidationReference: null,
   };
 }
@@ -94,7 +94,7 @@ export function evaluateShortTermTrend(input: {
   const needMomentum = SHORT_TERM_TREND_DEFAULTS.momentumBars;
   if (four.length < needContext || one.length < needContext ||
       fifteen.length < needMomentum || five.length < MARKET_ENERGY_MIN_BARS) {
-    return unavailable(asOf, '历史样本不足：4h/1h至少40根，15m至少26根，5m至少4根已收盘K线。');
+    return unavailable(asOf, '历史样本不足：4h/1h至少40根，15m至少26根，5m至少20根已收盘K线。');
   }
 
   const context4 = evaluateMarketRegime(four, { asOf });
@@ -125,7 +125,7 @@ export function evaluateShortTermTrend(input: {
   }
 
   const energy15 = evaluateMarketEnergy({ candles: fifteen, asOf, intervalSeconds: 900, expectedDirection: direction4 });
-  result.energy15m = energy15.state;
+  result.energy15m = energy15.state;\n  result.energyPattern15m = energy15.pattern;
   if (energy15.state !== 'supportive') {
     result.reason = `15m行情能量未支持${direction4 === 'long' ? '多' : '空'}头趋势：${energy15.reason}`;
     return result;
@@ -165,7 +165,7 @@ export function evaluateShortTermTrend(input: {
   }
 
   const energy5 = evaluateMarketEnergy({ candles: five, asOf, intervalSeconds: 300, expectedDirection: direction4 });
-  result.energy5m = energy5.state;
+  result.energy5m = energy5.state;\n  result.energyPattern5m = energy5.pattern;
   if (energy5.state !== 'supportive') {
     result.reason = `5m突破缺少同向行情能量确认：${energy5.reason}`;
     return result;
