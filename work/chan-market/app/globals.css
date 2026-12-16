@@ -570,8 +570,8 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 @media (max-width: 700px) {
   .topbar, html[lang=en] .topbar {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 46px 40px 34px;
-    height: 120px;
+    grid-template-rows: 46px 40px;
+    height: 86px;
     gap: 0;
     padding: 0 12px;
   }
@@ -586,12 +586,6 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
     gap: 7px;
   }
   .top-signals-toggle, .mobile-watch-toggle { flex: 0 0 auto; }
-  .official-links {
-    grid-column: 1;
-    grid-row: 3;
-    width: 100%;
-    min-width: 0;
-  }
-  .sidebar { top: 120px; }
-  .workspace { margin-top: 120px; }
+  .sidebar { top: 86px; }
+  .workspace { margin-top: 86px; }
 }
