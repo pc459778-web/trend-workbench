@@ -105,7 +105,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       }
       const candidates=shortCrypto
         ?scanShortTermCandidates({symbol:instrument.symbol,interval:interval as '5m'|'15m',candles:snapshot.candles,
-          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[],energy,fundingRate:perpetual?.fundingRate})
+          higher:derived?[{interval:derived.interval,candles:derived.candles}]:[],energy,fundingRate:perpetual?.fundingRate,derivativeVenue:perpetual?.venue})
         :undefined;
       if(!active||epoch!==generation||controller.signal.aborted)return;
       lastGood.set(key,{data:snapshot,at});
