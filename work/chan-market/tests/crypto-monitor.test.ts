@@ -54,6 +54,8 @@ test('notification identity changes with venue, direction, candle or setup',()=>
 test('forming candles are excluded from the two-candle confirmation pair',()=>{
   const candles=[{time:1,close:10,closed:true},{time:2,close:11,closed:true},{time:3,close:99,closed:false}];
   assert.deepEqual(latestTwoClosedCandles(candles),[candles[0],candles[1]]);
-  assert.equal(latestTwoClosedCandles([{time:1,closed:false},{time:2,closed:false}]),null);
-  assert.deepEqual(latestTwoClosedCandles([{time:1},{time:2}]),[{time:1},{time:2}]);
+  const forming: Array<{time:number;closed?:boolean}>=[{time:1,closed:false},{time:2,closed:false}];
+  const unspecified: Array<{time:number}>=[{time:1},{time:2}];
+  assert.equal(latestTwoClosedCandles(forming),null);
+  assert.deepEqual(latestTwoClosedCandles(unspecified),unspecified);
 });
