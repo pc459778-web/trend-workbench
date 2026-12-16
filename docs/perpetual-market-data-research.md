@@ -108,3 +108,9 @@ The packaged local workbench now exposes two GET-only endpoints, backed by the e
 The route validates venue-specific instrument formats, supported periods and per-exchange limits before making a request. Upstream requests have a 12-second abort deadline. Only public GET requests are used; no API key, wallet, account permission, order endpoint or trade action is involved. Inputs are query parameters only and the existing server remains read-only except for the separately allow-listed local spot archive POST.
 
 The endpoint is now available to the packaged local server. It is not yet wired into the market-analysis UI; live exchange reachability from the user's phone has not been tested. The OKX OI timestamp remains `unknown`, so the positioning evaluator continues to refuse price/OI alignment for those rows.
+
+### Workbench panel integration
+
+The analysis rail now has a read-only perpetual context panel for live crypto USDT pairs. It lets the user select Binance or OKX, polls the public OI and funding-history endpoints once per minute, and supports manual refresh. It displays the latest USD OI snapshot, change across the returned sample window, and the latest published/settled funding fields separately.
+
+The panel does not blend venues, does not request data during replay/imported-data mode, and does not add OI or funding values to the existing signal score. The OI percentage is only the change between the first and last returned samples; it is not an independently validated signal or long/short positioning estimate. OKX OI remains explicitly marked as timestamp-unverified.
