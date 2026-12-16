@@ -41,6 +41,7 @@ export function evaluateMarketEnergy(input: {
   candles: readonly Candle[];
   asOf: number;
   intervalSeconds: number;
+  expectedDirection?: 'long' | 'short';
 }): MarketEnergyResult {
   const { candles, asOf, intervalSeconds, expectedDirection } = input;
   const required = MARKET_ENERGY_DEFAULTS.lookback;
@@ -92,15 +93,16 @@ export function evaluateMarketEnergy(input: {
       efficiency <= MARKET_ENERGY_DEFAULTS.exhaustionEfficiency) {
     state = 'exhaustion';
     reason = '成交量显著放大但价格推进效率很低，存在放量滞涨/滞跌或能量衰竭风险。';
-  } else if (direction !== 'neutral' && volumeRatio >= MARKET_ENERGY_DEFAULTS.minVolumeRatio &&
+  } else if (expectedDirection && direction !== 'neutral' && direction !== expectedDirection &&
+      volumeRatio >= MARKET_ENERGY_DEFAULTS.minVolumeRatio) {
+    state = 'opposing';
+    reason = '成交量放大，但K线主动压力方向与预期趋势相反。';
+  } else if (direction !== 'neutral' && (!expectedDirection || direction === expectedDirection) &&
+      volumeRatio >= MARKET_ENERGY_DEFAULTS.minVolumeRatio &&
       efficiency >= MARKET_ENERGY_DEFAULTS.minEfficiency) {
     state = 'supportive';
     reason = direction === 'long' ? '主动上行K线压力、成交量与价格推进效率相互支持。'
       : '主动下行K线压力、成交量与价格推进效率相互支持。';
-  } else if (direction !== 'neutral' && volumeRatio >= MARKET_ENERGY_DEFAULTS.minVolumeRatio &&
-      efficiency >= MARKET_ENERGY_DEFAULTS.minEfficiency) {
-    state = 'opposing';
-    reason = '量价能量方向与当前趋势不一致。';
   }
   return { version:'candle-energy-v1',state,direction,asOf,pressure,volumeRatio,efficiency,reason };
 }
