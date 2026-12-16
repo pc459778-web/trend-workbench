@@ -55,3 +55,12 @@ test('rejects open candles, future OI, duplicate timestamps and invalid units',(
  const invalid=[...points];invalid[5]={...invalid[5],oiUsd:0};
  assert.equal(evaluateOpenInterestPriceContext(candles,invalid,opts).state,'unavailable');
 });
+
+test('rejects candles that are marked closed but have not reached their close time',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ assert.equal(evaluateOpenInterestPriceContext(candles,points,{...opts,asOf:base+2000}).state,'unavailable');
+});
+test('rejects stale closed-candle windows even when OI timestamps match',()=>{
+ const {candles,points}=fixture([100,101,102,103,104,106],[1000,1010,1020,1030,1040,1060]);
+ assert.equal(evaluateOpenInterestPriceContext(candles,points,{...opts,asOf:base+2701}).state,'unavailable');
+});
