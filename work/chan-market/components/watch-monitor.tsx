@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Instrument, Interval, MarketData } from '@/lib/market-types';
 import { useLanguage } from '@/lib/language';
-import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
+import { createWatchMonitor, selectWatchInstruments, selectDerivativeInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import type { SignalCandidate } from '@/lib/short-term-candidate-scan';
@@ -21,6 +21,8 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const callback=useRef(onSnapshot);
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
+  const derivativeInstruments=useMemo(()=>selectDerivativeInstruments(instruments),[instruments]);
+  const derivativeKeys=useMemo(()=>new Set(derivativeInstruments.map(instrument=>instrument.market+':'+instrument.symbol)),[derivativeInstruments]);
   useEffect(()=>{
     if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
     setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);
@@ -87,13 +89,13 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       return <tr key={instrument.id}><td><b>{instrument.symbol}</b><small>{instrument.name}</small></td><td className={`feed-${row?.health?.state||'unknown'}`} title={row?.health?marketDisplayText(t(row.health.detail,row.health.detailEn),language):''}>{state}</td><td title={row?.source ? marketDisplayText(row.source,language) : undefined}>{row?.price!=null?priceText(row.price):'—'}</td><td>{row?.checkedAtMs?new Date(row.checkedAtMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td></tr>;
     })}</tbody></table></div>}
     {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('合约数据质量','Derivatives data quality')}>
-      <header><h3>{t('合约数据质量','Derivatives data quality')}</h3><span>{t('逐币种显示真实字段覆盖，不用缺失值补分','Per-symbol field coverage; missing values are never imputed')}</span></header>
+      <header><h3>{t('合约数据质量','Derivatives data quality')}</h3><span>{t(`合约增强 ${derivativeInstruments.length} 个；其余仅扫描K线` ,`Derivatives enrichment: ${derivativeInstruments.length}; remaining symbols use candle-only scans`)}</span></header>
       {!enabled?<p>{t('开启监测后显示合约数据质量。','Enable monitoring to inspect derivatives data quality.')}</p>:<div className="watch-candidate-list">{instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')).map(instrument=>{
         const metrics=snapshotRows[`crypto:${instrument.symbol}`]?.perpetual;
         const knownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis!=='unknown').length??0;
         const unknownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis==='unknown').length??0;
         return <article className="watch-candidate" key={instrument.id}>
-          <div className="watch-candidate-top"><strong>{instrument.symbol}</strong><span>{t('数据状态','Feed')} {metrics?.status??t('尚无数据','No data')}</span><span>{metrics?.venue??'—'}</span></div>
+          <div className="watch-candidate-top"><strong>{instrument.symbol}</strong><span>{t('数据状态','Feed')} {metrics?.status??(derivativeKeys.has('crypto:'+instrument.symbol)?t('尚无数据','No data'):t('未进入合约增强前20','Outside derivatives top 20'))}</span><span>{metrics?.venue??'—'}</span></div>
           <div className="watch-candidate-metrics">
             <span>{t('主动成交样本','Taker-flow rows')} {metrics?.flow.length??0}</span>
             <span>OI {t('已验证','verified')} {knownOi}</span>
