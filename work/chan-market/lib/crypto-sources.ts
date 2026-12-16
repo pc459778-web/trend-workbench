@@ -233,6 +233,8 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
       const parsed=observed(raw.map(r=>{
         const time=Number(r[0])/1000,d=new Date(time*1000);
         const end=interval==='1M'?Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1):(time+minutes[interval]*60)*1000;
+        // Bitget v2 spot candles expose OHLCV/turnover only, not a confirm flag;
+        // require a ten-second post-boundary grace before treating either venue bar as closed.
         return {time,open:Number(r[1]),high:Number(r[2]),low:Number(r[3]),close:Number(r[4]),volume:Number(r[5]),closed:end<=now()-10_000};
       }));
       if(parsed.some(c=>c.time!==currentPeriodStart(interval,c.time*1000)))throw new CryptoDataError(interval==='1M'
