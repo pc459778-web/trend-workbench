@@ -162,3 +162,31 @@ test('batch replay matches symbol and timeframe, and reports missing data separa
   assert.equal(summary.excluded.missingData,1);
   assert.equal(summary.excluded.filtered,1);
 });
+
+test('default ranking gate requires 30 completed trades and ignores excluded outcomes',()=>{
+  const make=(id:string,status:'closed'|'data-gap',netR=0.1):any=>({
+    id,symbol:'DEFAULTUSDT',interval:'5m',family:'momentum-burst',side:'long',status,
+    ...(status==='closed'?{netR,netReturnPct:netR,entryAt:Number(id)}:{}),
+    barsObserved:1,reason:status,
+  });
+  const outcomes=Array.from({length:29},(_,i)=>make(String(i+1),'closed'));
+  outcomes.push(make('30','data-gap'));
+  const groups=groupShortTermReplays(outcomes);
+  assert.equal(groups.length,1);
+  assert.equal(groups[0].completed,29);
+  assert.equal(groups[0].excluded.dataGap,1);
+  assert.equal(groups[0].minimumCompletedSamples,30);
+  assert.equal(groups[0].eligibleForRanking,false);
+  assert.equal(groups[0].rank,null);
+  outcomes.push(make('31','closed'));
+  const eligible=groupShortTermReplays(outcomes)[0];
+  assert.equal(eligible.completed,30);
+  assert.equal(eligible.eligibleForRanking,true);
+  assert.equal(eligible.rank,1);
+});
+
+test('batch replay rejects duplicate datasets and duplicate candidate identifiers',()=>{
+  const rows=twelve();
+  assert.throws(()=>runShortTermBatchReplay([candidate()],[data(rows),data(rows)]),/Duplicate replay dataset/);
+  assert.throws(()=>runShortTermBatchReplay([candidate(),candidate()],[data(rows)]),/Duplicate replay candidate/);
+});
