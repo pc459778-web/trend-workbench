@@ -22,14 +22,14 @@ function normalize(input,now){
       !finite(flow.firstTime)||!finite(flow.lastTime)||flow.firstTime<=0||flow.firstTime>flow.lastTime||flow.lastTime>asOf+1.5||
       !Array.isArray(flow.buckets)||flow.buckets.length!==6||!flow.buckets.every(b=>finite(b.start)&&finite(b.buy)&&finite(b.sell)&&b.buy>=0&&b.sell>=0)||
       !flow.largest||!finite(flow.largest.time)||flow.largest.time<flow.firstTime||flow.largest.time>flow.lastTime||!finite(flow.largest.price)||flow.largest.price<=0||!finite(flow.largest.amount)||flow.largest.amount<=0||!validSide(flow.largest.side))return null;
-    cleanFlow={buy:flow.buy,sell:flow.sell,count:flow.count,firstTime:flow.firstTime,lastTime:flow.lastTime,
+    cleanFlow={buy:flow.buy,sell:flow.sell,count:flow.count,firstTime:flow.firstTime,lastTime:flow.lastTime,windowSeconds:60,
       limited:flow.limited===true,buckets:flow.buckets.map(b=>({start:b.start,buy:b.buy,sell:b.sell})),
       largest:{time:flow.largest.time,price:flow.largest.price,amount:flow.largest.amount,side:flow.largest.side}};
   }
   if(book){
-    if(!['bid','ask','bestBid','bestAsk','observedAt'].every(k=>finite(book[k]))||book.bid<0||book.ask<0||!finite(book.bid+book.ask)||book.bid+book.ask<=0||
+    if(!['bid','ask','bestBid','bestAsk','observedAt'].every(k=>finite(book[k]))||!Number.isSafeInteger(book.bids)||book.bids<1||!Number.isSafeInteger(book.asks)||book.asks<1||book.bandBps!==25||book.bid<0||book.ask<0||!finite(book.bid+book.ask)||book.bid+book.ask<=0||
       book.bestBid<=0||book.bestAsk<=book.bestBid||book.observedAt<=0||book.observedAt>asOf+1.5||now-book.observedAt>20)return null;
-    cleanBook={bid:book.bid,ask:book.ask,bestBid:book.bestBid,bestAsk:book.bestAsk,observedAt:book.observedAt,limited:book.limited===true};
+    cleanBook={bid:book.bid,ask:book.ask,bestBid:book.bestBid,bestAsk:book.bestAsk,bids:book.bids,asks:book.asks,bandBps:25,observedAt:book.observedAt,limited:book.limited===true};
   }
   if(lastTrade!==undefined&&lastTrade!==null){
     if(typeof lastTrade.id!=='string'||lastTrade.id.length>64||!finite(lastTrade.time)||lastTrade.time<=0||!finite(lastTrade.price)||
