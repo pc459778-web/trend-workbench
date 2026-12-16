@@ -3,32 +3,19 @@ name: Short-term research checks
 on:
   pull_request:
     paths:
-      - "docs/research/short-term-signal-matrix.md"
-      - "work/chan-market/lib/short-term-energy.ts"
-      - "work/chan-market/lib/perpetual-metrics.ts"
-      - "work/chan-market/lib/market-data.ts"
-      - "work/chan-market/lib/short-term-candidate-scan.ts"
-      - "work/chan-market/lib/short-term-replay.ts"
-      - "work/chan-market/tests/short-term-replay.test.ts"
-      - "work/chan-market/lib/watch-monitor.ts"
-      - "work/local-workbench/server.mjs"
-      - "work/local-workbench/verify_service.py"
-      - "work/local-workbench/BUILD.md"
-      - "work/local-workbench/android/install-termux.sh"
-      - "work/local-workbench/android/start-termux.sh"
-      - "work/local-workbench/android/check-termux-feed.py"
-      - "work/local-workbench/android/test_check_termux_feed.py"
-      - "work/chan-market/components/watch-monitor.tsx"
-      - "work/chan-market/app/globals.css"
-      - "work/chan-market/tests/short-term-energy.test.ts"
-      - "work/chan-market/tests/perpetual-metrics.test.ts"
-      - "work/chan-market/tests/short-term-candidate-scan.test.ts"
-      - "work/chan-market/tests/short-term-watch-integration.test.ts"
-      - "work/chan-market/package.json"
-      - "work/chan-market/package-lock.json"
-      - ".github/workflows/short-term-research-checks.yml"
+      - "docs/research/**"
+      - "work/chan-market/**"
+      - "work/local-workbench/**"
+      - ".github/workflows/**"
+  push:
+    branches:
+      - "research/short-term-signal-matrix"
+    paths:
+      - "docs/research/**"
+      - "work/chan-market/**"
+      - "work/local-workbench/**"
+      - ".github/workflows/**"
   workflow_dispatch:
-
 permissions:
   contents: read
 
