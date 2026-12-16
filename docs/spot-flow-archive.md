@@ -44,7 +44,7 @@ For each divergence candidate, the replay panel now looks only at observations s
 
 - Each horizon reports eligible observations, pending/incomplete observations, positive directional outcomes, and mean directional raw price change.
 - Mean favorable/adverse excursion uses the sampled last-trade prices between candidate and horizon endpoint. It is not a full tick path and can miss intraperiod extremes.
-- Same-direction candidates less than 60 seconds apart are de-duplicated to reduce repeated counts from overlapping rolling 60-second flow windows.
+- Same-direction candidates less than 60 seconds apart are de-duplicated, even if an opposite-direction candidate appears between them to reduce repeated counts from overlapping rolling 60-second flow windows.
 - If the endpoint is not yet observed, or any sample gap exceeds 15 seconds, that horizon remains pending. No interpolation or earlier-price substitution is allowed.
 - Values are raw spot price changes. Fees, spread, slippage, funding, execution latency, and fill assumptions are not deducted; these statistics are not net PnL, win rate, or a validated strategy edge.
 - The local archive replay panel loads up to 500 snapshots per query (subject to the server's 500-row limit). Five-minute outcome coverage therefore depends on sufficient uninterrupted collection history.
