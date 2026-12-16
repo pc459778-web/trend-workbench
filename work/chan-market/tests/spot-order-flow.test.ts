@@ -38,7 +38,7 @@ test('balanced evidence is weak rather than fabricated neutral confirmation',()=
 
 test('a one-off aggressive burst without persistent bucket pressure is not aligned',()=>{
   const base=snapshot().flow!;
-  const buckets=Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:i===5?500:snapshot().flow!.buckets[i].buy,sell:i===5?10:snapshot().flow!.buckets[i].sell}));
+  const buckets=Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:i===5?500:50,sell:i===5?10:50}));
   const s=snapshot({flow:{...base,buy:900_000,sell:100_000,buckets}});
   const r=evaluateSpotOrderFlow(s,now);
   assert.equal(r.state,'weak');assert.equal(r.direction,'neutral');assert.ok(r.directionalBuckets<4);
