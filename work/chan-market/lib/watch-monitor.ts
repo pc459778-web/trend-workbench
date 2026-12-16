@@ -48,7 +48,7 @@ export function selectDerivativeInstruments(instruments:Instrument[]):Instrument
  * never old-plan trigger events or permission prompts. */
 export function createWatchMonitor(options:WatchMonitorOptions) {
   const instruments=selectWatchInstruments(options.watchlist),interval=options.interval;
-  const derivativesKeys=new Set(selectDerivativeInstruments(instruments).map(instrument=>`${'${instrument.market}'}:${'${instrument.symbol}'}`));
+  const derivativesKeys=new Set(selectDerivativeInstruments(instruments).map(instrument=>instrument.market+':'+instrument.symbol));
   const fetcher=options.fetcher??((url,init)=>fetch(url,init)),now=options.now??Date.now;
   const perpetualVenue=options.perpetualVenue??'binance';
   const schedule=options.setTimer??setTimeout,cancel=options.clearTimer??clearTimeout;
