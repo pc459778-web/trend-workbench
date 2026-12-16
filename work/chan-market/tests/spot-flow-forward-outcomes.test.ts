@@ -36,6 +36,16 @@ test('uses directional sign consistently for bearish candidates',()=>{
  assert.ok(result.horizons[0].meanReturnPct!>0);
  assert.equal(result.horizons[0].meanMaePct,0);
 });
+test('deduplicates same-direction candidates even when an opposite candidate intervenes',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ const repeated=[
+  candidate,
+  {...candidate,asOf:base+5,price:100.01,direction:'bearish' as const},
+  {...candidate,asOf:base+10,price:100.02}
+ ];
+ const result=evaluateSpotFlowForwardOutcomes(rows,repeated,{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.equal(result.events,2);
+});
 test('withholds averages until the configured independent-event threshold is met',()=>{
  const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
  const result=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
