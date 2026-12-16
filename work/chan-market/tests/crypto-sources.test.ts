@@ -286,3 +286,28 @@ test('Binance candle closure requires ten seconds after exchange close time',asy
   assert.equal(data.candles.at(-2)?.closed,false,'only five seconds have elapsed since the previous close');
   assert.equal(data.candles.at(-3)?.closed,true,'the older candle is beyond the ten-second grace');
 });
+
+
+test('weekly crypto feeds use Monday UTC anchors and skip Kraken Thursday-anchored weeks',async()=>{
+  const visited:string[]=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);visited.push(url.hostname);
+    if(url.hostname==='data-api.binance.vision'||url.hostname==='www.okx.com')return reply({},403);
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      assert.equal(url.searchParams.get('granularity'),'1Wutc');
+      const monday=Date.UTC(2026,10,9);
+      const data=Array.from({length:35},(_,i)=>{
+        const start=monday-i*7*86400000;
+        return [String(start),'100','102','99','101','20','2020','2020'];
+      });
+      return reply({code:'00000',data});
+    }
+    if(url.hostname.includes('kraken'))throw new Error('Kraken Thursday-based weekly bars must not be requested');
+    return reply({},403);
+  },now);
+  const data=await client.getCryptoCandles('BTCUSDT','1w',35);
+  assert.equal(data.instrument.exchange,'Bitget');
+  assert.ok(data.candles.every(c=>new Date(c.time*1000).getUTCDay()===1));
+  assert.equal(visited.includes('api.kraken.com'),false);
+});
