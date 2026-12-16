@@ -65,7 +65,7 @@ function atrSeries(bars:Candle[],period=14):(number|null)[]{
   return out;
 }
 /** Closed-candle technical overlays. Forming candles are excluded; no missing feed is treated as zero. */
-export function calculateTechnicalIndicators(input:Candle[]):TechnicalIndicatorResult{
+export function calculateTechnicalIndicators(input:Candle[],options:{strictContinuity?:boolean}={strictContinuity:true}):TechnicalIndicatorResult{
   const warnings:string[]=[];
   if(input.some(b=>!valid(b)))return {status:'invalid',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['存在无效K线，技术指标未计算。']};
   const bars=input.filter(b=>b.closed===true).slice().sort((a,b)=>a.time-b.time);
@@ -73,7 +73,7 @@ export function calculateTechnicalIndicators(input:Candle[]):TechnicalIndicatorR
   if(bars.length<55)return {status:'insufficient',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['至少需要55根已完成K线才能同时计算EMA55。']};
   const steps=bars.slice(1).map((b,i)=>b.time-bars[i].time);
   const sorted=[...steps].sort((a,b)=>a-b),median=sorted[Math.floor(sorted.length/2)];
-  if(!(median>0)||steps.some(step=>step!==median))return {status:'invalid',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['K线存在时间缺口，避免跨缺口计算指标。']};
+  if(!(median>0)||(options.strictContinuity!==false&&steps.some(step=>step!==median)))return {status:'invalid',points:[],latest:null,trend:'unknown',volumeState:'unknown',warnings:['K线存在时间缺口，避免跨缺口计算指标。']};
   const closes=bars.map(b=>b.close),ema9=emaSeries(closes,9),ema21=emaSeries(closes,21),ema55=emaSeries(closes,55);
   const bb=bollinger(closes),rsi=rsiSeries(closes),atr=atrSeries(bars);
   const points=bars.map((bar,i)=>{
