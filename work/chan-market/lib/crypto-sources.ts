@@ -393,13 +393,14 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     const observations:{venue:string;symbol:string;base:string;quote:string;candleTime:number;close:number}[]=[];
     const failures:string[]=[];
     let identity:Pair|undefined;
+    let identityProvider:CryptoProvider|undefined;
     // Establish a single canonical base/quote identity before parallel requests.
     for(const provider of providers) {
       if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
       const deadline=AbortSignal.timeout(10000);
       try {
         const pair=(await directory(provider,signal?AbortSignal.any([signal,deadline]):deadline,symbol)).find(item=>item.symbol===symbol);
-        if(pair){identity=pair;break;}
+        if(pair){identity=pair;identityProvider=provider;break;}
         failures.push(`${labels[provider]} 未收录该交易对`);
       } catch(error) {
         if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
@@ -415,7 +416,9 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
         const deadline=AbortSignal.timeout(10000);
         const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
         try {
-          const pair=(await directory(provider,requestSignal,symbol,identity)).find(item=>item.symbol===symbol);
+          // Reuse the already verified seed directory result; do not spend
+          // another network round-trip asking that venue for the same identity.
+          const pair=provider===identityProvider?identity:(await directory(provider,requestSignal,symbol,identity)).find(item=>item.symbol===symbol);
           if(!pair)throw new CryptoDataError(`${labels[provider]} 未收录该交易对`);
           if(pair.base!==identity!.base||pair.quote!==identity!.quote)throw new CryptoDataError(`${labels[provider]} 交易对身份不一致`);
           const candles=await candlesFor(provider,pair,interval,5,requestSignal,signal);
