@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {classifySpotFlowRegime,type SpotFlowRegime} from '../lib/spot-flow-regime.ts';
+import {classifySpotFlowRegime} from '../lib/spot-flow-regime.ts';
 import type {SpotFlowDivergenceRow} from '../lib/spot-flow-divergence.ts';
 const base=1_800_000_000;
 function rows(prices:number[]):SpotFlowDivergenceRow[]{return prices.map((price,i)=>({symbol:'BTCUSDT',source:'Binance',asOf:base+i*5,
