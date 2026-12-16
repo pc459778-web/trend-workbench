@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWatchMonitor,selectWatchInstruments,type WatchRow,type WatchSnapshot} from '../lib/watch-monitor.ts';
+import {createWatchMonitor,selectWatchInstruments,selectDerivativeInstruments,prioritizeWatchPolling,type WatchRow,type WatchSnapshot} from '../lib/watch-monitor.ts';
 import type {Instrument,MarketData} from '../lib/market-types';
 const now=Date.parse('2026-11-13T10:00:30Z');
 const instrument=(n:number):Instrument=>({id:`crypto:T${n}USDT`,market:'crypto',symbol:`T${n}USDT`,name:`Test ${n}`,exchange:'Binance',currency:'USDT'});
@@ -16,6 +16,21 @@ const flush=()=>new Promise<void>(resolve=>setImmediate(resolve));
 test('watch list is deduplicated and bounded to one hundred symbols',()=>{
   const input=[instrument(0),instrument(0),...Array.from({length:120},(_,i)=>instrument(i+1))];
   const selected=selectWatchInstruments(input);assert.equal(selected.length,100);assert.equal(new Set(selected.map(i=>i.symbol)).size,100);assert.equal(selected[0].symbol,'T0USDT');assert.equal(selected.at(-1)?.symbol,'T99USDT');
+});
+test('the 20-symbol derivatives tier is independent of the 100-symbol candle watchlist cap',()=>{
+  const nonCrypto:Instrument[]=[
+    {id:'us:SPY',market:'us',symbol:'SPY',name:'S&P 500',exchange:'NYSE',currency:'USD'},
+    {id:'commodity:CL',market:'commodity',symbol:'CL',name:'Crude Oil',exchange:'CME',currency:'USD'},
+  ];
+  const watchlist=[...nonCrypto,...Array.from({length:30},(_,i)=>instrument(i))];
+  const selected=selectWatchInstruments(watchlist);
+  const derivatives=selectDerivativeInstruments(selected);
+  const prioritized=prioritizeWatchPolling(selected);
+  assert.equal(selected.length,32);
+  assert.equal(derivatives.length,20);
+  assert.deepEqual(derivatives.map(item=>item.symbol),Array.from({length:20},(_,i)=>`T${i}USDT`));
+  assert.deepEqual(prioritized.slice(0,20).map(item=>item.symbol),derivatives.map(item=>item.symbol));
+  assert.deepEqual(prioritized.slice(20).map(item=>item.symbol),[...nonCrypto.map(item=>item.symbol),...Array.from({length:10},(_,i)=>`T${i+20}USDT`)]);
 });
 test('only four requests run concurrently and polling waits at least sixty seconds',async()=>{
   const schedule=clock(),snapshots:WatchSnapshot[]=[],states:WatchRow[]=[],pending:{symbol:string;resolve:(r:Response)=>void}[]=[];let running=0,maxRunning=0,calls=0;
