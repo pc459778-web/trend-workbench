@@ -62,3 +62,18 @@ test('non-HTTPS remote endpoints and credentials embedded in URLs are rejected',
   const rejected = await analyzeConsensus(evidence, embedded, { fetcher: fakeFetch(['LONG', 'LONG', 'LONG']) });
   assert.equal(rejected.status, 'INSUFFICIENT');
 });
+
+
+test('neutral analysts count against directional agreement', async () => {
+  const fiveAgents: ModelAgent[] = [
+    ...agents,
+    { id: 'levels', role: 'levels', endpoint: 'https://models.example/v1/chat/completions', model: 'model-d', apiKey: 'secret-d' },
+    { id: 'challenger', role: 'challenger', endpoint: 'https://models.example/v1/chat/completions', model: 'model-e', apiKey: 'secret-e' },
+  ];
+  const result = await analyzeConsensus(evidence, fiveAgents, {
+    fetcher: fakeFetch(['LONG', 'LONG', 'LONG', 'NEUTRAL', 'NEUTRAL']),
+  });
+  assert.equal(result.status, 'CONFLICT');
+  assert.equal(result.direction, 'NEUTRAL');
+  assert.equal(result.agreement, 60);
+});
