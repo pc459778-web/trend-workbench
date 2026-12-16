@@ -12,7 +12,7 @@ test('accepts historical funding query with exchange-specific caps',()=>{
  assert.equal(parsePerpetualApiRequest('/api/perpetual/funding-history',new URLSearchParams({venue:'OKX',instrumentId:'BTC-USDT-SWAP',limit:'400'})).request?.kind,'funding-history');
 });
 test('rejects wrong venue, instrument, period, and unsafe limits before network access',()=>{
- for(const params of [
+ const cases:Record<string,string>[]=[
   {venue:'Binance',instrumentId:'BTC-USDT-SWAP'},
   {venue:'OKX',instrumentId:'BTCUSDT'},
   {venue:'other',instrumentId:'BTCUSDT'},
