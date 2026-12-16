@@ -103,7 +103,16 @@ export async function runIndependentRound(input: {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const result = await provider.invoke({ stage: 'independent', snapshotId, evidence }, controller.signal);
+        const timeout = new Promise<never>((_, reject) => {
+          setTimeout(() => {
+            controller.abort();
+            reject(new Error('Provider call timed out.'));
+          }, timeoutMs);
+        });
+        const result = await Promise.race([
+          provider.invoke({ stage: 'independent', snapshotId, evidence }, controller.signal),
+          timeout,
+        ]);
         const latencyMs = Date.now() - started;
         const report = result.report;
         const identityMatches = report.providerId === provider.providerId
