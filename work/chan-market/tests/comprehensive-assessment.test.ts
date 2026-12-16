@@ -52,7 +52,7 @@ test('mismatched analysis snapshot is not combined with another candle snapshot'
 test('higher timeframe conflict raises risk and invalidation is exposed',()=>{
   const bars=candles(100), analysis=prepared(bars);
   const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
-  assert.equal(result.decision,'LONG');
+  assert.equal(result.decision,'WAIT');
   assert.equal(result.risk,'HIGH');
   assert.ok(result.riskReasons.some(x=>x.includes('高周期方向冲突')));
   assert.ok(result.invalidations.some(x=>x.side==='long'&&x.condition==='跌破已确认结构低点'));
@@ -109,4 +109,26 @@ test('historical replay has no live quote status even if an observed price is su
     anchor:{index:90,time:bars[90].time,price:106},offset:1}];
   const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h',asOf:bars[99].time,observedPrice:null});
   assert.equal(result.invalidations.find(x=>x.source==='buy-watch')?.quoteStatus,'unavailable');
+});
+
+
+test('a single directional source cannot produce a scored market decision',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.confluence=null;
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.equal(result.bullScore,null);
+  assert.match(result.note,/独立方向证据不足两个来源/);
+});
+
+test('higher-timeframe opposition forces WAIT even when lower-timeframe scores have a gap',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.bias.long=100; analysis.bias.short=0;
+  analysis.confluence!.macd.direction='long';
+  analysis.confluence!.volume.priceDirection='long';
+  analysis.confluence!.higher.direction='short';
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'WAIT');
+  assert.ok(result.bullScore!==null&&result.bearScore!==null);
+  assert.ok(result.riskReasons.some(x=>x.includes('降为观望')));
 });
