@@ -9,7 +9,7 @@ test('scheduled monitor defaults to a bounded five-symbol public spot watchlist'
 });
 
 test('confirmed long signal requires a close crossing the trigger inside the zone',()=>{
-  const base={direction:'long' as const,priorClose:99,lastClose:101,lastHigh:103,lastLow:99,triggerPrice:100,zoneLow:100,zoneHigh:102};
+  const base={direction:'long' as const,priorClose:99,lastClose:101,lastHigh:103,lastLow:99,triggerPrice:100,zoneLow:100,zoneHigh:102,triggerRule:'close-above' as const};
   assert.equal(isConfirmedCloseTrigger(base),true);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:99.99}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
@@ -20,7 +20,7 @@ test('confirmed long signal requires a close crossing the trigger inside the zon
 });
 
 test('confirmed short signal requires a close crossing the trigger inside the zone',()=>{
-  const base={direction:'short' as const,priorClose:101,lastClose:99,lastHigh:101,lastLow:97,triggerPrice:100,zoneLow:98,zoneHigh:100};
+  const base={direction:'short' as const,priorClose:101,lastClose:99,lastHigh:101,lastLow:97,triggerPrice:100,zoneLow:98,zoneHigh:100,triggerRule:'close-below' as const};
   assert.equal(isConfirmedCloseTrigger(base),true);
   assert.equal(isConfirmedCloseTrigger({...base,lastClose:100.01}),false);
   assert.equal(isConfirmedCloseTrigger({...base,priorClose:100}),false);
