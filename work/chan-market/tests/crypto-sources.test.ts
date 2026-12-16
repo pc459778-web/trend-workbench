@@ -443,3 +443,55 @@ test('crypto source failover never runs more than two backup providers concurren
   assert.equal(maxActive,2,'only two independent backup providers may be in flight');
   assert.ok(total>=8,'primary pagination and independent backups were exercised');
 });
+
+
+test('cross-venue close fetch uses the same closed BTCUSDT candle from three independent spot feeds',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  const seen:string[]=[];
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);seen.push(url.hostname+url.pathname);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      return reply(Array.from({length:5},(_,i)=>{const t=(candleTime-i*3600)*1000;return [t,'100','102','99','101','20',t+3600000-1,'20'];}));
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply({code:'0',data:[{state:'live',baseCcy:'BTC',quoteCcy:'USDT',instId:'BTC-USDT'}]});
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply(bitgetDirectory());
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['binance','bitget','okx']);
+  assert.ok(result.observations.every(x=>x.symbol==='BTCUSDT'&&x.base==='BTC'&&x.quote==='USDT'&&x.candleTime===candleTime&&x.close===101));
+  assert.equal(result.failures.length,2,'unavailable independent sources are recorded rather than fabricated');
+  assert.ok(seen.some(x=>x.includes('/api/v3/klines')));
+  assert.ok(seen.some(x=>x.includes('/api/v5/market/candles')));
+  assert.ok(seen.some(x=>x.includes('/api/v2/spot/market/candles')));
+});
+
+test('cross-venue close fetch rejects a concatenated symbol with a different base/quote split',async()=>{
+  const clock=now(),candleTime=Math.floor(clock/3600000)*3600-3600;
+  const client=createCryptoClient(async input=>{
+    const url=new URL(input);
+    if(url.hostname==='data-api.binance.vision'){
+      if(url.pathname.endsWith('/exchangeInfo'))return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
+      return reply(Array.from({length:5},(_,i)=>{const t=(candleTime-i*3600)*1000;return [t,'100','102','99','101','20',t+3600000-1,'20'];}));
+    }
+    if(url.hostname==='www.okx.com'){
+      if(url.pathname.endsWith('/instruments'))return reply({code:'0',data:[{state:'live',baseCcy:'BTC',quoteCcy:'USDT',instId:'BTC-USDT'}]});
+      return reply({code:'0',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','2020','2020','1'])});
+    }
+    if(url.hostname==='api.bitget.com'){
+      if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTCU',quoteCoin:'SDT'}]});
+      return reply({code:'00000',data:Array.from({length:5},(_,i)=>[String((candleTime-i*3600)*1000),'100','102','99','101','20','20','20'])});
+    }
+    return reply({},403);
+  },()=>clock);
+  const result=await client.getCrossVenueCloses('BTCUSDT','1h',candleTime);
+  assert.deepEqual(result.observations.map(x=>x.venue).sort(),['binance','okx']);
+  assert.ok(result.failures.some(x=>x.includes('交易对身份不一致')));
+});
