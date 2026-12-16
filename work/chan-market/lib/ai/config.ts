@@ -51,6 +51,9 @@ export function loadModelAgents(
     const apiKey = env[apiKeyEnv]?.trim();
     if (!apiKey) { warnings.push(`Model ${id} is missing its API key environment variable.`); continue; }
     ids.add(id);
+    if (!(typeof row.estimatedCostUsdPerCall === 'number' && Number.isFinite(row.estimatedCostUsdPerCall) && row.estimatedCostUsdPerCall > 0)) {
+      warnings.push(`Model ${id} has no positive estimatedCostUsdPerCall; it can use legacy analysis but is excluded from budgeted debate.`);
+    }
     agents.push({
       id, role, endpoint, model, apiKey,
       ...(typeof row.weight === 'number' && Number.isFinite(row.weight) ? { weight: Math.max(0.1, Math.min(5, row.weight)) } : {}),
