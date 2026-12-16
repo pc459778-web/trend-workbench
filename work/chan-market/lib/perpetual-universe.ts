@@ -50,10 +50,13 @@ export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)
       if(typeof row?.symbol!=='string'||!eligible.has(row.symbol)||seen.has(row.symbol))return [];
       const quoteVolume24h=number(row.quoteVolume),priceChangePct24h=number(row.priceChangePercent),tradeCount24h=number(row.count),closeTime=number(row.closeTime);
       const book=books.get(row.symbol),bid=number(book?.bidPrice),bidQty=number(book?.bidQty),ask=number(book?.askPrice),askQty=number(book?.askQty),bookTime=number(book?.time);
-      if(!positive(quoteVolume24h)||!Number.isFinite(priceChangePct24h)||!Number.isFinite(tradeCount24h)||tradeCount24h<minTrades||quoteVolume24h<minVolume||!Number.isFinite(closeTime)||closeTime>asOf+30_000||asOf-closeTime>120_000||!positive(bid)||!positive(bidQty)||!positive(ask)||!positive(askQty)||ask<bid||!Number.isFinite(bookTime)||bookTime>asOf+30_000||asOf-bookTime>15_000)return [];
+      if(!positive(quoteVolume24h)||!Number.isFinite(priceChangePct24h)||!Number.isFinite(tradeCount24h)||!Number.isFinite(closeTime)||closeTime>asOf+30_000||asOf-closeTime>120_000||!positive(bid)||!positive(bidQty)||!positive(ask)||!positive(askQty)||ask<bid||!Number.isFinite(bookTime)||bookTime>asOf+30_000||asOf-bookTime>15_000)return [];
       const mid=(bid+ask)/2,spreadBps=(ask-bid)/mid*10_000;
       if(!Number.isFinite(spreadBps)||spreadBps>maxSpreadBps)return [];
+      // The first structurally valid, fresh ticker row owns the symbol. Do not
+      // let a later duplicate bypass liquidity thresholds with a different value.
       seen.add(row.symbol);
+      if(tradeCount24h<minTrades||quoteVolume24h<minVolume)return [];
       return [{symbol:row.symbol,quoteVolume24h,priceChangePct24h,tradeCount24h,spreadBps,bidNotionalUsdt:bid*bidQty,askNotionalUsdt:ask*askQty,rank:0,asOf:Math.min(closeTime,bookTime),warnings:[]}];
     }).sort((a,b)=>b.quoteVolume24h-a.quoteVolume24h||Math.abs(b.priceChangePct24h)-Math.abs(a.priceChangePct24h)||a.symbol.localeCompare(b.symbol)).slice(0,limit);
     return rows.map((row,index)=>({...row,rank:index+1}));
