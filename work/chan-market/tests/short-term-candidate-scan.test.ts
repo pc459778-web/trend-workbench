@@ -34,10 +34,12 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,55);
-  assert.equal(signal.score,100);
+  assert.equal(signal.coveragePct,70);
+  assert.ok(signal.score<100&&signal.score>0);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
-  assert.equal(signal.status,'watch');
+  assert.equal(signal.status,'filtered');
+  assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
+  assert.ok(signal.warnings.some(x=>x.includes('前方空间证据')));
 });
 test('filters a candidate when a higher timeframe conflicts',()=>{
   const up=bars(80,1),down=bars(80,-1);
@@ -52,7 +54,7 @@ test('includes validated active flow as a score dimension',()=>{
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,75);
+  assert.equal(signal.coveragePct,90);
   assert.ok(signal.score>=0&&signal.score<=100);
   assert.ok(signal.score>signal.coveragePct);
 });
@@ -66,7 +68,7 @@ test('adds aligned OI as a participation dimension and exposes funding context',
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy,fundingRate:0.0008});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
-  assert.equal(signal.coveragePct,85);
+  assert.equal(signal.coveragePct,100);
   assert.equal(signal.oiChangePct,2);
   assert.equal(signal.takerImbalance,0.4);
   assert.equal(signal.fundingRate,0.0008);
