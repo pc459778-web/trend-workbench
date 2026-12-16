@@ -40,6 +40,8 @@ test('phone push bounds title and message lengths before sending',async()=>{
   await sendPhonePush(topic,{title:'T'.repeat(140),message:'M'.repeat(4100)},{
     fetcher:async(_url,init)=>{captured=init;return new Response(null,{status:200});}
   });
-  assert.equal(new Headers(captured?.headers).get('Title')?.length,120);
+  const encodedTitle=new Headers(captured?.headers).get('X-Title')||'';
+  const title=new TextDecoder().decode(Uint8Array.from(atob(encodedTitle),char=>char.charCodeAt(0)));
+  assert.equal(title,'T'.repeat(120));
   assert.equal(String(captured?.body).length,4000);
 });
