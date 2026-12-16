@@ -37,7 +37,7 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   assert.equal(signal.coveragePct,70);
   assert.ok(signal.score<100&&signal.score>0);
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
-  assert.equal(signal.status,'filtered');
+  assert.equal(signal.status,'watch');
   assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
   assert.ok(signal.warnings.some(x=>x.includes('未识别到上方多次确认的压力区域')));
 });
