@@ -43,8 +43,8 @@ for(const symbol of symbols){
     const higherContext={market:'crypto',symbol:higher.instrument.symbol,interval:higherInterval,source:higher.source,adjustment:higher.adjustment} as const;
     const higherSnapshot={...higher,candles:availableForecastCandles(higher.candles,higherContext,asOf)};
     if(latestHistoryGap(snapshot)||latestHistoryGap(higherSnapshot))throw new Error('K线历史存在缺口');
-    const health=getFeedHealth(snapshot,{nowMs:now,lastSuccessAtMs:now,interval});
-    const higherHealth=getFeedHealth(higherSnapshot,{nowMs:now,lastSuccessAtMs:now,interval:higherInterval});
+    const health=getFeedHealth(snapshot,{nowMs:now,interval});
+    const higherHealth=getFeedHealth(higherSnapshot,{nowMs:now,interval:higherInterval});
     if(health.state!=='fresh'||!health.allowSignals)throw new Error('1h 行情非 fresh 状态，暂停信号');
     if(higherHealth.state!=='fresh'||!higherHealth.allowSignals)throw new Error('4h 高周期行情非 fresh 状态，暂停信号');
     const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:{interval:higherInterval,status:'ready',data:higherSnapshot}}});
