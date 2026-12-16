@@ -6,7 +6,7 @@ import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJou
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 import { createSpotFlowArchive } from './spot-flow-archive.mjs';
-import { fetchBinanceOpenInterestHistory, fetchOkxOpenInterestHistory, fetchBinanceFundingHistory, fetchOkxFundingHistory, parsePerpetualApiRequest } from './perpetual-data.mjs';
+import { fetchBinanceOpenInterestHistory, fetchOkxOpenInterestHistory, fetchBinanceFundingHistory, fetchOkxFundingHistory, fetchBinanceGlobalLongShortRatio, fetchOkxLongShortRatio, parsePerpetualApiRequest } from './perpetual-data.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
