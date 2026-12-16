@@ -60,7 +60,7 @@ bash work/local-workbench/android/install-termux.sh
 python work/local-workbench/android/check-termux-feed.py
 ```
 
-该脚本通过本机服务读取 XRPUSDT/BTCUSDT 小时K线，以及 Binance USDⓈ-M、OKX USDT-SWAP 的 BTCUSDT 5分钟合约指标；检查身份、时间戳顺序/重复/周期网格，并报告样本缺口、年龄、资金费率和警告。`ready`、`partial`、`unavailable` 会原样报告：脚本成功表示接口可访问且结构检查通过，不代表所有证据齐全或策略有效。
+该脚本通过本机服务读取 XRPUSDT/BTCUSDT 小时K线，以及 Binance USDⓈ-M、OKX USDT-SWAP 的 BTCUSDT 5分钟合约指标；检查市场/交易对/周期/交易所身份、时间戳顺序/重复/周期网格，并报告样本缺口、年龄、响应时间、资金费率和警告。时间序列样本时间使用秒，接口 `asOf` 使用毫秒；诊断分别按对应单位检查。小时K线若超过3个周期无新样本或存在缺口会判定检查失败；合约序列的过期样本和缺口会作为诊断警告保留，同时无效/乱序/重复/非网格时间戳会判定检查失败，接口响应时间必须在本机时钟前后容差内。OKX OI 的 `timestampBasis` 必须保持 `unknown`，在官方时间语义未确认前不得参与评分。`ready`、`partial`、`unavailable` 会原样报告：脚本成功表示接口可访问且结构检查通过，不代表所有证据齐全或策略有效。
 
 ## Windows x64
 
