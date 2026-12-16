@@ -6,7 +6,7 @@ export interface SpotForwardOutcome {
 }
 export interface SpotForwardOutcomeAssessment {
  state:'ready'|'insufficient'|'unavailable';events:number;
- horizons:SpotForwardOutcome[];reason:string;
+ horizons:SpotForwardOutcome[];minimumSampleCount:number;reason:string;
 }
 const HORIZONS:SpotForwardHorizon[]=[60,180,300];
 const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
@@ -18,18 +18,18 @@ const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 export function evaluateSpotFlowForwardOutcomes(
  rows:readonly SpotFlowDivergenceRow[],
  candidates:readonly SpotFlowDivergenceCandidate[],
- options:{symbol:string;source:'Binance'|'OKX';now:number;maxGapSeconds?:number;dedupeSeconds?:number;costs?:{feeBpsPerSide:number;spreadBps:number;slippageBpsPerSide:number}}
+ options:{symbol:string;source:'Binance'|'OKX';now:number;maxGapSeconds?:number;dedupeSeconds?:number;minSamplesForSummary?:number;costs?:{feeBpsPerSide:number;spreadBps:number;slippageBpsPerSide:number}}
 ):SpotForwardOutcomeAssessment {
- const maxGap=options.maxGapSeconds??15,dedupe=options.dedupeSeconds??60;
+ const maxGap=options.maxGapSeconds??15,dedupe=options.dedupeSeconds??60,minSamples=options.minSamplesForSummary??30;
  const empty=(state:SpotForwardOutcomeAssessment['state'],reason:string):SpotForwardOutcomeAssessment=>({
-  state,events:0,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanNetReturnPct:null,roundTripCostBps:null,meanMfePct:null,meanMaePct:null})),reason
+  state,events:0,minimumSampleCount:minSamples,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanNetReturnPct:null,roundTripCostBps:null,meanMfePct:null,meanMaePct:null})),reason
  });
  const costs=options.costs;
  const validCosts=costs===undefined||(finite(costs.feeBpsPerSide)&&costs.feeBpsPerSide>=0&&finite(costs.spreadBps)&&costs.spreadBps>=0&&finite(costs.slippageBpsPerSide)&&costs.slippageBpsPerSide>=0);
  const roundTripCostBps=costs?2*costs.feeBpsPerSide+costs.spreadBps+2*costs.slippageBpsPerSide:null;
  if(!validCosts||!Array.isArray(rows)||!Array.isArray(candidates)||!finite(options.now)||options.now<=0||
   !options.symbol||!['Binance','OKX'].includes(options.source)||!finite(maxGap)||maxGap<=0||
-  !finite(dedupe)||dedupe<0)return empty('unavailable','前向验证参数无效。');
+  !finite(dedupe)||dedupe<0||!Number.isSafeInteger(minSamples)||minSamples<1||minSamples>10000)return empty('unavailable','前向验证参数无效。');
  if(rows.some(r=>!r||r.symbol!==options.symbol||r.source!==options.source||!finite(r.asOf)||r.asOf<=0||
   r.asOf>options.now||!r.lastTrade||!finite(r.lastTrade.time)||r.lastTrade.time<=0||r.lastTrade.time>r.asOf+1.5||!finite(r.lastTrade.price)||r.lastTrade.price<=0))
   return empty('unavailable','价格样本缺失、混合交易所或包含未来数据。');
@@ -68,10 +68,12 @@ export function evaluateSpotFlowForwardOutcomes(
    returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));
   }
   const mean=(v:number[])=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
-  const meanNet=roundTripCostBps===null?null:mean(returns.map(value=>value-roundTripCostBps!/100));
+  const summaryReady=returns.length>=minSamples;
+  const meanNet=!summaryReady||roundTripCostBps===null?null:mean(returns.map(value=>value-roundTripCostBps!/100));
   return {horizonSeconds,eligible:returns.length,pending,positive:returns.filter(v=>v>0).length,
-   meanReturnPct:mean(returns),meanNetReturnPct:meanNet,roundTripCostBps,meanMfePct:mean(mfes),meanMaePct:mean(maes)};
+   meanReturnPct:summaryReady?mean(returns):null,meanNetReturnPct:meanNet,roundTripCostBps,
+   meanMfePct:summaryReady?mean(mfes):null,meanMaePct:summaryReady?mean(maes):null};
  });
- return {state:'ready',events:unique.length,horizons:results,
-  reason:roundTripCostBps===null?'仅统计候选发生之后的连续采样价格；原始价格变化未扣成本，未配置费率/点差/滑点，净结果不可用。重复60秒滚动窗口已按方向去重，不代表胜率。':'净变化按双边手续费、点差和双边滑点参数估算；未模拟成交、冲击成本或延迟，不代表真实净收益或胜率。'};
+ return {state:'ready',events:unique.length,minimumSampleCount:minSamples,horizons:results,
+  reason:roundTripCostBps===null?`仅统计候选发生之后的连续采样价格；原始价格变化未扣成本，未配置费率/点差/滑点，净结果不可用。每个周期至少需要${minSamples}个有效事件才显示均值。`:`净变化按双边手续费、点差和双边滑点参数估算；每个周期至少需要${minSamples}个有效事件才显示均值，且未模拟成交、冲击成本或延迟。`};
 }
