@@ -32,7 +32,10 @@ test('phone push preserves multi-line alert formatting and applies priority',asy
   assert.match(String(captured?.body),/BTCUSDT · 1h\n方向：做多\n确认收盘价：100/);
   const headers=new Headers(captured?.headers);
   assert.equal(headers.get('Priority'),'high');
-  const decodedTitle=new TextDecoder().decode(Uint8Array.from(atob(headers.get('X-Title')||''),char=>char.charCodeAt(0)));
+  const titleHeader=headers.get('X-Title')||'';
+  const encodedTitle=titleHeader.match(/^=\?UTF-8\?B\?(.+)\?=$/);
+  assert.ok(encodedTitle,'non-ASCII title must use RFC 2047');
+  const decodedTitle=new TextDecoder().decode(Uint8Array.from(atob(encodedTitle[1]),char=>char.charCodeAt(0)));
   assert.equal(decodedTitle,'Trend Workbench · BTCUSDT 进场确认');
 });
 test('phone push bounds title and message lengths before sending',async()=>{
@@ -41,7 +44,9 @@ test('phone push bounds title and message lengths before sending',async()=>{
     fetcher:async(_url,init)=>{captured=init;return new Response(null,{status:200});}
   });
   const encodedTitle=new Headers(captured?.headers).get('X-Title')||'';
-  const title=new TextDecoder().decode(Uint8Array.from(atob(encodedTitle),char=>char.charCodeAt(0)));
+  const titleMatch=encodedTitle.match(/^=\?UTF-8\?B\?(.+)\?=$/);
+  assert.ok(titleMatch,'non-ASCII title must use RFC 2047');
+  const title=new TextDecoder().decode(Uint8Array.from(atob(titleMatch[1]),char=>char.charCodeAt(0)));
   assert.equal(title,'T'.repeat(120));
   assert.equal(String(captured?.body).length,4000);
 });
