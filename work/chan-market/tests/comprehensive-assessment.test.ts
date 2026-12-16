@@ -132,3 +132,21 @@ test('higher-timeframe opposition forces WAIT even when lower-timeframe scores h
   assert.ok(result.bullScore!==null&&result.bearScore!==null);
   assert.ok(result.riskReasons.some(x=>x.includes('降为观望')));
 });
+
+
+test('missing, neutral, loading or imported higher-timeframe evidence cannot produce a directional decision',()=>{
+  const statuses=['none','loading','imported','insufficient','stale','mismatch','error'] as const;
+  for(const status of statuses){
+    const bars=candles(100),analysis=prepared(bars);
+    analysis.confluence!.higher.status=status;
+    const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+    assert.equal(result.decision,'WAIT',status+' higher-timeframe status must not be treated as aligned');
+    assert.ok(result.risk==='MEDIUM'||result.risk==='HIGH',status+' missing confirmation must raise risk');
+    assert.ok(result.riskReasons.some(x=>x.includes('高周期')));
+  }
+  const bars=candles(100),analysis=prepared(bars);
+  analysis.confluence!.higher.direction='neutral';
+  const neutral=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(neutral.decision,'WAIT');
+  assert.ok(neutral.riskReasons.some(x=>x.includes('高周期方向中性')));
+});
