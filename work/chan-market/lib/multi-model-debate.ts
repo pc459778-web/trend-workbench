@@ -18,6 +18,8 @@ export interface ModelEvidence {
 export interface IndependentModelReport {
   /** Provider/model identity is auditable; aliases cannot manufacture independence. */
   providerId: string;
+  /** Canonical model identifier returned by the provider, not a UI alias. */
+  providerModelId: string;
   modelId: string;
   modelVersion: string;
   snapshotId: string;
@@ -31,6 +33,7 @@ export interface IndependentModelReport {
 }
 export interface ModelChallenge {
   providerId: string;
+  providerModelId: string;
   modelId: string;
   snapshotId: string;
   targetModelId: string;
@@ -84,8 +87,8 @@ export function validateIndependentReports(
   let commonSnapshotId: string | null = null;
   const valid: IndependentModelReport[] = [];
   for (const report of reports) {
-    const providerModel = [report.providerId, report.modelId, report.modelVersion].join(':');
-    const invalid = !nonEmpty(report.providerId) || !nonEmpty(report.modelId) || !nonEmpty(report.modelVersion)
+    const providerModel = [report.providerId, report.providerModelId, report.modelVersion].join(':');
+    const invalid = !nonEmpty(report.providerId) || !nonEmpty(report.providerModelId) || !nonEmpty(report.modelId) || !nonEmpty(report.modelVersion)
       || !nonEmpty(report.snapshotId) || (commonSnapshotId !== null && report.snapshotId !== commonSnapshotId)
       || modelIds.has(report.modelId) || providerModels.has(providerModel)
       || report.stage !== 'independent'
@@ -116,13 +119,14 @@ export function validateChallenges(
 ): { valid: ModelChallenge[]; errors: string[] } {
   const errors: string[] = [];
   const modelIds = new Set(reports.map(item => item.modelId));
-  const providerIds = new Map(reports.map(item => [item.modelId, item.providerId]));
+  const providerIds = new Map(reports.map(item => [item.modelId, [item.providerId, item.providerModelId].join(':')]));
   const snapshotIds = new Set(reports.map(item => item.snapshotId));
   const evidenceIds = new Set(availableEvidence.map(item => item.id));
   const valid: ModelChallenge[] = [];
   for (const challenge of challenges) {
-    const invalid = !nonEmpty(challenge.providerId) || !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
-      || providerIds.get(challenge.modelId) !== challenge.providerId
+    const invalid = !nonEmpty(challenge.providerId) || !nonEmpty(challenge.providerModelId)
+      || !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
+      || providerIds.get(challenge.modelId) !== [challenge.providerId, challenge.providerModelId].join(':')
       || !nonEmpty(challenge.snapshotId) || !snapshotIds.has(challenge.snapshotId) || snapshotIds.size !== 1
       || !nonEmpty(challenge.targetModelId) || !modelIds.has(challenge.targetModelId)
       || challenge.modelId === challenge.targetModelId
