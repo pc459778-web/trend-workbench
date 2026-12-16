@@ -36,6 +36,7 @@ function validBars(input: readonly Candle[], cutoff: number, intervalSeconds: nu
   const bars: Candle[] = [];
   for (const bar of input) {
     if (bar?.closed === false) continue;
+    if (bar?.closed !== true) return null;
     if (!bar ||
       ![bar.time, bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) ||
       !Number.isInteger(bar.time) || bar.time <= 0 || bar.time > cutoff ||
