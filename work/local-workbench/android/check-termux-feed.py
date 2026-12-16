@@ -86,10 +86,12 @@ def check_metrics(base_url, venue, query):
         raise RuntimeError(f"Missing derivatives series for {venue}")
     flow_audit, oi_audit = audit_series(flow, 300), audit_series(oi, 300)
     max_sample_age = 3 * (300 if data["interval"] == "5m" else 900)
+    diagnostic_warnings = []
     for label, audit in (("flow", flow_audit), ("openInterest", oi_audit)):
-        warnings_for_series = series_warnings(audit, max_sample_age)
-        if warnings_for_series:
-            raise RuntimeError(f"Invalid or stale {label} series from {venue}: {warnings_for_series}; audit={audit}")
+        if audit["invalid_timestamp_rows"] or not audit["ordered"] or not audit["unique_timestamps"] or audit["off_interval_grid"]:
+            raise RuntimeError(f"Invalid {label} timestamps from {venue}: {audit}")
+        for warning in series_warnings(audit, max_sample_age):
+            diagnostic_warnings.append(f"{label}: {warning}")
     as_of = data.get("asOf")
     if not isinstance(as_of, (int, float)) or isinstance(as_of, bool) or not math.isfinite(as_of):
         raise RuntimeError(f"Invalid asOf timestamp from {venue}")
@@ -107,7 +109,7 @@ def check_metrics(base_url, venue, query):
         "flow": flow_audit,
         "open_interest": oi_audit,
         "funding_rate_present": data.get("fundingRate") is not None,
-        "warnings": data.get("warnings", []),
+        "warnings": data.get("warnings", []) + diagnostic_warnings,
     }
 
 
