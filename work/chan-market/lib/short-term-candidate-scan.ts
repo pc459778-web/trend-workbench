@@ -24,6 +24,9 @@ export interface SignalCandidate {
   invalidationPrice: number;
   targetPrice: number;
   riskReward: number;
+  takerImbalance?: number | null;
+  oiChangePct?: number | null;
+  fundingRate?: number | null;
   asOf: number;
   reasons: string[];
   warnings: string[];
@@ -106,12 +109,14 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
     if(!flowKnown)warnings.push('缺少主动买卖流；未以K线颜色代替。');
+    if(energy&&!energy.oiAligned)warnings.push('OI数据缺失或时间未对齐；未参与评分。');
+    if(input.fundingRate===undefined||input.fundingRate===null)warnings.push('资金费率暂不可用；未作为过滤条件。');
     if(opposing)warnings.push('至少一个高周期方向与候选方向冲突。');
     if(relVol<1)warnings.push('成交量低于近期基准。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),asOf:last.time,reasons,warnings,status:opposing||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
