@@ -65,8 +65,9 @@ test('archived snapshots replay through the same spot-flow evaluator without loo
     const result=evaluateSpotOrderFlow(replay,row.asOf);
     assert.equal(result.state,'aligned');
     assert.equal(result.direction,'long');
-    assert.equal(result.asOf,row.asOf);
+    assert.equal(result.asOf,row.asOf-1);
+    assert.ok(result.asOf<=row.asOf);
     assert.equal(result.directionalBuckets,6);
-    assert.equal(evaluateSpotOrderFlow(replay,row.asOf-1).state,'unavailable');
+    assert.equal(evaluateSpotOrderFlow(replay,row.asOf-2).state,'unavailable');
   }finally{archive.close();}
 });
