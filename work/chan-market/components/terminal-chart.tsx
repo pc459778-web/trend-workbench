@@ -391,9 +391,9 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       <line x1="0" x2={W} y1={MACD_TOP} y2={MACD_TOP} stroke="var(--chart-line)"/>
       {indicatorPanel==='rsi'?<>
         <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">RSI 14</text>
-        {selectedTechnical?.rsi14!==null&&selectedTechnical?.rsi14!==undefined&&W>=355&&<text x="82" y={MACD_TOP+18} fill="var(--chart-rsi)" fontSize="12" fontFamily="monospace">{selectedTechnical.rsi14.toFixed(1)}</text>}
+        {selectedTechnical?.rsi14!==null&&selectedTechnical?.rsi14!==undefined&&W>=355&&<text x="82" y={MACD_TOP+18} fill="var(--chart-vwap)" fontSize="12" fontFamily="monospace">{selectedTechnical.rsi14.toFixed(1)}</text>}
         {[30,50,70].map(level=><g key={level}><line x1={LEFT} x2={W-RIGHT} y1={ry(level)} y2={ry(level)} stroke="var(--chart-line)" strokeDasharray={level===50?'2 4':'4 4'} opacity={level===50?.45:.75}/><text x={W-RIGHT+5} y={ry(level)+4} fill="var(--chart-muted)" fontSize="10">{level}</text></g>)}
-        <polyline data-testid="rsi-line" points={rsiPoints.map(p=>`${x(candleIndices.get(p.time)!)},${ry(p.rsi14!)}`).join(' ')} stroke="var(--chart-rsi)" fill="none" strokeWidth="1.6"/>
+        <polyline data-testid="rsi-line" points={rsiPoints.map(p=>`${x(candleIndices.get(p.time)!)},${ry(p.rsi14!)}`).join(' ')} stroke="var(--chart-vwap)" fill="none" strokeWidth="1.6"/>
       </>:<>
         <text x={LEFT+2} y={MACD_TOP+18} fill="var(--chart-ink)" fontSize="12">MACD 12 / 26 / 9</text>
         {selectedMacd&&W>=355&&<text x="132" y={MACD_TOP+18} fill="var(--chart-macd-fast)" fontSize="12" fontFamily="monospace">DIF {selectedMacd.dif.toFixed(2)}　<tspan fill="var(--chart-macd-slow)">DEA {selectedMacd.dea.toFixed(2)}</tspan></text>}
