@@ -63,7 +63,7 @@ for(const symbol of symbols){
     if(!isRecentClosedCandle({candleOpenTime:last.time,nowMs:now,intervalMs:3_600_000,maxDelayMs:10*60_000}))throw new Error('确认K线已过期，禁止补发旧信号');
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')throw new Error('当前方向没有有效进场条件');
-    if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh}))throw new Error('尚未出现收盘确认进场信号');
+    if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,lastHigh:last.high,lastLow:last.low,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh,triggerRule:side.triggerRule}))throw new Error('尚未出现收盘确认进场信号');
     const id=cryptoMonitorNotificationId({symbol,interval,source:data.source,direction:forecast.direction,candleTime:last.time,setupId:side.id});
     if(sent.has(id))throw new Error('该根K线信号已推送');
     if(!side.targets?.[0]||!side.targets?.[1])throw new Error('目标价不足两个，暂停推送');
