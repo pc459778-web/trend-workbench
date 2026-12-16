@@ -287,6 +287,8 @@ test('historical signal discovery restarts its 30-bar warmup after a candle gap'
   const frozen=discoverShortTermHistoricalCandidates(captured);
   const firstAllowedTime=start+75*seconds;
   assert.ok(frozen.length>0);
-  assert.ok(frozen.every(item=>item.asOf>=firstAllowedTime),
-    'no signal may use a lookback window that reaches across the missing candle');
+  assert.ok(frozen.every(item=>item.asOf<start+45*seconds||item.asOf>=firstAllowedTime),
+    'signals after a gap must wait for a fresh 30-bar contiguous warmup');
+  assert.ok(frozen.some(item=>item.asOf>=firstAllowedTime),
+    'candidate discovery should resume once the contiguous warmup is complete');
 });
