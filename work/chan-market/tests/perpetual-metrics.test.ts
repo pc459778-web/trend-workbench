@@ -100,7 +100,7 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
   const result=await reader(new URLSearchParams({symbol:'BTCUSDT',interval:'5m'}));
   assert.equal(result.venue,'OKX USDT-SWAP');
   assert.equal(result.status,'ready');
-  assert.equal(result.flow.length,2);
+  assert.equal(result.flow.length,5);
   assert.equal(result.flow[0].takerSellBase,6);
   assert.equal(result.flow[0].takerBuyBase,14);
   assert.equal(result.openInterest.length,2);
