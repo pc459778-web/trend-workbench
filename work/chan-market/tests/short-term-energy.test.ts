@@ -102,5 +102,5 @@ test('candle-open OI timestamps align to bar opens', () => {
     ],
   });
   assert.equal(result.oiAligned, true);
-  assert.equal(result.oiChangePct, 2);
+  assert.ok(Math.abs((result.oiChangePct ?? 0) - 2) < 1e-9);
 });
