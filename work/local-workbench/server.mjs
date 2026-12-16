@@ -222,10 +222,10 @@ const server=http.createServer(async(req,res)=>{
       const challengeBudget=[...adapters.providers].map(provider=>provider.estimatedCostUsdPerCall).sort((a,b)=>b-a).slice(0,3).reduce((sum,cost)=>sum+cost,0);
       const debate=await runFullDebate({
         snapshotId,evidence:modelEvidence,providers:adapters.providers,adjudicator:adapters.adjudicator,gates,
-        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:3,timeoutMs:12000,
+        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:1,timeoutMs:45000,
           maxEstimatedCostUsd:totalIndependentCost+challengeBudget+adjudicatorCost,maxChallengeCalls:Math.min(3,adapters.providers.length),
           maxChallengeCostUsd:challengeBudget,adjudicationCostUsd:adjudicatorCost,
-          minimumIndependentModels:3,challengeTimeoutMs:12000,adjudicationTimeoutMs:12000},
+          minimumIndependentModels:3,challengeTimeoutMs:45000,adjudicationTimeoutMs:45000},
       });
       const side=debate.result.side;
       const direction=debate.result.approved?(side==='long'?'LONG':'SHORT'):'NEUTRAL';
