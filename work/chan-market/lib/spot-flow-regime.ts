@@ -8,7 +8,7 @@ function windowStats(rows:readonly SpotFlowDivergenceRow[],start:number,end:numb
  const prices:number[]=sample.map(row=>row.lastTrade!.price);
  if(prices.some(price=>!finite(price)||price<=0))return null;
  const first=prices[0]!,last=prices.at(-1)!;
- const path=prices.slice(1).reduce((sum,price,i)=>sum+Math.abs(price-prices[i]),0);
+ const path=prices.slice(1).reduce((sum,price,i)=>sum+Math.abs(price-prices[i]!),0);
  const range=(Math.max(...prices)-Math.min(...prices))/first*100;
  const efficiency=path>0?Math.abs(last-first)/path:0;
  return {first,last,range,efficiency,movePct:(last/first-1)*100};
