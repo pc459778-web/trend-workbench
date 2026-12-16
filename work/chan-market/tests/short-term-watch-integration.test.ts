@@ -177,6 +177,6 @@ test('watch monitor consumes aligned OKX contract taker flow and historical OI e
   assert.equal(snapshots[0].perpetual?.venue,'OKX USDT-SWAP');
   assert.ok(snapshots[0].energy?.takerImbalance!==null);
   assert.equal(snapshots[0].energy?.oiAligned,true);
-  assert.equal(snapshots[0].energy?.oiChangePct,2);
+  assert.ok(Math.abs((snapshots[0].energy?.oiChangePct??0)-2)<1e-9);
   assert.equal(snapshots[0].energy?.coveragePct,100);
 });
