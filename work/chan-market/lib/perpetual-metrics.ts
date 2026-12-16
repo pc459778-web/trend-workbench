@@ -15,6 +15,9 @@ export interface PerpetualMetrics {
   openInterest:OpenInterestSample[];
   fundingRate:number|null;
   nextFundingTime:number|null;
+  /** Fresh exchange reference price for live entry-zone checks; never inferred from a candle close. */
+  referencePrice?:number|null;
+  referencePriceAsOf?:number|null;
   warnings:string[];
 }
 type Fetcher=(url:string,init?:RequestInit)=>Promise<Response>;
@@ -88,18 +91,20 @@ export function createPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(u
       openInterest.splice(0);warnings.push('Binance OI样本已过期，已剔除，不参与能量评分。');
     }
 
-    let fundingRate:number|null=null,nextFundingTime:number|null=null;
+    let fundingRate:number|null=null,nextFundingTime:number|null=null,referencePrice:number|null=null,referencePriceAsOf:number|null=null;
     if(premium.status==='fulfilled'&&premium.value&&typeof premium.value==='object'){
-      const r=premium.value as Record<string,unknown>,rate=number(r.lastFundingRate),next=number(r.nextFundingTime);
+      const r=premium.value as Record<string,unknown>,rate=number(r.lastFundingRate),next=number(r.nextFundingTime),price=number(r.markPrice),time=number(r.time);
       if(r.symbol===symbol&&Number.isFinite(rate)&&Number.isFinite(next)){
         fundingRate=rate;nextFundingTime=next;
       }else warnings.push('合约资金费率响应缺少匹配的交易对或有效字段。');
+      if(r.symbol===symbol&&Number.isFinite(price)&&price>0&&Number.isFinite(time)&&time>0&&time<=now()+2000&&now()-time<=30000){referencePrice=price;referencePriceAsOf=time;}
+      else warnings.push('Binance合约标记价格缺失或已过期；不用于入场区间确认。');
     }else warnings.push('Binance合约资金费率暂不可用。');
 
     const asOf=now();
     const ready=flow.length>0&&openInterest.length>=2&&fundingRate!==null;
     return {symbol,venue:'Binance USDⓈ-M',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
-      asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
+      asOf,flow,openInterest,fundingRate,nextFundingTime,...(referencePrice!==null?{referencePrice,referencePriceAsOf}:{}),warnings};
   };
 }
 export const getBinancePerpetualMetrics=createPerpetualMetricsReader();
@@ -137,11 +142,12 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       return payload.data;
     };
     const common={instId,period:interval,limit:'100'};
-    const [candles,taker,oi,funding]=await Promise.allSettled([
+    const [candles,taker,oi,funding,ticker]=await Promise.allSettled([
       request<string[]>('/api/v5/market/candles?'+new URLSearchParams({instId,bar:interval,limit:'100'})),
       request<string[]>('/api/v5/rubik/stat/taker-volume-contract?'+new URLSearchParams({...common,unit:'0'})),
       request<string[]>('/api/v5/rubik/stat/contracts/open-interest-history?'+new URLSearchParams(common)),
       request<Record<string,unknown>>('/api/v5/public/funding-rate?'+new URLSearchParams({instId})),
+      request<Record<string,unknown>>('/api/v5/market/ticker?'+new URLSearchParams({instId})),
     ]);
     const confirmed=new Set<number>();
     if(candles.status==='fulfilled'){
@@ -207,7 +213,12 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
       openInterest.splice(0);warnings.push('OKX OI样本已过期，已剔除，不参与能量评分。');
     }
 
-    let fundingRate:number|null=null,nextFundingTime:number|null=null;
+    let fundingRate:number|null=null,nextFundingTime:number|null=null,referencePrice:number|null=null,referencePriceAsOf:number|null=null;
+    if(ticker.status==='fulfilled'){
+      const row=ticker.value.find(item=>item.instId===instId),price=row?okxNumber(row.last):NaN,time=row?okxNumber(row.ts):NaN;
+      if(row&&Number.isFinite(price)&&price>0&&Number.isFinite(time)&&time>0&&time<=now()+2000&&now()-time<=30000){referencePrice=price;referencePriceAsOf=time;}
+      else warnings.push('OKX最新成交价缺失或已过期；不用于入场区间确认。');
+    }else warnings.push('OKX最新成交价暂不可用；不用于入场区间确认。');
     if(funding.status==='fulfilled'){
       const row=funding.value.find(item=>item.instId===instId);
       // fundingRate is the forecast for the upcoming settlement. Use
@@ -219,7 +230,7 @@ export function createOkxPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetc
     const verifiedOi=openInterest.filter(point=>point.timestampBasis!=='unknown').length;
     const asOf=now(),ready=flow.length>=5&&verifiedOi>=2&&fundingRate!==null;
     return {symbol,venue:'OKX USDT-SWAP',interval,status:ready?'ready':flow.length||openInterest.length||fundingRate!==null?'partial':'unavailable',
-      asOf,flow,openInterest,fundingRate,nextFundingTime,warnings};
+      asOf,flow,openInterest,fundingRate,nextFundingTime,...(referencePrice!==null?{referencePrice,referencePriceAsOf}:{}),warnings};
   };
 }
 export const getOkxPerpetualMetrics=createOkxPerpetualMetricsReader();
