@@ -27,15 +27,22 @@ const round = (n: number) => Math.round(n * 10) / 10;
  */
 export function buildComprehensiveAssessment(input: Input): ComprehensiveAssessment {
   const { analysis, market, interval } = input;
-  const candles = input.candles.filter(c => c.closed !== false && [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
-  const last = candles.at(-1) ?? null;
+  const completed = input.candles.filter(c => c.closed !== false && [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite));
+  const last = completed.at(-1) ?? null;
   const asOf = input.asOf ?? last?.time ?? null;
+  // A replay cutoff applies to every completed bar, not only the final array item.
+  if (asOf !== null && completed.some(c => c.time > asOf)) {
+    return { decision: 'INSUFFICIENT_DATA', bullScore: null, bearScore: null, risk: 'UNKNOWN', riskReasons: ['行情包含回放截面之后的K线，已阻止未来数据进入评分。'], evidence: [], invalidations: [], asOf, note: '回放时间边界不一致，暂不评分。' };
+  }
+  const candles = completed.filter(c => c.low > 0 && c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close) && c.volume >= 0);
+  if (candles.some((c,i) => i > 0 && c.time <= candles[i-1].time)) {
+    return { decision: 'INSUFFICIENT_DATA', bullScore: null, bearScore: null, risk: 'UNKNOWN', riskReasons: ['K线时间顺序异常，无法保证回放与证据对应。'], evidence: [], invalidations: [], asOf, note: 'K线时间顺序异常，暂不评分。' };
+  }
   const empty = (note: string): ComprehensiveAssessment => ({
     decision: 'INSUFFICIENT_DATA', bullScore: null, bearScore: null, risk: 'UNKNOWN',
     riskReasons: [note], evidence: [], invalidations: [], asOf, note,
   });
   if (!analysis || candles.length < 35 || !last || last.close <= 0) return empty('有效已完成K线或结构样本不足，暂不评分。');
-  if (asOf !== null && last.time > asOf) return empty('行情时间晚于分析截面，已阻止使用未来数据。');
   if (analysis.input?.lastBar && (analysis.input.lastBar.time !== last.time || analysis.input.lastBar.close !== last.close)) {
     return empty('结构分析与当前K线截面不一致，暂不合并评分。');
   }
