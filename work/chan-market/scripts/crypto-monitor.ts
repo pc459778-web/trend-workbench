@@ -81,5 +81,5 @@ const results=await runCryptoMonitor({
 const checkedAt=new Date().toISOString();
 console.log(JSON.stringify({checkedAt,interval,symbols:results},null,2));
 if(process.env.GITHUB_STEP_SUMMARY) {
-  await appendFile(process.env.GITHUB_STEP_SUMMARY,formatCryptoMonitorSummary(results,checkedAt)+'\\n','utf8');
+  await appendFile(process.env.GITHUB_STEP_SUMMARY,formatCryptoMonitorSummary(results,checkedAt)+'\n','utf8');
 }
