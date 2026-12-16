@@ -42,7 +42,7 @@ export function evaluateMarketEnergy(input: {
   asOf: number;
   intervalSeconds: number;
 }): MarketEnergyResult {
-  const { candles, asOf, intervalSeconds } = input;
+  const { candles, asOf, intervalSeconds, expectedDirection } = input;
   const required = MARKET_ENERGY_DEFAULTS.lookback;
   if (!Number.isFinite(asOf) || asOf <= 0 || !Number.isInteger(intervalSeconds) || intervalSeconds <= 0 ||
       !Array.isArray(candles) || candles.length < required) {
