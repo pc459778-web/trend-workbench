@@ -9,6 +9,8 @@ import { analyzeConsensus } from './ai-consensus.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
 import { detectSupportResistance } from './support-resistance.mjs';
+import { analyzeShortTermEnergy } from './short-term-energy.mjs';
+import { scanShortTermCandidates } from './short-term-candidate-scan.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -64,6 +66,36 @@ function buildAiEvidence(data,perpetual){
   ];
   return {symbol:data.instrument.symbol,timeframe:data.interval,asOf:Date.parse(data.asOf)||Date.now(),snapshot:{market:'crypto',source:data.source,delayNotice:data.delayNotice,lastCandle:{time:last.time,open:last.open,high:last.high,low:last.low,close:last.close,volume:last.volume},candlesUsed:candles.length,supportReference:support,resistanceReference:resistance,perpetual:perpetual??null,warnings:[...data.warnings,...(perpetual?.warnings??[])]},technicalEvidence};
 }
+function buildStrategyContext(data,perpetual,higher){
+  const flowByTime=new Map((perpetual?.flow??[]).map(item=>[item.time,item]));
+  const energyCandles=data.candles.map(candle=>{
+    const flow=flowByTime.get(candle.time);
+    return {...candle,...(flow?{takerBuyBase:flow.takerBuyBase,takerSellBase:flow.takerSellBase}:{})};
+  });
+  const energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:perpetual?.openInterest??[]});
+  const higherInputs=higher.map(item=>({interval:item.interval,candles:item.data.candles}));
+  const candidates=scanShortTermCandidates({
+    symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,
+    energy:energy.status==='ready'?energy:undefined,
+    fundingRate:perpetual?.fundingRate??null,derivativeVenue:perpetual?.venue,
+  });
+  return {
+    energy:{status:energy.status,direction:energy.direction,score:energy.score,coveragePct:energy.coveragePct,
+      priceChangePct:energy.priceChangePct,relativeVolume:energy.relativeVolume,takerImbalance:energy.takerImbalance,
+      oiChangePct:energy.oiChangePct,oiAligned:energy.oiAligned,evidence:energy.evidence,warnings:energy.warnings},
+    higherTimeframes:higher.map(item=>({interval:item.interval,source:item.data.source,asOf:item.data.asOf,
+      latestClosedCandle:item.data.candles.filter(c=>c.closed===true).at(-1)?.time??null})),
+    candidates:candidates.map(candidate=>({
+      id:candidate.id,family:candidate.family,side:candidate.side,score:candidate.score,coveragePct:candidate.coveragePct,
+      triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,
+      riskReward:candidate.riskReward,entryStatus:candidate.entryStatus,status:candidate.status,
+      nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,
+      reasons:candidate.reasons,warnings:candidate.warnings,
+    })),
+    note:'候选扫描只用于研究；未提供已验证预测日志的入场触发，因此不会把候选标记为ready。',
+  };
+}
+
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 let exitTimer;
 function shutdown(){
@@ -121,13 +153,26 @@ const server=http.createServer(async(req,res)=>{
         catch(error){perpetual={status:'unavailable',warnings:[error instanceof Error?error.message:'合约能量数据暂不可用。']};}
       }
       const evidence=buildAiEvidence(marketData,perpetual);
+      const higher=[];
+      if(interval==='5m'||interval==='15m'){
+        for(const higherInterval of ['1h','4h']){
+          const higherData=await marketRequest(()=>getCandles('crypto',symbol,higherInterval,120));
+          higher.push({interval:higherInterval,data:higherData});
+        }
+      }
+      const strategy=buildStrategyContext(marketData,perpetual,higher);
+      evidence.technicalEvidence.push(
+        `短周期能量：状态=${strategy.energy.status}，方向=${strategy.energy.direction}，覆盖度=${strategy.energy.coveragePct}%`,
+        `高周期样本：${strategy.higherTimeframes.map(item=>item.interval+':'+(item.latestClosedCandle??'无已收盘K线')).join('；')||'当前周期无需额外高周期'}`,
+        `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
+      );
       const result=await analyzeConsensus(evidence,agents,{minAnalysts:3,minConfidence:68});
       const riskGate=evaluateRiskGate(result.direction,marketData.candles.filter(c=>c.closed===true));
       if(result.status==='AGREED'&&riskGate.status!=='PASS'){
         result.status='RISK_BLOCKED';result.direction='NEUTRAL';
         result.summary='模型方向已被独立风险规则否决：'+riskGate.reasons.join('；');
       }
-      return json(res,200,{...result,riskGate,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
+      return json(res,200,{...result,riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},configWarnings:warnings,disclaimer:'模型共识仅为研究意见，不是交易指令；必须继续通过本地策略与风险规则。'});
     }
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
