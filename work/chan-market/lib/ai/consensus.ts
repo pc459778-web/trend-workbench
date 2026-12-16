@@ -52,7 +52,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 function safeEndpoint(value: string): string {
   const url = new URL(value);
-  if (url.protocol !== 'https:' && url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') {
+  if (url.protocol !== 'https:' && !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
     throw new Error('Model endpoint must use HTTPS (or loopback for local models).');
   }
   if (url.username || url.password) throw new Error('Credentials must not be embedded in the model endpoint.');
