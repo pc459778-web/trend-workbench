@@ -18,10 +18,14 @@ export class MonitorPersistenceError extends Error {
   }
 }
 
+/** Keep exchange pressure bounded while reducing the worst-case scan duration. */
+export const CRYPTO_MONITOR_EVALUATION_CONCURRENCY = 2;
+
 /**
- * Sequential, injectable scan orchestration. Signal evaluation stays in the
- * production adapter; this runner owns delivery, de-duplication and durable
- * state ordering so those failure paths can be tested without live markets.
+ * Evaluate small batches concurrently, then deliver and persist serially in
+ * configured symbol order. A persistence failure stops delivery and prevents
+ * any later batch from starting; already evaluated peers in the current batch
+ * are deliberately not delivered after that failure.
  */
 export async function runCryptoMonitor(input: {
   symbols: string[];
@@ -32,35 +36,46 @@ export async function runCryptoMonitor(input: {
   persist: (sent: string[]) => Promise<void>;
 }): Promise<CryptoMonitorResult[]> {
   const results: CryptoMonitorResult[] = [];
-  for (const symbol of input.symbols) {
-    try {
-      const candidate = await input.evaluate(symbol);
-      if (!candidate) {
-        results.push({ symbol, status: 'no-signal' });
-        continue;
-      }
-      if (input.sent.has(candidate.id)) {
-        results.push({ symbol, status: 'duplicate' });
-        continue;
-      }
-      if (!input.topic) {
-        results.push({ symbol, status: 'confirmed-no-topic' });
-        continue;
-      }
-      const delivery = await input.send(input.topic, candidate);
-      if (delivery && typeof delivery === 'object' && 'ok' in delivery && delivery.ok !== true) {
-        throw new Error('通知服务未确认接收消息');
-      }
-      input.sent.add(candidate.id);
+  for (let offset = 0; offset < input.symbols.length; offset += CRYPTO_MONITOR_EVALUATION_CONCURRENCY) {
+    const batch = input.symbols.slice(offset, offset + CRYPTO_MONITOR_EVALUATION_CONCURRENCY);
+    const evaluated = await Promise.all(batch.map(async symbol => {
       try {
-        await input.persist([...input.sent].slice(-2000));
+        return { symbol, candidate: await input.evaluate(symbol) } as const;
       } catch (error) {
-        throw new MonitorPersistenceError(error);
+        return { symbol, error } as const;
       }
-      results.push({ symbol, status: 'pushed' });
-    } catch (error) {
-      if (error instanceof MonitorPersistenceError) throw error;
-      results.push({ symbol, status: 'paused', reason: error instanceof Error ? error.message : '未知错误' });
+    }));
+    for (const item of evaluated) {
+      try {
+        if ('error' in item) throw item.error;
+        const candidate = item.candidate;
+        if (!candidate) {
+          results.push({ symbol: item.symbol, status: 'no-signal' });
+          continue;
+        }
+        if (input.sent.has(candidate.id)) {
+          results.push({ symbol: item.symbol, status: 'duplicate' });
+          continue;
+        }
+        if (!input.topic) {
+          results.push({ symbol: item.symbol, status: 'confirmed-no-topic' });
+          continue;
+        }
+        const delivery = await input.send(input.topic, candidate);
+        if (delivery && typeof delivery === 'object' && 'ok' in delivery && delivery.ok !== true) {
+          throw new Error('通知服务未确认接收消息');
+        }
+        input.sent.add(candidate.id);
+        try {
+          await input.persist([...input.sent].slice(-2000));
+        } catch (error) {
+          throw new MonitorPersistenceError(error);
+        }
+        results.push({ symbol: item.symbol, status: 'pushed' });
+      } catch (error) {
+        if (error instanceof MonitorPersistenceError) throw error;
+        results.push({ symbol: item.symbol, status: 'paused', reason: error instanceof Error ? error.message : '未知错误' });
+      }
     }
   }
   return results;
