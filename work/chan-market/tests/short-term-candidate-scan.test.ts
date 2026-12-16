@@ -39,7 +39,7 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'filtered');
   assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
-  assert.ok(signal.warnings.some(x=>x.includes('前方空间证据')));
+  assert.ok(signal.warnings.some(x=>x.includes('未识别到上方多次确认的压力区域')));
 });
 test('filters a candidate when a higher timeframe conflicts',()=>{
   const up=bars(80,1),down=bars(80,-1);
