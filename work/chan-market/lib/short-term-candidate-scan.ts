@@ -112,10 +112,6 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(known.length)components.push({value:aligned?1:opposing?0:0.5,weight:energy?.oiAligned?15:25});
     if(flowKnown)components.push({value:flow?1:0,weight:20});
     if(energy?.oiAligned&&energy.oiChangePct!==null)components.push({value:energy.oiChangePct>0.2?0.8:0.5,weight:10});
-    const weightedEvidence=components.reduce((s,x)=>s+x.value*x.weight,0);
-    const coveragePct=components.reduce((s,x)=>s+x.weight,0);
-    // Normalize available evidence to 0–100; report coverage separately so missing feeds are never hidden.
-    const score=coveragePct>0?Math.round(weightedEvidence/coveragePct*100):0;
     const swing=bars.slice(-7,-1);
     const priorAtr=atr(bars.slice(0,-1));
     const lastRange=Math.max(last.high-last.low,Math.abs(last.high-prior.close),Math.abs(last.low-prior.close));
@@ -136,6 +132,10 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
     const zoneRoomAdequate=roomToOpposingZoneR===null||roomToOpposingZoneR>=1.5;
     if(opposingZone)components.push({value:zoneRoomAdequate?1:0.25,weight:15});
+    const weightedEvidence=components.reduce((s,x)=>s+x.value*x.weight,0);
+    const coveragePct=components.reduce((s,x)=>s+x.weight,0);
+    // Normalize available evidence to 0–100; report coverage separately so missing feeds are never hidden.
+    const score=coveragePct>0?Math.round(weightedEvidence/coveragePct*100):0;
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
     if(!levels)warnings.push('支撑压力样本不足；未将缺失结构当作无阻力空间。');
