@@ -291,18 +291,10 @@ export function runShortTermBatchReplay(
 
 
 /**
- * Discover historical candidates causally, one completed candle at a time,
- * then replay each frozen candidate against the full captured history.
- * Higher-timeframe context is rebuilt from the prefix available at that
- * historical close; future candles are never passed to the scanner.
- * Derivative energy is intentionally omitted unless historical aligned
- * derivative snapshots are supplied by a future dedicated adapter.
+ * Discover candidates causally from one completed-candle prefix at a time.
+ * The returned candidates are frozen before any execution-cost scenario runs.
  */
-export function runShortTermHistoricalReplay(
-  data: MarketData,
-  costs: ShortTermReplayCosts = DEFAULT_COSTS,
-): ShortTermReplayOutcome[] {
-  validateCosts(costs);
+export function discoverShortTermHistoricalCandidates(data: MarketData): SignalCandidate[] {
   if (data.instrument.market !== 'crypto' || !['5m','15m'].includes(data.interval))
     throw new Error('Historical short-term replay supports crypto 5m and 15m data only.');
   const seconds = data.interval === '5m' ? 300 : 900;
@@ -311,57 +303,45 @@ export function runShortTermHistoricalReplay(
   const bars = data.candles.filter(bar => bar.closed === true).slice().sort((a,b)=>a.time-b.time);
   if (bars.some((bar,i)=>!validBar(bar)||(i>0&&bar.time<=bars[i-1].time)))
     throw new Error('Historical replay requires valid, strictly ordered completed candles.');
-  const outcomes: ShortTermReplayOutcome[] = [];
-  if (bars.length < MIN_SHORT_TERM_REPLAY_BARS) return outcomes;
+  const candidates: SignalCandidate[] = [];
+  if (bars.length < MIN_SHORT_TERM_REPLAY_BARS) return candidates;
   for (let end=29; end+12<bars.length; end++) {
     const signal = bars[end]!;
     const availableAt = signal.time + seconds;
     if (availableAt > capturedAt) continue;
     const prefix: MarketData = {...data,asOf:new Date(availableAt*1000).toISOString(),candles:bars.slice(0,end+1)};
     const higher = deriveHigherFromPrimary(prefix);
-    const candidates = scanShortTermCandidates({
+    const found = scanShortTermCandidates({
       symbol:data.instrument.symbol,
       interval:data.interval as '5m'|'15m',
       candles:prefix.candles,
       higher:higher?[{interval:higher.interval,candles:higher.candles}]:[],
     });
-    for (const candidate of candidates) {
-      if (candidate.asOf !== signal.time) continue;
-      outcomes.push(replayShortTermCandidate(candidate,data,costs));
-    }
+    for (const candidate of found) if (candidate.asOf === signal.time) candidates.push(candidate);
   }
-  return outcomes;
+  return candidates;
 }
 
+/** Replay previously discovered historical candidates under one cost model. */
+export function runShortTermHistoricalReplay(
+  data: MarketData,
+  costs: ShortTermReplayCosts = DEFAULT_COSTS,
+): ShortTermReplayOutcome[] {
+  validateCosts(costs);
+  const candidates = discoverShortTermHistoricalCandidates(data);
+  return candidates.map(candidate => replayShortTermCandidate(candidate,data,costs));
+}
 
 /**
- * Replays the exact same frozen candidate list under each cost assumption.
- * Signal discovery is deliberately outside this function: costs may change
- * fills and outcomes, never candidate identity, timing, or eligibility.
+ * Multi-dataset historical cost sensitivity: candidate discovery runs once
+ * per dataset, then the identical frozen candidate set is replayed at each
+ * cost level. Short datasets are ignored by discovery and remain visible to
+ * callers through their own history-coverage accounting.
  */
-export function runShortTermCostSensitivityReplay(
-  candidates: SignalCandidate[],
+export function runShortTermHistoricalCostSensitivityReplay(
   datasets: MarketData[],
   scenarios: readonly { id: string; label: string; feeBps: number; slippageBps: number }[] = SHORT_TERM_REPLAY_COST_SCENARIOS,
 ): ShortTermCostSensitivityScenario[] {
-  if (!scenarios.length) throw new Error('At least one cost scenario is required.');
-  const ids = new Set<string>();
-  for (const scenario of scenarios) {
-    if (!scenario.id.trim() || !scenario.label.trim() || ids.has(scenario.id))
-      throw new Error('Cost scenario IDs and labels must be non-empty and IDs unique.');
-    ids.add(scenario.id);
-    validateCosts({ feeBps: scenario.feeBps, slippageBps: scenario.slippageBps });
-  }
-  return scenarios.map(scenario => {
-    const costs = { feeBps: scenario.feeBps, slippageBps: scenario.slippageBps };
-    const outcomes = runShortTermBatchReplay(candidates, datasets, costs);
-    return {
-      id: scenario.id,
-      label: scenario.label,
-      costs,
-      summary: summarizeShortTermReplays(outcomes),
-      groups: groupShortTermReplays(outcomes),
-      outcomes,
-    };
-  });
+  const candidates = datasets.flatMap(discoverShortTermHistoricalCandidates);
+  return runShortTermCostSensitivityReplay(candidates,datasets,scenarios);
 }
