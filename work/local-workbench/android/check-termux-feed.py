@@ -42,6 +42,24 @@ def audit_series(rows, interval_seconds):
     }
 
 
+def series_warnings(audit, max_age_seconds):
+    warnings = []
+    if audit["rows"] == 0 or audit["invalid_timestamp_rows"]:
+        warnings.append("missing or invalid timestamps")
+    if not audit["ordered"] or not audit["unique_timestamps"] or audit["off_interval_grid"]:
+        warnings.append("timestamp order, uniqueness or interval grid is invalid")
+    if audit["missing_slots_between_rows"]:
+        warnings.append(f'{audit["missing_slots_between_rows"]} missing interval slots')
+    age = audit["latest_sample_age_seconds"]
+    if age is None:
+        warnings.append("no timestamped samples")
+    elif age < -30:
+        warnings.append("latest sample timestamp is in the future")
+    elif age > max_age_seconds:
+        warnings.append(f"latest sample is stale ({age:.1f}s old)")
+    return warnings
+
+
 def check_candles(base_url, symbol):
     path = f"/api/candles?market=crypto&symbol={symbol}&interval=1h&limit=800"
     data = get_json(base_url, path)
@@ -50,12 +68,11 @@ def check_candles(base_url, symbol):
         raise RuntimeError(f"Unexpected candle identity for {symbol}")
     if not isinstance(candles, list) or not candles:
         raise RuntimeError(f"No hourly candles returned for {symbol}")
-    times = [bar.get("time") for bar in candles]
-    if any(not isinstance(value, (int, float)) for value in times):
-        raise RuntimeError(f"Invalid candle timestamp for {symbol}")
-    if times != sorted(set(times)) or any(value % 3600 for value in times):
-        raise RuntimeError(f"Unordered, duplicate or off-grid candles for {symbol}")
-    return {"symbol": symbol, "rows": len(candles), "latest_age_seconds": round(time.time() - times[-1], 1)}
+    audit = audit_series(candles, 3600)
+    warnings = series_warnings(audit, 3 * 3600)
+    if warnings:
+        raise RuntimeError(f"Candle health check failed for {symbol}: {warnings}; audit={audit}")
+    return {"symbol": symbol, "audit": audit, "warnings": warnings}
 
 
 def check_metrics(base_url, venue, query):
@@ -68,9 +85,17 @@ def check_metrics(base_url, venue, query):
     if not isinstance(flow, list) or not isinstance(oi, list):
         raise RuntimeError(f"Missing derivatives series for {venue}")
     flow_audit, oi_audit = audit_series(flow, 300), audit_series(oi, 300)
+    max_sample_age = 3 * (300 if data["interval"] == "5m" else 900)
     for label, audit in (("flow", flow_audit), ("openInterest", oi_audit)):
-        if audit["invalid_timestamp_rows"] or not audit["ordered"] or not audit["unique_timestamps"] or audit["off_interval_grid"]:
-            raise RuntimeError(f"Invalid {label} timestamps from {venue}: {audit}")
+        warnings_for_series = series_warnings(audit, max_sample_age)
+        if warnings_for_series:
+            raise RuntimeError(f"Invalid or stale {label} series from {venue}: {warnings_for_series}; audit={audit}")
+    as_of = data.get("asOf")
+    if not isinstance(as_of, (int, float)) or isinstance(as_of, bool) or not math.isfinite(as_of):
+        raise RuntimeError(f"Invalid asOf timestamp from {venue}")
+    response_age = time.time() - as_of / 1000
+    if response_age < -30 or response_age > 120:
+        raise RuntimeError(f"Stale or future response timestamp from {venue}: {response_age:.1f}s")
     if venue == "OKX USDT-SWAP" and any(row.get("timestampBasis") != "unknown" for row in oi):
         raise RuntimeError("OKX OI timestamp basis changed; review the adapter before scoring it")
     if venue == "Binance USDⓈ-M" and any(row.get("timestampBasis") != "candle_close" for row in oi):
@@ -78,7 +103,7 @@ def check_metrics(base_url, venue, query):
     return {
         "venue": venue,
         "status": data["status"],
-        "response_age_seconds": round(time.time() - data["asOf"] / 1000, 1),
+        "response_age_seconds": round(response_age, 1),
         "flow": flow_audit,
         "open_interest": oi_audit,
         "funding_rate_present": data.get("fundingRate") is not None,
