@@ -1,0 +1,34 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadModelAgents } from '../lib/ai/config.ts';
+
+test('model config resolves API keys by environment variable name', () => {
+  const serialized = JSON.stringify([
+    { id: 'trend-a', role: 'trend', endpoint: 'https://api.example/v1/chat/completions', model: 'm1', apiKeyEnv: 'TREND_TEST_KEY', weight: 1.5 },
+    { id: 'risk-b', role: 'risk', endpoint: 'https://api.example/v1/chat/completions', model: 'm2', apiKeyEnv: 'TREND_MISSING_KEY' },
+  ]);
+  const result = loadModelAgents(serialized, { TREND_TEST_KEY: 'test-secret' });
+  assert.equal(result.agents.length, 1);
+  assert.equal(result.agents[0].apiKey, 'test-secret');
+  assert.equal(result.agents[0].weight, 1.5);
+  assert.equal(result.warnings.length, 1);
+  assert.equal(JSON.stringify(result.warnings).includes('test-secret'), false);
+});
+
+test('invalid JSON, invalid entries and duplicate IDs fail closed', () => {
+  assert.equal(loadModelAgents('{').agents.length, 0);
+  assert.equal(loadModelAgents('{"not":"an array"}').agents.length, 0);
+  const rows = [
+    { id: 'same', role: 'trend', endpoint: 'https://a.example', model: 'a', apiKeyEnv: 'TREND_A_KEY' },
+    { id: 'same', role: 'risk', endpoint: 'https://b.example', model: 'b', apiKeyEnv: 'TREND_B_KEY' },
+  ];
+  const result = loadModelAgents(JSON.stringify(rows), { TREND_A_KEY: 'a', TREND_B_KEY: 'b' });
+  assert.equal(result.agents.length, 1);
+  assert.match(result.warnings[0], /invalid or duplicate/);
+});
+
+test('API key values are never accepted as apiKeyEnv names', () => {
+  const rows = [{ id: 'a', role: 'trend', endpoint: 'https://a.example', model: 'a', apiKeyEnv: 'sk-live-secret' }];
+  const result = loadModelAgents(JSON.stringify(rows), {});
+  assert.equal(result.agents.length, 0);
+});
