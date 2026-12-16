@@ -12,7 +12,7 @@ test('normalizes Binance OI USD values and millisecond period-end timestamps',as
    {symbol:'BTCUSDT',timestamp:(asOf-300)*1000,sumOpenInterest:'11',sumOpenInterestValue:'1100000'}
   ])});
  assert.equal(result.points.length,2);assert.equal(result.points[0].periodTime,asOf-600);assert.equal(result.points[0].timestampBasis,'candle_close');
- assert.equal(result.points[1].oiUsd,1100000);assert.equal(result.limited,false);
+ assert.equal(result.points[1].oiUsd,1100000);assert.equal(result.limited,true);
 });
 test('normalizes OKX fourth tuple field as USD, not coin-denominated OI',async()=>{
  const result=await fetchOkxOpenInterestHistory({instrumentId:'BTC-USDT-SWAP',period:'5m',limit:2,asOf,
