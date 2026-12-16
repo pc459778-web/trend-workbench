@@ -133,6 +133,9 @@ export function evaluateMarketEnergy(input: {
       efficiency <= MARKET_ENERGY_DEFAULTS.exhaustionEfficiency) {
     state = 'exhaustion';
     reason = '成交量显著放大但价格推进效率很低，存在放量滞涨/滞跌或能量衰竭风险。';
+  } else if (pattern === 'high_volume_rejection') {
+    state = 'opposing';
+    reason = patternReason;
   } else if (expectedDirection && direction !== 'neutral' && direction !== expectedDirection &&
       volumeRatio >= MARKET_ENERGY_DEFAULTS.minVolumeRatio) {
     state = 'opposing';
