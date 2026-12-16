@@ -87,3 +87,13 @@ export async function deliverMonitorNotification(input: {
   input.sent.add(input.id);
   await input.persist([...input.sent].slice(-2000));
 }
+
+
+/** Parse operator-configured spot symbols without allowing header/control characters. */
+export function parseMonitorSymbols(value?: string): string[] {
+  const raw=(value||'BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT').split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
+  if(raw.some(symbol=>!/^[A-Z0-9]{4,30}$/.test(symbol))) {
+    throw new Error('WATCH_SYMBOLS 包含无效交易对；仅允许4–30位英数字现货交易对。');
+  }
+  return [...new Set(raw)].slice(0,12);
+}
