@@ -97,6 +97,8 @@ test('risk reward requires stop and both targets on the correct side of entry',(
   assert.equal(monitorRiskReward({direction:'short',entry:100,stop:105,target1:90,target2:95}),null);
   assert.equal(monitorRiskReward({direction:'long',entry:100,stop:100,target1:110,target2:120}),null);
   assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:Number.NaN,target2:120}),null);
+  assert.equal(monitorRiskReward({direction:'long',entry:0,stop:-5,target1:10,target2:20}),null,'zero and negative spot prices are invalid');
+  assert.equal(monitorRiskReward({direction:'short',entry:100,stop:105,target1:0,target2:-10}),null,'targets must be positive spot prices');
 });
 
 
