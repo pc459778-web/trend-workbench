@@ -30,11 +30,14 @@ function validBars(input: readonly Candle[], cutoff: number, intervalSeconds: nu
   if (!Array.isArray(input)) return null;
   const bars: Candle[] = [];
   for (const bar of input) {
-    if (!bar || bar.closed !== true ||
+    if (bar?.closed === false) continue;
+    if (!bar ||
       ![bar.time, bar.open, bar.high, bar.low, bar.close, bar.volume].every(Number.isFinite) ||
       !Number.isInteger(bar.time) || bar.time <= 0 || bar.time > cutoff ||
-      bar.time > cutoff || bar.time + intervalSeconds > cutoff ||\n      bar.time <= (bars.at(-1)?.time ?? 0) ||\n      (bars.length > 0 && bar.time - bars.at(-1)!.time !== intervalSeconds) || bar.volume < 0 ||
-      Math.min(bar.open, bar.high, bar.low, bar.close) <= 0 ||
+      bar.time + intervalSeconds > cutoff ||
+      bar.time <= (bars.at(-1)?.time ?? 0) ||
+      (bars.length > 0 && bar.time - bars.at(-1)!.time !== intervalSeconds) ||
+      bar.volume < 0 || Math.min(bar.open, bar.high, bar.low, bar.close) <= 0 ||
       bar.high < Math.max(bar.open, bar.close) ||
       bar.low > Math.min(bar.open, bar.close) || bar.high < bar.low) return null;
     bars.push(bar);
@@ -61,9 +64,9 @@ function unavailable(asOf: number, reason: string): ShortTermTrendResult {
 
 /**
  * Read-only 4h/1h context + 15m momentum + 5m closed-bar breakout.
- * Inputs must already be normalized to start-labelled candles of the stated
- * interval. No live candle, future bar, synthetic fill, order or probability
- * is produced. Callers must align each series to the same asOf instant.
+ * Inputs must be contiguous, start-labelled crypto candles of the stated
+ * interval. Open candles are ignored; future, not-yet-closed, gapped or malformed
+ * bars fail closed. No synthetic fill, order or probability is produced.
  */
 export function evaluateShortTermTrend(input: {
   fourHour: readonly Candle[];
@@ -74,11 +77,11 @@ export function evaluateShortTermTrend(input: {
 }): ShortTermTrendResult {
   const { asOf } = input;
   if (!Number.isFinite(asOf) || asOf <= 0) return unavailable(0, '分析截面无效。');
-  const four = validBars(input.fourHour, asOf);
-  const one = validBars(input.oneHour, asOf);
-  const fifteen = validBars(input.fifteenMinute, asOf);
-  const five = validBars(input.fiveMinute, asOf);
-  if (!four || !one || !fifteen || !five) return unavailable(asOf, '存在未收盘、未来、乱序或无效K线；拒绝生成信号。');
+  const four = validBars(input.fourHour, asOf, 14_400);
+  const one = validBars(input.oneHour, asOf, 3_600);
+  const fifteen = validBars(input.fifteenMinute, asOf, 900);
+  const five = validBars(input.fiveMinute, asOf, 300);
+  if (!four || !one || !fifteen || !five) return unavailable(asOf, '存在未来、未收盘区间、乱序、缺口或无效K线；拒绝生成信号。');
   const needContext = SHORT_TERM_TREND_DEFAULTS.contextBars;
   const needMomentum = SHORT_TERM_TREND_DEFAULTS.momentumBars;
   if (four.length < needContext || one.length < needContext ||
@@ -97,15 +100,20 @@ export function evaluateShortTermTrend(input: {
     entryReference: null, invalidationReference: null,
   };
   if (context4.status !== 'ready' || context1.status !== 'ready') {
-    result.status = 'unavailable'; result.context4h = context4.status === 'ready' ? direction4 : 'unavailable';
+    result.status = 'unavailable';
+    result.context4h = context4.status === 'ready' ? direction4 : 'unavailable';
     result.context1h = context1.status === 'ready' ? direction1 : 'unavailable';
-    result.reason = '高周期ADX/DI预热样本不足，暂不判断。'; return result;
+    result.reason = '高周期ADX/DI预热样本不足，暂不判断。';
+    return result;
   }
   if (direction4 === 'neutral' || direction1 === 'neutral') {
-    result.reason = '4h或1h未形成明确趋势（震荡、过渡或高波动）；等待，不追单。'; return result;
+    result.reason = '4h或1h未形成明确趋势（震荡、过渡或高波动）；等待，不追单。';
+    return result;
   }
   if (direction4 !== direction1) {
-    result.status = 'conflict'; result.reason = '4h与1h方向冲突；禁止升级为趋势确认。'; return result;
+    result.status = 'conflict';
+    result.reason = '4h与1h方向冲突；禁止升级为趋势确认。';
+    return result;
   }
 
   const closes = fifteen.map(bar => bar.close);
@@ -124,7 +132,8 @@ export function evaluateShortTermTrend(input: {
     ? direction4 : 'neutral';
   result.momentum15m = momentumDirection;
   if (momentumDirection === 'neutral') {
-    result.reason = '15m EMA结构、价格动量或成交量确认不足；等待下一根已收盘K线。'; return result;
+    result.reason = '15m EMA结构、价格动量或成交量确认不足；等待下一根已收盘K线。';
+    return result;
   }
 
   const previous = five.slice(-(SHORT_TERM_TREND_DEFAULTS.triggerLookback + 1), -1);
@@ -136,10 +145,12 @@ export function evaluateShortTermTrend(input: {
     : triggerBar.close < breakoutLow ? 'short' : 'neutral';
   result.trigger5m = triggerDirection;
   if (triggerDirection !== direction4) {
-    result.reason = '15m动量已对齐，但5m尚未以收盘价突破最近3根K线区间；仅观察，不确认。'; return result;
+    result.reason = '15m动量已对齐，但5m尚未以收盘价突破最近3根K线区间；仅观察，不确认。';
+    return result;
   }
 
-  result.status = 'confirmed'; result.direction = direction4;
+  result.status = 'confirmed';
+  result.direction = direction4;
   result.entryReference = triggerBar.close;
   result.invalidationReference = direction4 === 'long'
     ? Math.min(...fifteen.slice(-5).map(bar => bar.low))
