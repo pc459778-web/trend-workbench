@@ -394,8 +394,11 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
     const failures:string[]=[];
     let identity:Pair|undefined;
     let identityProvider:CryptoProvider|undefined;
+    const identityChecked=new Set<CryptoProvider>();
     // Establish a single canonical base/quote identity before parallel requests.
+    // A venue already checked unsuccessfully is not retried in the collection phase.
     for(const provider of providers) {
+      identityChecked.add(provider);
       if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
       const deadline=AbortSignal.timeout(10000);
       try {
@@ -413,6 +416,7 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
       while(next<providers.length) {
         if(signal?.aborted)throw new DOMException('请求已取消','AbortError');
         const provider=providers[next++];
+        if(identityChecked.has(provider)&&provider!==identityProvider)continue;
         const deadline=AbortSignal.timeout(10000);
         const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
         try {
