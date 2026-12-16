@@ -118,13 +118,15 @@
 **当前限制：** Binance USDⓈ-M 与 OKX USDT-SWAP 均有只读数据适配入口；Binance是默认来源。OKX当前仅接入资金费率与收盘K线确认检查，历史OI序列和主动成交方向汇总仍缺失，因此OKX能量证据覆盖度较低。历史策略回放已有引擎，但跨币种真实数据实测表现报告仍未完成。当前评分是证据一致性分数，不是胜率。
 
 
-### OKX USDT-SWAP adapter (initial read-only phase)
+### OKX USDT-SWAP adapter (read-only historical evidence)
 
 - The local `/api/perpetual-metrics` endpoint accepts `venue=okx`; omitted venue remains Binance for backwards compatibility.
 - OKX instrument IDs are mapped from the app's USDT symbol format (for example `BTCUSDT` → `BTC-USDT-SWAP`).
-- Public candle rows are accepted only when OKX `confirm=1`; the endpoint does not use unconfirmed bars.
+- Public candles are accepted only when OKX `confirm=1`; unconfirmed bars are excluded.
 - Funding rate and next funding time are mapped from the public funding-rate endpoint.
-- OKX's public open-interest endpoint currently returns a timestamped current snapshot, not the historical candle-aligned series required by the energy engine. It is therefore not emitted as an `OpenInterestSample` and cannot affect OI-change scoring.
-- OKX candle volume is total contract/base/quote volume, not aggressor-side volume. The adapter leaves `flow=[]`; it does not infer taker buys/sells from candle direction or volume.
-- The adapter therefore reports `partial` status even when funding is available. This is intentional: current OI history and aggressor flow are not yet proven. Binance remains the default provider; the watch monitor now has an explicit Binance/OKX selector and validates the venue attribution returned by the selected provider.
-- Official field mapping: [OKX API v5 documentation](https://app.okx.com/docs-v5/en/), Candlesticks, Trades, Get open interest, and Funding rate history sections.
+- Historical contract open interest is read from `/api/v5/rubik/stat/contracts/open-interest-history` with the selected 5m/15m period. The USD-denominated `oiUsd` field is used as `openInterestUsd`.
+- Contract taker flow is read from `/api/v5/rubik/stat/taker-volume-contract` with `unit=0` (crypto/base-currency units), mapping `sellVol` and `buyVol` into the engine's base-volume fields.
+- Both statistics series are joined only by exact millisecond timestamp equality against confirmed candle opening timestamps. Unmatched rows, duplicates, and unconfirmed candle times are dropped; no nearest-neighbour matching or timestamp shifting is permitted.
+- OKX statistics endpoints have finite history windows and request limits. Missing/short history, rate limits, malformed rows, or unsupported instruments lower the result to `partial` / `unavailable`; they never fabricate evidence.
+- Binance remains the default provider; the watch monitor has an explicit Binance/OKX selector and validates venue attribution.
+- Official field mapping: [OKX API v5 documentation](https://www.okx.com/docs-v5/en/), Get contract open interest history and Get contract taker volume.
