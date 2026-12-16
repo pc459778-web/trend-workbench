@@ -345,3 +345,36 @@ export function runShortTermHistoricalCostSensitivityReplay(
   const candidates = datasets.flatMap(discoverShortTermHistoricalCandidates);
   return runShortTermCostSensitivityReplay(candidates,datasets,scenarios);
 }
+
+
+/**
+ * Replays the exact same frozen candidate list under each cost assumption.
+ * Signal discovery is deliberately outside this function: costs may change
+ * fills and outcomes, never candidate identity, timing, or eligibility.
+ */
+export function runShortTermCostSensitivityReplay(
+  candidates: SignalCandidate[],
+  datasets: MarketData[],
+  scenarios: readonly { id: string; label: string; feeBps: number; slippageBps: number }[] = SHORT_TERM_REPLAY_COST_SCENARIOS,
+): ShortTermCostSensitivityScenario[] {
+  if (!scenarios.length) throw new Error('At least one cost scenario is required.');
+  const ids = new Set<string>();
+  for (const scenario of scenarios) {
+    if (!scenario.id.trim() || !scenario.label.trim() || ids.has(scenario.id))
+      throw new Error('Cost scenario IDs and labels must be non-empty and IDs unique.');
+    ids.add(scenario.id);
+    validateCosts({ feeBps: scenario.feeBps, slippageBps: scenario.slippageBps });
+  }
+  return scenarios.map(scenario => {
+    const costs = { feeBps: scenario.feeBps, slippageBps: scenario.slippageBps };
+    const outcomes = runShortTermBatchReplay(candidates, datasets, costs);
+    return {
+      id: scenario.id,
+      label: scenario.label,
+      costs,
+      summary: summarizeShortTermReplays(outcomes),
+      groups: groupShortTermReplays(outcomes),
+      outcomes,
+    };
+  });
+}
