@@ -21,7 +21,7 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
   if(disabled||!supported){setOi(null);setFunding(null);setStatus('idle');return;}
   const instrumentId=venue==='Binance'?symbol:symbol.replace(/USDT$/,'-USDT-SWAP');
   const periodMap:Record<Interval,string>={'1m':'5m','5m':'5m','15m':'15m','30m':'30m','1h':venue==='Binance'?'1h':'1H','4h':venue==='Binance'?'4h':'4H','1d':venue==='Binance'?'4h':'4H','1w':venue==='Binance'?'4h':'4H','1M':venue==='Binance'?'4h':'4H'};
-  setStatus('loading');setError('');
+  setStatus('loading');setError('');setOi(null);setFunding(null);
   try{
    const query=new URLSearchParams({venue,instrumentId,period:periodMap[interval],limit:'100'});
    const fundingQuery=new URLSearchParams({venue,instrumentId,limit:'100'});
@@ -55,6 +55,8 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
    </div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
    {error&&<p className="perpetual-context-note">{error}</p>}
+   {oi?.warnings.map((warning,i)=><p className="perpetual-context-note" key={'oi-'+i}>{warning}</p>)}
+   {funding?.warnings.map((warning,i)=><p className="perpetual-context-note" key={'funding-'+i}>{warning}</p>)}
    {venue==='OKX'&&<p className="perpetual-context-note">OKX 历史 OI 时间戳语义尚未确认，不参与价格/OI 对齐评分。</p>}
    {oi?.limited&&<p className="perpetual-context-note">OI 返回样本不足或受交易所历史窗口限制。</p>}
    <p className="perpetual-context-note">OI 是多空双方合计持仓存量，不能单独判断净多或净空；本面板不构成交易信号。</p>
