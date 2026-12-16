@@ -63,23 +63,24 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
+  const scoringWindow = candles.slice(-25);
+  if (scoringWindow.length >= 2) {
+    const timeSteps = scoringWindow.slice(1).map((bar, index) => bar.time - scoringWindow[index].time);
+    const sortedSteps = [...timeSteps].sort((a, b) => a - b);
+    const expectedStep = sortedSteps[Math.floor(sortedSteps.length / 2)];
+    if (!Number.isFinite(expectedStep) || expectedStep <= 0 || timeSteps.some(step => step !== expectedStep)) {
+      warnings.push('已收盘K线存在重复时间戳或缺失周期；不计算短期能量，避免跨缺口比较。');
+      return { ...base, status: 'invalid', direction: 'unknown', score: null, coveragePct: 0,
+        priceChangePct: null, relativeVolume: null, takerImbalance: null,
+        oiChangePct: null, oiAligned: false };
+    }
+  }
   if (candles.length < 25) {
     warnings.push('至少需要25根已收盘K线；未收盘K线不计入样本。');
     return { ...base, status: 'insufficient', direction: 'unknown', score: null, coveragePct: 0,
       priceChangePct: null, relativeVolume: null, takerImbalance: null,
       oiChangePct: null, oiAligned: false };
   }
-  const scoringWindow = candles.slice(-25);
-  const timeSteps = scoringWindow.slice(1).map((bar, index) => bar.time - scoringWindow[index].time);
-  const sortedSteps = [...timeSteps].sort((a, b) => a - b);
-  const expectedStep = sortedSteps[Math.floor(sortedSteps.length / 2)];
-  if (!Number.isFinite(expectedStep) || expectedStep <= 0 || timeSteps.some(step => step !== expectedStep)) {
-    warnings.push('已收盘K线存在重复时间戳或缺失周期；不计算短期能量，避免跨缺口比较。');
-    return { ...base, status: 'invalid', direction: 'unknown', score: null, coveragePct: 0,
-      priceChangePct: null, relativeVolume: null, takerImbalance: null,
-      oiChangePct: null, oiAligned: false };
-  }
-
   const latest = candles.at(-1)!;
   const previous = candles.at(-6)!;
   const priceChangePct = (latest.close / previous.close - 1) * 100;
