@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Instrument, Interval } from '@/lib/market-types';
+import type { Instrument, Interval, MarketData } from '@/lib/market-types';
 import { useLanguage } from '@/lib/language';
 import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
 import { marketDisplayText } from '@/lib/market-i18n';
@@ -53,7 +53,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   }
   function runBatchReplay(){
     const eligible=instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`]);
-    const datasets:typeof eligible extends never?never:NonNullable<WatchSnapshot['data']>[]=[];
+    const datasets:MarketData[]=[];
     const errors:string[]=[],insufficientHistory:string[]=[];
     let replayedSymbols=0;
     for(const instrument of eligible){
