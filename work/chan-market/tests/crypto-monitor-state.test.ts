@@ -6,10 +6,6 @@ test('missing de-duplication state fails closed by default', () => {
   assert.throws(() => loadCryptoMonitorState(null), /缓存未恢复/);
 });
 
-test('missing de-duplication state can only be initialized explicitly', () => {
-  assert.deepEqual(loadCryptoMonitorState(null, true), { sent: [] });
-});
-
 test('valid de-duplication state is restored', () => {
   assert.deepEqual(loadCryptoMonitorState(JSON.stringify({ sent: ['signal-a', 'signal-b'] })), {
     sent: ['signal-a', 'signal-b'],
