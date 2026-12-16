@@ -90,7 +90,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
               const oiStart=closed.at(-6)?.time;
               const oiEnd=closed.at(-1)?.time;
               const alignedOi=oiStart!==undefined&&oiEnd!==undefined
-                ?value.openInterest.filter(point=>point.time===oiStart+seconds&&point.time===oiEnd+seconds)
+                ?value.openInterest.filter(point=>point.time===oiStart+seconds||point.time===oiEnd+seconds)
                 :[];
               energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:alignedOi});
             }
