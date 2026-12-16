@@ -37,6 +37,11 @@ jobs:
           key: trend-monitor-state-${{ github.run_id }}
           restore-keys: |
             trend-monitor-state-
+      # Initialize only the de-duplication file on explicit approval; do not scan
+      # or send market alerts in the same run.
+      - name: Initialize empty signal state
+        if: ${{ !inputs.test_push && inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
+        run: printf '{"sent":[]}\\n' > work/chan-market/monitor-state.json
       # The monitor and phone-test entrypoints use only Node.js built-ins
       # and local TypeScript modules; Node 24 strips types without npm install.
       - name: Send manual phone test notification
@@ -46,13 +51,12 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: node --experimental-strip-types scripts/test-phone-push.ts
       - name: Scan multiple crypto markets
-        if: ${{ !inputs.test_push }}
+        if: ${{ !inputs.test_push && !(inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '') }}
         working-directory: work/chan-market
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS }}
           MONITOR_STATE: monitor-state.json
-          ALLOW_EMPTY_MONITOR_STATE: ${{ inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
         run: node --experimental-strip-types scripts/crypto-monitor.ts
       # Save even when scanning fails: a prior symbol may already have delivered
       # a notification and committed its de-duplication ID to the local state.
