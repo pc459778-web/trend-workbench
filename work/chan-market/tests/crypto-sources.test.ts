@@ -395,3 +395,18 @@ test('Binance historical pages use an exclusive endTime cursor and exclude the b
   assert.deepEqual(history?.map(c=>c.time),[before-7200,before-3600]);
   assert.ok(history?.every(c=>c.closed===true));
 });
+
+test('provider rate-limit cooldown is shared across symbols within one monitor run',async()=>{
+  let clock=now(),binanceRequests=0;
+  const client=createCryptoClient(async url=>{
+    if(url.includes('binance')){binanceRequests++;return new Response(null,{status:429,headers:{'Retry-After':'120'}});}
+    return new Response(null,{status:403});
+  },()=>clock);
+  await assert.rejects(client.getCryptoCandles('BTCUSDT','1h',35));
+  assert.equal(binanceRequests,1);
+  await assert.rejects(client.getCryptoCandles('ETHUSDT','1h',35));
+  assert.equal(binanceRequests,1,'the second symbol must respect the same provider cooldown');
+  clock+=120000;
+  await assert.rejects(client.getCryptoCandles('SOLUSDT','1h',35));
+  assert.equal(binanceRequests,2,'the provider may be retried after Retry-After expires');
+});
