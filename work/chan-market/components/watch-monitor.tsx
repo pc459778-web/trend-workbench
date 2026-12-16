@@ -60,7 +60,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
               const title=`${candidate.symbol} ${candidate.interval} ${candidate.side==='long'?'偏多':'偏空'}新信号`;
               const body=`${familyLabel(candidate.family)} · 综合评分 ${candidate.score}/100 · 覆盖度 ${candidate.coveragePct}% · 风险回报 1:${candidate.riskReward.toFixed(2)}`;
               try{
-                const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`,renotify:false});
+                const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`});
                 notice.onclick=()=>{window.focus();document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'});notice.close();};
               }catch{setNotificationPermission('unsupported');}
             }
