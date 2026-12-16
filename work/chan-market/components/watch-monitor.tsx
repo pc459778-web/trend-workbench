@@ -16,7 +16,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
-  const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;errors:string[]}|null>(null);
+  const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
@@ -54,16 +54,22 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   function runBatchReplay(){
     const eligible=instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`]);
     const outcomes:ReturnType<typeof runShortTermHistoricalReplay>=[];
-    const errors:string[]=[];
+    const errors:string[]=[],insufficientHistory:string[]=[];
+    let replayedSymbols=0;
     for(const instrument of eligible){
       const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
       if(!snapshot)continue;
       try{
-        const data={...snapshot.data,candles:snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250)};
+        const closedCandles=snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250);
+        if(closedCandles.length<42){insufficientHistory.push(instrument.symbol);continue;}
+        const data={...snapshot.data,candles:closedCandles};
         outcomes.push(...runShortTermHistoricalReplay(data));
+        replayedSymbols++;
       }catch(error){errors.push(`${instrument.symbol}: ${error instanceof Error?error.message:'Replay failed'}`);}
     }
-    setBatchReplay({summary:summarizeShortTermReplays(outcomes),groups:groupShortTermReplays(outcomes),symbols:eligible.length,errors});
+    const groups=groupShortTermReplays(outcomes);
+    const maxGroupDrawdownR=groups.length?Math.max(...groups.map(group=>group.maxDrawdownR)):null;
+    setBatchReplay({summary:summarizeShortTermReplays(outcomes),groups,symbols:replayedSymbols,insufficientHistory,maxGroupDrawdownR,errors});
   }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
@@ -95,9 +101,9 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
           <span>{t('胜率','Win rate')} <b>{batchReplay.summary.winRatePct===null?'—':`${batchReplay.summary.winRatePct.toFixed(1)}%`}</b></span>
           <span>{t('平均净R','Avg net R')} <b>{batchReplay.summary.averageNetR===null?'—':batchReplay.summary.averageNetR.toFixed(2)}</b></span>
           <span>{t('盈亏因子','Profit factor')} <b>{batchReplay.summary.profitFactor===null?'—':batchReplay.summary.profitFactor.toFixed(2)}</b></span>
-          <span>{t('最大回撤R','Max drawdown R')} <b>{batchReplay.summary.maxDrawdownR.toFixed(2)}</b></span>
+          <span>{t('最高分组回撤R','Highest group drawdown R')} <b>{batchReplay.maxGroupDrawdownR===null?'—':batchReplay.maxGroupDrawdownR.toFixed(2)}</b></span>
           {batchReplay.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.symbol} · {group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足30笔','Fewer than 30 trades')}</small>)}
-          {batchReplay.errors.map(error=><small key={error}>{error}</small>)}
+          {batchReplay.insufficientHistory.length>0&&<small>{t('历史不足42根K线，未回放：','Fewer than 42 completed candles; skipped: ')}{batchReplay.insufficientHistory.join(', ')}</small>}{batchReplay.errors.map(error=><small key={error}>{error}</small>)}
           <small>{t('汇总数据仅代表当前捕获窗口，不能替代跨行情阶段的独立验证。','Summary covers only the currently captured windows and is not a substitute for independent out-of-sample validation.')}</small>
         </div>}
       </div>
