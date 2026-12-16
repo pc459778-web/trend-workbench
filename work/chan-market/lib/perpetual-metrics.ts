@@ -67,6 +67,27 @@ export function createPerpetualMetricsReader(fetcher:Fetcher=(url,init)=>fetch(u
       if(openInterest.length<2)warnings.push('合约OI历史样本不足，OI不参与评分。');
     }else warnings.push('Binance合约OI历史暂不可用。');
 
+    const stepSeconds=interval==='5m'?300:900,nowSeconds=now()/1000;
+    const uniqueFlow=new Map<number,PerpetualFlowSample>();
+    for(const sample of flow){
+      if(sample.time>nowSeconds+2||Math.abs(sample.time/stepSeconds-Math.round(sample.time/stepSeconds))>1e-6)continue;
+      uniqueFlow.set(sample.time,sample);
+    }
+    flow.splice(0,flow.length,...[...uniqueFlow.values()].sort((a,b)=>a.time-b.time));
+    const uniqueOi=new Map<number,OpenInterestSample>();
+    for(const sample of openInterest){
+      if(sample.time>nowSeconds+2||Math.abs(sample.time/stepSeconds-Math.round(sample.time/stepSeconds))>1e-6)continue;
+      uniqueOi.set(sample.time,sample);
+    }
+    openInterest.splice(0,openInterest.length,...[...uniqueOi.values()].sort((a,b)=>a.time-b.time));
+    const latestFlow=flow.at(-1),latestOi=openInterest.at(-1);
+    if(latestFlow&&nowSeconds-(latestFlow.time+stepSeconds)>stepSeconds*2){
+      flow.splice(0);warnings.push('Binance主动成交量样本已过期，已剔除，不参与能量评分。');
+    }
+    if(latestOi&&nowSeconds-latestOi.time>stepSeconds*2){
+      openInterest.splice(0);warnings.push('Binance OI样本已过期，已剔除，不参与能量评分。');
+    }
+
     let fundingRate:number|null=null,nextFundingTime:number|null=null;
     if(premium.status==='fulfilled'&&premium.value&&typeof premium.value==='object'){
       const r=premium.value as Record<string,unknown>,rate=number(r.lastFundingRate),next=number(r.nextFundingTime);
