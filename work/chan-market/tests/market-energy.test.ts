@@ -53,7 +53,7 @@ test('a high-volume upper-wick rejection warns against a long trend',()=>{
   const bars=make('up');
   bars[19].open=118.5; bars[19].close=118.7; bars[19].high=122; bars[19].low=118.1; bars[19].volume=220;
   const r=evaluateMarketEnergy({candles:bars,asOf,intervalSeconds:interval,expectedDirection:'long'});
-  assert.equal(r.pattern,'high_volume_rejection');
+  assert.equal(r.pattern,'high_volume_rejection');\n  assert.equal(r.state,'opposing');
 });
 
 test('insufficient samples are unavailable',()=>{
