@@ -77,7 +77,7 @@ test('candidate triage ranks fresh, covered watch observations first without cal
 });
 
 test('filters long candidates when validated short-term energy points down',()=>{
-  const energy:ShortTermEnergyResult={status:'ready',direction:'down',score:35,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:-1,relativeVolume:1.8,takerImbalance:-0.3,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]};
+  const energy:ShortTermEnergyResult={status:'ready',direction:'down',score:35,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:-1,relativeVolume:1.8,takerImbalance:0.3,oiChangePct:null,oiAligned:false,evidence:[],warnings:[]};
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(signal);
