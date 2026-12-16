@@ -34,7 +34,7 @@ export function getFeedHealth(data:MarketData|null,options:FeedHealthOptions):Fe
   const market=data?.instrument.market,interval=options.interval||data?.interval||'1h';
   const expectedDelayMs=market==='commodity'?COMMODITY_DELAY_SECONDS*1000:market==='crypto'?0:market==='cn'?120000:market==='us'?900000:null;
   const base={checkedAtMs:nowMs,lastSuccessAtMs,fetchedAtMs,quoteTimeMs:null,lastBarTimeMs,ageMs:lastBarTimeMs==null?null:Math.max(0,nowMs-lastBarTimeMs),expectedDelayMs};
-  const result=(state:FeedHealthState,label:string,labelEn:string,detail:string,detailEn:string):FeedHealth=>({...base,state,allowSignals:state==='fresh'||state==='delayed',label,labelEn,detail,detailEn});
+  const result=(state:FeedHealthState,label:string,labelEn:string,detail:string,detailEn:string):FeedHealth=>({...base,state,allowSignals:state==='fresh',label,labelEn,detail,detailEn});
   if(options.error)return result('error','行情连接异常','Feed error',`最近一次获取失败：${options.error}；暂停新信号。`,'The latest fetch failed. New signals are paused until a successful, current response arrives.');
   if(!Number.isFinite(nowMs)||!data||!last||!market)return result('unknown','等待有效行情','Waiting for valid data','尚无可核对时间的有效K线；不生成新提醒。','No valid timestamped candles are available; no new alerts are generated.');
   const calendar=['1d','1w','1M'].includes(interval);
