@@ -13,6 +13,7 @@ import BattleScenarios,{type BattleMode} from './battle-scenarios';
 import {priceText} from './terminal-chart';
 import {evaluateSpotOrderFlow} from '@/lib/spot-order-flow';
 import {evaluateSpotArchiveCoverage} from '@/lib/spot-archive-coverage';
+import {evaluateSpotFlowDivergence} from '@/lib/spot-flow-divergence';
 
 interface Props {
   market:Market; symbol:string; interval:Interval; mode:BattleMode;
@@ -259,6 +260,9 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         {archiveRows.length>0&&(()=>{
           const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:'USDT',source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
           const coverage=evaluateSpotArchiveCoverage(archiveRows,{symbol,source:archiveRows[0].source,now:Date.now()/1000,cadenceSeconds:5});
+          const divergence=evaluateSpotFlowDivergence(archiveRows.map(row=>({
+            symbol:row.symbol,source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade
+          })),{symbol,source:archiveRows[0].source,now:Date.now()/1000,maxGapSeconds:15});
           const aligned=assessments.filter(item=>item.state==='aligned').length;
           const divergent=assessments.filter(item=>item.state==='divergent').length;
           const latest=assessments.at(-1);
@@ -270,6 +274,12 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
               <div><span>{t('采样覆盖率','Coverage ratio')}</span><strong>{coverage.coveragePct===null?'—':coverage.coveragePct.toFixed(1)+'%'}</strong></div>
               <div><span>{t('最大间隔','Max gap')}</span><strong>{coverage.maxGapSeconds===null?'—':coverage.maxGapSeconds.toFixed(1)+'s'}</strong></div>
             </div>
+            <div className="battle-archive-summary" data-archive-quality={divergence.state}>
+              <div><span>{t('价格-资金背离候选','Flow-price divergence')}</span><strong>{divergence.state==='ready'?t('可评估','Evaluated'):divergence.state==='insufficient'?t('样本不足','Insufficient'):t('不可用','Unavailable')}</strong></div>
+              <div><span>{t('买方吸收候选','Buyer-side candidates')}</span><strong>{divergence.bullishCandidates}</strong></div>
+              <div><span>{t('卖方吸收候选','Seller-side candidates')}</span><strong>{divergence.bearishCandidates}</strong></div>
+            </div>
+            <p className="battle-caption">{divergence.reason}{divergence.latest?' · '+when(divergence.latest.asOf)+' · '+(divergence.latest.direction==='bullish'?t('疑似买方吸收','Possible buyer absorption'):t('疑似卖方吸收','Possible seller absorption'))+' · '+divergence.latest.priceChangePct.toFixed(3)+'% · '+(divergence.latest.takerBuyShare*100).toFixed(1)+'% '+t('主动买入','taker buy'):''}</p>
             <p className="battle-caption">{coverage.reason} · {t('中位采样间隔','Median interval')}: {coverage.medianIntervalSeconds===null?'—':coverage.medianIntervalSeconds.toFixed(1)+'s'} · {t('估算缺失采样点','Estimated missing slots')}: {coverage.missingSlots} · {t('部分样本数','Partial samples')}: {coverage.limitedCount} · {t('最新样本距今','Latest sample age')}: {coverage.latestAgeSeconds===null?'—':coverage.latestAgeSeconds.toFixed(1)+'s'}</p>
             {latest&&<p className="battle-caption">{t('最新回放判定','Latest replay assessment')}: {stateLabel(latest)} · {latest.directionalBuckets}/{latest.totalBuckets} {t('分桶同向','buckets aligned')} · {latest.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):latest.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):latest.absorption==='none'?t('无明显吸收候选','No clear absorption candidate'):t('吸收数据不足','Absorption unavailable')}</p>}
             <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('回放状态','Replay')}</span></div>
