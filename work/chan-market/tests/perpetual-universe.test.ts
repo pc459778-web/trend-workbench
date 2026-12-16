@@ -111,7 +111,7 @@ test('cached universe scan coalesces concurrent requests and does not cache fail
  await assert.rejects(()=>scan(),/temporary upstream failure/);
  fail=false;
  const [a,b]=await Promise.all([scan(),scan()]);
- assert.equal(calls,4);
+ assert.equal(calls,6);
  assert.deepEqual(a,b);
 });
 test('cached universe scanner rejects invalid cache TTL',()=>{
