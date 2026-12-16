@@ -131,6 +131,7 @@ export function useBattleFeed(symbol:string,enabled:boolean,attempt:number) {
         if(!response.ok)throw new Error('Market snapshot unavailable');
         const data:BattleSnapshot=await response.json();
         if(!validSnapshot(data,symbol))throw new Error('Invalid market snapshot');
+        void fetch('/api/spot-flow-snapshot',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),cache:'no-store',keepalive:true}).catch(()=>{});
         if(gen!==generation||ctl.signal.aborted||disposed)return;
         const age=Date.now()-data.asOf*1000;
         if(data.source!==source&&connection!=='live'&&!switched&&age>=-1500&&age<15000)openStreams(data.source);
