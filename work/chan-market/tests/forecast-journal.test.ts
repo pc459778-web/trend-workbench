@@ -12,7 +12,7 @@ const initial=candle(t,100,99,101);
 const data=(candles:Candle[]):MarketData=>({instrument:{id:'crypto:X',symbol:'X',name:'X',market:'crypto',exchange:'Test',currency:'USD'},interval:'1h',candles,source:'Binance',asOf:new Date((t+3600)*1000).toISOString(),delayNotice:'',adjustment:'raw',warnings:[],availableIntervals:['1h']});
 const level=(price:number)=>({price,source:'confirmed-fractal' as const,estimated:false,time:t,index:0,confirmedAt:0});
 const side:ReadyForecastSide={id:'test-long',side:'long',kind:'breakout',status:'ready',zoneLow:102,zoneHigh:103,triggerPrice:102,invalidationPrice:95,targets:[level(110),level(120)],anchor:level(102),basis:['confirmed-fractal'],triggerRule:'close-above'};
-function forecast():MarketForecast {return {status:'ready',mode:'structure',context:{market:'crypto',symbol:'X',interval:'1h',source:'Binance',adjustment:'raw'},referencePrice:100,referenceTime:t,referenceClosed:true,lastClosedPrice:100,lastClosedTime:t,structureAsOf:t+3600,asOf:t+3600,atr:3,buffer:3,direction:'long',reasonCodes:['bias-long'],noticeCodes:[],support:level(95),resistance:level(102),long:structuredClone(side),short:{status:'insufficient',id:null,side:'short',kind:'breakdown',zoneLow:null,zoneHigh:null,triggerPrice:null,invalidationPrice:null,targets:null,anchor:null,basis:[],triggerRule:'close-below'}};}
+function forecast():MarketForecast {return {status:'ready',mode:'structure',timeframeAssessment:{status:'aligned',currentDirection:'long',higherDirection:'long',higherInterval:'4h',asOf:t+3600,higherAsOf:t,reason:'ready'},context:{market:'crypto',symbol:'X',interval:'1h',source:'Binance',adjustment:'raw'},referencePrice:100,referenceTime:t,referenceClosed:true,lastClosedPrice:100,lastClosedTime:t,structureAsOf:t+3600,asOf:t+3600,atr:3,buffer:3,direction:'long',reasonCodes:['bias-long'],noticeCodes:[],support:level(95),resistance:level(102),long:structuredClone(side),short:{status:'insufficient',id:null,side:'short',kind:'breakdown',zoneLow:null,zoneHigh:null,triggerPrice:null,invalidationPrice:null,targets:null,anchor:null,basis:[],triggerRule:'close-below'}};}
 const start=()=>recordForecast(emptyJournal(),data([initial]),forecast(),t+3600);
 
 test('audit retains immutable model, indicator and input snapshots at publication',()=>{
@@ -221,4 +221,18 @@ test('short outcome costs use the lower entry edge and adverse slippage on both 
   assert.equal(gross.netMeanPct,(97-80)/97*100);assert.equal(net.targets,1);assert.ok(net.netMeanPct!<gross.netMeanPct!);
   const entry=97*(1-3/10000),exit=80*(1+3/10000),expected=((entry-exit)-(entry+exit)*5/10000)/entry*100;
   assert.ok(Math.abs(net.netMeanPct!-expected)<1e-10);
+});
+
+test('entry notices require a fresh aligned higher-timeframe snapshot',()=>{
+  const bars=[initial,candle(t+3600,102.5,101,103)],j=advanceForecastJournal(start(),data(bars),t+7200).journal;
+  const live=data([...bars,candle(t+7200,94,93,101,false)]),options={now:t+7300,startedAt:t+7100,previousPrice:100,allowSignals:true,seen:new Set<string>()};
+  const current=forecast();
+  const mismatch={...j,records:j.records.map(r=>({...r,audit:captureForecastAudit(data([initial]),current)}))};
+  for(const timeframeAssessment of [
+    {...current.timeframeAssessment!,status:'countertrend' as const,higherDirection:'short' as const},
+    {...current.timeframeAssessment!,status:'unavailable' as const,reason:'higher-unavailable' as const},
+    {...current.timeframeAssessment!,asOf:t},
+    {...current.timeframeAssessment!,higherAsOf:null},
+  ]) assert.equal(selectForecastNotices(mismatch,live,{...current,timeframeAssessment},[],options).length,0);
+  assert.equal(selectForecastNotices(mismatch,live,current,[],options).length,1);
 });
