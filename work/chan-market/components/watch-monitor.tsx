@@ -86,6 +86,24 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       const state=!enabled?t('已停止','Stopped'):row?.state==='loading'?t('获取中','Fetching'):row?.state==='waiting'||!row?t('排队中','Queued'):row.health?(language==='zh'?row.health.label:row.health.labelEn):t('等待数据','Waiting');
       return <tr key={instrument.id}><td><b>{instrument.symbol}</b><small>{instrument.name}</small></td><td className={`feed-${row?.health?.state||'unknown'}`} title={row?.health?marketDisplayText(t(row.health.detail,row.health.detailEn),language):''}>{state}</td><td title={row?.source ? marketDisplayText(row.source,language) : undefined}>{row?.price!=null?priceText(row.price):'—'}</td><td>{row?.checkedAtMs?new Date(row.checkedAtMs).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—'}</td></tr>;
     })}</tbody></table></div>}
+    {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('合约数据质量','Derivatives data quality')}>
+      <header><h3>{t('合约数据质量','Derivatives data quality')}</h3><span>{t('逐币种显示真实字段覆盖，不用缺失值补分','Per-symbol field coverage; missing values are never imputed')}</span></header>
+      {!enabled?<p>{t('开启监测后显示合约数据质量。','Enable monitoring to inspect derivatives data quality.')}</p>:<div className="watch-candidate-list">{instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')).map(instrument=>{
+        const metrics=snapshotRows[`crypto:${instrument.symbol}`]?.perpetual;
+        const knownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis!=='unknown').length??0;
+        const unknownOi=metrics?.openInterest.filter(sample=>sample.timestampBasis==='unknown').length??0;
+        return <article className="watch-candidate" key={instrument.id}>
+          <div className="watch-candidate-top"><strong>{instrument.symbol}</strong><span>{t('数据状态','Feed')} {metrics?.status??t('尚无数据','No data')}</span><span>{metrics?.venue??'—'}</span></div>
+          <div className="watch-candidate-metrics">
+            <span>{t('主动成交样本','Taker-flow rows')} {metrics?.flow.length??0}</span>
+            <span>OI {t('已验证','verified')} {knownOi}</span>
+            <span>OI {t('时间语义未知','timestamp unknown')} {unknownOi}</span>
+            <span>{t('最近结算费率','Settled funding')} {metrics?.fundingRate===null||metrics?.fundingRate===undefined?'—':(metrics.fundingRate*100).toFixed(4)+'%'}</span>
+          </div>
+          {metrics?.warnings.length?<small>{metrics.warnings.slice(0,2).join(' ')}</small>:<small>{t('暂无数据质量警告','No data-quality warnings reported')}</small>}
+        </article>;
+      })}</div>}
+    </section>}
     {(interval==='5m'||interval==='15m')&&<section className="watch-candidates" aria-label={t('短线候选信号','Short-term signal candidates')}>
       <header><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('证据分，不代表胜率','Evidence score, not win probability')}</span></header>
       {!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate},index)=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
