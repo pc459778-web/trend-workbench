@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -110,6 +110,15 @@ test('a persisted notification cannot be delivered twice in the same run',async(
   assert.equal(sends,0);
 });
 
+
+test('expired closed candles cannot trigger delayed phone alerts',()=>{
+  const base={candleOpenTime:1000,nowMs:1000*1000+3_600_000+5*60_000,intervalMs:3_600_000,maxDelayMs:10*60_000};
+  assert.equal(isRecentClosedCandle(base),true,'a candle closed five minutes ago is timely');
+  assert.equal(isRecentClosedCandle({...base,nowMs:base.nowMs+6*60_000}),false,'a candle closed eleven minutes ago is expired');
+  assert.equal(isRecentClosedCandle({...base,candleOpenTime:2000}),false,'future close timestamps are rejected');
+  assert.equal(isRecentClosedCandle({...base,intervalMs:0}),false);
+  assert.equal(isRecentClosedCandle({...base,candleOpenTime:Number.NaN}),false);
+});
 
 test('watch symbol configuration is normalized, deduplicated and safely bounded',()=>{
   assert.deepEqual(parseMonitorSymbols(' btcusdt,ETHUSDT,BTCUSDT, solusdt '),['BTCUSDT','ETHUSDT','SOLUSDT']);
