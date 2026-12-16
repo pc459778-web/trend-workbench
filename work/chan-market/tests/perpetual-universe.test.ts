@@ -17,7 +17,7 @@ const tickers=[
  {symbol:'XRPUSDT',quoteVolume:'50000000',priceChangePercent:'3.1',count:40000,closeTime:123456},
  {symbol:'BTCUSDC',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456},
  {symbol:'OLDUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456},
- {symbol:'XRPUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456}
+ {symbol:'XRPUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:1}
 ];
 const books=[
  {symbol:'BTCUSDT',bidPrice:'99.99',bidQty:'2',askPrice:'100.01',askQty:'3',time:123456},
