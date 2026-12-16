@@ -53,9 +53,6 @@ const neutralResult = (reason: string): DebateResult => ({
   side: 'neutral', decision: 'observe', approved: false, blockedBy: [reason],
   validIndependentReports: 0, validChallenges: 0, consensus: 'insufficient', rationale: [],
 });
-function sameIdentity(actual: {providerId:string;providerModelId:string;modelVersion:string}, expected: {providerId:string;providerModelId:string;modelVersion:string}) {
-  return actual.providerId===expected.providerId&&actual.providerModelId===expected.providerModelId&&actual.modelVersion===expected.modelVersion;
-}
 async function bounded<T>(timeoutMs:number, invoke:(signal:AbortSignal)=>Promise<T>):Promise<T>{
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>|undefined;
