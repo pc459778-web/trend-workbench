@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -105,7 +105,7 @@ test('groups replay results by strategy family, symbol and interval and ranks co
     make('a','BTCUSDT','5m','momentum-burst',1),
     make('b','BTCUSDT','5m','momentum-burst',-0.5),
     make('c','ETHUSDT','15m','trend-pullback',2),
-  ]);
+  ],1);
   assert.equal(grouped.length,2);
   assert.equal(grouped[0].family,'trend-pullback');
   assert.equal(grouped[0].symbol,'ETHUSDT');
@@ -125,4 +125,40 @@ test('drawdown is calculated chronologically even when replay outcomes arrive ou
   ]);
   assert.equal(summary.maxDrawdownR,1.5);
   assert.equal(summary.averageNetR,1/6);
+});
+
+
+test('minimum completed sample gate keeps thin groups visible but unranked',()=>{
+  const make=(id:string,symbol:string,netR:number):any=>({
+    id,symbol,interval:'5m',family:'momentum-burst',side:'long',status:'closed',
+    netR,netReturnPct:netR,entryAt:Number(id),barsObserved:1,reason:'closed',
+  });
+  const groups=groupShortTermReplays([
+    make('1','THINUSDT',8),
+    make('2','SOLIDUSDT',1),make('3','SOLIDUSDT',-0.2),
+  ],2);
+  assert.equal(groups.length,2);
+  assert.equal(groups[0].symbol,'SOLIDUSDT');
+  assert.equal(groups[0].eligibleForRanking,true);
+  assert.equal(groups[0].rank,1);
+  assert.equal(groups[1].symbol,'THINUSDT');
+  assert.equal(groups[1].eligibleForRanking,false);
+  assert.equal(groups[1].rank,null);
+  assert.equal(groups[1].minimumCompletedSamples,2);
+  assert.throws(()=>groupShortTermReplays([],0),/positive integer/);
+});
+
+test('batch replay matches symbol and timeframe, and reports missing data separately',()=>{
+  const good=candidate();
+  const absent=candidate({id:'ETHUSDT:5m:momentum:signal:long',symbol:'ETHUSDT'});
+  const filtered=candidate({id:'filtered',status:'filtered',symbol:'MISSINGUSDT'});
+  const outcomes=runShortTermBatchReplay([good,absent,filtered],[data(twelve())]);
+  assert.equal(outcomes.length,3);
+  assert.equal(outcomes[0].status,'closed');
+  assert.equal(outcomes[1].status,'missing-data');
+  assert.equal(outcomes[2].status,'filtered');
+  const summary=summarizeShortTermReplays(outcomes);
+  assert.equal(summary.completed,1);
+  assert.equal(summary.excluded.missingData,1);
+  assert.equal(summary.excluded.filtered,1);
 });
