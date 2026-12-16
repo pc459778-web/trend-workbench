@@ -1,3 +1,4 @@
+import {classifySpotFlowRegime,type SpotFlowRegime} from './spot-flow-regime.ts';
 export interface SpotFlowDivergenceRow {
   symbol:string;source:'Binance'|'OKX';asOf:number;
   flow:{buy:number;sell:number;limited?:boolean}|null;
@@ -5,7 +6,7 @@ export interface SpotFlowDivergenceRow {
   lastTrade:{time:number;price:number}|null;
 }
 export interface SpotFlowDivergenceCandidate {
-  asOf:number;price:number;direction:'bullish'|'bearish';priceChangePct:number;
+  asOf:number;price:number;direction:'bullish'|'bearish';regime:SpotFlowRegime;priceChangePct:number;
   takerBuyShare:number;bidDepthShare:number;reason:string;
 }
 export interface SpotFlowDivergenceAssessment {
@@ -53,10 +54,10 @@ export function evaluateSpotFlowDivergence(
       depth=current.book!.bid/(current.book!.bid+current.book!.ask),
       priceChangePct=(current.lastTrade!.price/prev.lastTrade!.price-1)*100;
     if(b>=0.55&&b-a>=shareChange&&priceChangePct<=flatMove&&depth<=0.48){
-      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bullish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
+      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bullish',regime:classifySpotFlowRegime(rows,i),priceChangePct,takerBuyShare:b,bidDepthShare:depth,
         reason:'主动买入占比明显增强，但价格未同步上行，且可见卖盘深度偏强；疑似买方吸收候选。'});
     }else if(b<=0.45&&a-b>=shareChange&&priceChangePct>=-flatMove&&depth>=0.52){
-      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bearish',priceChangePct,takerBuyShare:b,bidDepthShare:depth,
+      candidates.push({asOf:current.asOf,price:current.lastTrade!.price,direction:'bearish',regime:classifySpotFlowRegime(rows,i),priceChangePct,takerBuyShare:b,bidDepthShare:depth,
         reason:'主动卖出占比明显增强，但价格未同步下行，且可见买盘深度偏强；疑似卖方吸收候选。'});
     }
   }
