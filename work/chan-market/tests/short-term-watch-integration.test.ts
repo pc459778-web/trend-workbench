@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWatchMonitor,selectWatchInstruments,selectDerivativeInstruments,MAX_WATCH_INSTRUMENTS,MAX_DERIVATIVES_INSTRUMENTS,type WatchSnapshot} from '../lib/watch-monitor.ts';
+import {createWatchMonitor,selectWatchInstruments,selectDerivativeInstruments,prioritizeWatchPolling,MAX_WATCH_INSTRUMENTS,MAX_DERIVATIVES_INSTRUMENTS,type WatchSnapshot} from '../lib/watch-monitor.ts';
 import type {Instrument,MarketData} from '../lib/market-types.ts';
 
 const now=Date.parse('2026-11-13T10:00:30Z');
@@ -197,4 +197,13 @@ test('derivatives enrichment is rate-bounded to the first 20 eligible USDT perpe
   assert.equal(MAX_DERIVATIVES_INSTRUMENTS,20);
   assert.equal(selected.length,20);
   assert.deepEqual(selected.map(item=>item.symbol),items.slice(0,20).map(item=>item.symbol));
+});
+
+
+test('polling services derivatives-enriched priority symbols before candle-only symbols while preserving order within each tier',()=>{
+  const spot:Instrument={...instrument,id:'crypto:ETHBTC',symbol:'ETHBTC'};
+  const watchlist=[spot,...Array.from({length:22},(_,i)=>({...instrument,id:`crypto:ALT${i}USDT`,symbol:`ALT${i}USDT`}))];
+  const ordered=prioritizeWatchPolling(watchlist);
+  assert.deepEqual(ordered.slice(0,20).map(item=>item.symbol),watchlist.slice(1,21).map(item=>item.symbol));
+  assert.deepEqual(ordered.slice(20).map(item=>item.symbol),['ETHBTC','ALT20USDT','ALT21USDT']);
 });
