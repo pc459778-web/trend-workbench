@@ -321,7 +321,7 @@ function HomeContent(){
     </header>
     <aside className="sidebar">
       <div className="sidebar-heading"><span>{t("市场导航","Markets")}</span><Globe2 size={14}/></div>
-      <div className="market-menu">{MARKETS.map(m=><button key={m.id} className={market===m.id?'active':''} onClick={()=>switchMarket(m.id)}><span className="market-icon">{m.id==='crypto'?'₿':m.id==='us'?'$':m.id==='commodity'?'◇':'A'}</span><span>{t(m.title,m.en)}<small>{m.en}</small></span>{market===m.id&&<span className="active-marker"/>}</button>)}</div>
+      <div className="market-menu">{MARKETS.map(m=><button key={m.id} className={market===m.id?'active':''} onClick={()=>switchMarket(m.id)}><span className="market-icon">{m.id==='crypto'?'₿':m.id==='us'?'$':m.id==='commodity'?'◇':'A'}</span><span>{m.title}<small>{m.title}</small></span>{market===m.id&&<span className="active-marker"/>}</button>)}</div>
       <div className="sidebar-tabs"><button className={watchTab==='all'?'active':''} onClick={()=>setWatchTab('all')}>{t("常用标的","Popular")}</button><button className={watchTab==='favorites'?'active':''} onClick={()=>setWatchTab('favorites')}>{t("我的自选 ","Watchlist ")}<span>{watchlist.length}</span></button></div>
       <div className="watch-list">{watchRows.map(i=><div className={`watch-row ${selected.id===i.id?'selected':''}`} key={i.id}><button onClick={()=>choose(i)}><span className={`asset-symbol ${i.market}`}>{i.symbol==='BTCUSDT'?'₿':i.symbol==='ETHUSDT'?'Ξ':i.symbol.slice(0,1)}</span><span><b>{displaySymbol(i.symbol)}</b><small>{instrumentName(i.name)}</small></span></button><button className="watch-star" onClick={()=>star(i)} title={watchlist.some(w=>w.id===i.id)?t('移出自选','Remove from watchlist'):t('加入自选','Add to watchlist')} aria-label={`${watchlist.some(w=>w.id===i.id)?t('移出自选','Remove from watchlist'):t('加入自选','Add to watchlist')} ${i.symbol}`}><Star size={12} fill={watchlist.some(w=>w.id===i.id)?'currentColor':'none'}/></button></div>)}{!watchRows.length&&<p className="empty-watch">{t("搜索标的后点星号，建立你的观察列表。","Search for an instrument and star it to build your watchlist.")}</p>}</div>
       <button className="add-symbol" onClick={()=>setSearchOpen(true)}><Search size={14}/>{t('搜索更多标的','Find instruments')} <span>/</span></button>
@@ -329,7 +329,7 @@ function HomeContent(){
     <main className="workspace">
       <section className="command-deck" aria-label={t('AI 行情驾驶舱','AI market command deck')}>
         <div className="command-deck-heading">
-          <div className="command-deck-eyebrow"><span className="command-deck-pulse"/><span>AI MARKET INTELLIGENCE</span><span className="command-deck-separator">/</span><span>{t('智能行情驾驶舱','COMMAND DECK')}</span></div>
+          <div className="command-deck-eyebrow"><span className="command-deck-pulse"/><span>AI 智能行情分析</span><span className="command-deck-separator">/</span><span>{t('智能行情驾驶舱','智能行情驾驶舱')}</span></div>
           <h1>{t('洞察市场能量，追踪短期趋势','Read market energy. Track short-term trends.')}</h1>
           <p>{displaySymbol(currentInstrument.symbol)} · {instrumentName(currentInstrument.name)} · {t(TIME_LABEL[interval],interval)} · {t('结构分析与风险监控','Structure analysis & risk monitoring')}</p>
         </div>
