@@ -71,3 +71,17 @@ export function monitorRiskReward(input: {
   const ratio = reward / risk;
   return Number.isFinite(ratio) && risk > 0 && ratio > 0 ? ratio : null;
 }
+
+
+/** Mark a notification as sent only after delivery succeeds, then persist immediately. */
+export async function deliverMonitorNotification(input: {
+  id: string;
+  sent: Set<string>;
+  send: () => Promise<unknown>;
+  persist: (sent: string[]) => Promise<void>;
+}): Promise<void> {
+  if (input.sent.has(input.id)) throw new Error('Notification already sent');
+  await input.send();
+  input.sent.add(input.id);
+  await input.persist([...input.sent].slice(-2000));
+}
