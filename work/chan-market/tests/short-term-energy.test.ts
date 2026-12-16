@@ -69,6 +69,23 @@ test('rejects insufficient, malformed and forming-only samples', () => {
   assert.equal(analyzeShortTermEnergy({ candles: malformed }).status, 'invalid');
 });
 
+test('rejects short-term energy across a missing candle interval', () => {
+  const candles = series({ flow: true }).filter((_, index) => index !== 12);
+  const result = analyzeShortTermEnergy({ candles });
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.score, null);
+  assert.equal(result.coveragePct, 0);
+  assert.ok(result.warnings.some((warning) => warning.includes('缺失周期')));
+});
+
+test('rejects duplicate candle timestamps in the energy sample', () => {
+  const candles = series({ flow: true });
+  candles[24] = { ...candles[24], time: candles[23].time };
+  const result = analyzeShortTermEnergy({ candles });
+  assert.equal(result.status, 'invalid');
+  assert.equal(result.score, null);
+});
+
 test('price and taker-flow disagreement yields mixed direction', () => {
   const candles = series({ flow: true }).map((bar, index) => index >= 19
     ? { ...bar, takerBuyBase: 2, takerSellBase: 8 } : bar);
