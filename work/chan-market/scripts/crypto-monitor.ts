@@ -22,7 +22,7 @@ try {
   if(error&&typeof error==='object'&&'code' in error&&(error as {code?:string}).code==='ENOENT') rawState=null;
   else throw error;
 }
-const state=loadCryptoMonitorState(rawState,process.env.ALLOW_EMPTY_MONITOR_STATE==='true');
+const state=loadCryptoMonitorState(rawState);
 if(rawState===null) {
   // Only an explicit, operator-approved first initialization may create an empty state.
   await writeFile(statePath,JSON.stringify(state));
