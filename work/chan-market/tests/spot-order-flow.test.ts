@@ -9,7 +9,8 @@ function snapshot(patch:Partial<BattleSnapshot>={}):BattleSnapshot {
     symbol:'BTCUSDT',currency:'USDT',source:'Binance',asOf:now,
     flow:{buy:650_000,sell:350_000,count:80,firstTime:now-58,lastTime:now-1,windowSeconds:60,limited:false,
       buckets:Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:100,sell:50})),
-      largest:{time:now-1,side:'buy',amount:50_000,price:100}},
+      largest:{time:now-5,side:'buy',amount:50_000,price:100}},
+    lastTrade:{id:'999',time:now-1,price:100.01},
     book:{bid:700_000,ask:300_000,bestBid:99.99,bestAsk:100.01,bids:20,asks:20,bandBps:25,limited:false,observedAt:now},
     ...patch
   };
@@ -34,6 +35,27 @@ test('balanced evidence is weak rather than fabricated neutral confirmation',()=
   const s=snapshot({flow:{...snapshot().flow!,buy:500_000,sell:500_000},book:{...snapshot().book!,bid:500_000,ask:500_000}});
   const r=evaluateSpotOrderFlow(s,now);
   assert.equal(r.state,'weak');assert.equal(r.direction,'neutral');
+});
+
+
+test('aggressive buying into ask-heavy depth with no price clearance is only a buyer-absorption candidate',()=>{
+  const s=snapshot({book:{...snapshot().book!,bid:250_000,ask:750_000},
+    lastTrade:{id:'1000',time:now-1,price:99.99}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'divergent');assert.equal(r.absorption,'buyer_absorption');
+});
+test('aggressive selling into bid-heavy depth with no downside clearance is only a seller-absorption candidate',()=>{
+  const base=snapshot();
+  const s=snapshot({flow:{...base.flow!,buy:300_000,sell:700_000,buckets:Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:50,sell:100})),
+      largest:{time:now-5,side:'sell',amount:50_000,price:100}},
+    book:{...base.book!,bid:750_000,ask:250_000},
+    lastTrade:{id:'1001',time:now-1,price:100.01}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'divergent');assert.equal(r.absorption,'seller_absorption');
+});
+test('absorption remains unavailable without a fresh later trade price',()=>{
+  const s=snapshot({lastTrade:null});
+  assert.equal(evaluateSpotOrderFlow(s,now).absorption,'unavailable');
 });
 
 test('a one-off aggressive burst without persistent bucket pressure is not aligned',()=>{
