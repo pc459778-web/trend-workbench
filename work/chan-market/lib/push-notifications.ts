@@ -12,7 +12,7 @@ export async function sendPhonePush(
   notice:PushNotice,
   options:{fetcher?:(url:string,init:RequestInit)=>Promise<Response>}={}
 ):Promise<PushResult> {
-  if(!/^[A-Za-z0-9_-]{16,64}$/.test(topic))throw new Error('Push topic must be a private 16–64 character token.');
+  if(!/^[A-Za-z0-9_-]{16,64}$/.test(topic))throw new Error('Push topic must be a configured 16–64 character topic name.');
   if(!notice.title.trim()||!notice.message.trim())throw new Error('Push title and message are required.');
   const fetcher=options.fetcher??fetch;
   const response=await fetcher(`https://ntfy.sh/${topic}`,{
