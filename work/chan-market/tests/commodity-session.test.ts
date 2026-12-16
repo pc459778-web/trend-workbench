@@ -46,7 +46,7 @@ test('day, week, month and 4h tails end at 16:00 CT with an independent availabi
 test('freshness distinguishes an overnight delayed feed, maintenance, holidays, and genuine signed prices',()=>{
   const health=(now:string,bar:string,price=candle)=>getFeedHealth(data('1h',[price(sec(bar))],sec(now)),{nowMs:sec(now)*1000});
   const sunday=health('2026-11-22T23:20Z','2026-11-22T23:00Z');
-  assert.equal(sunday.state,'delayed');assert.ok(sunday.allowSignals);
+  assert.equal(sunday.state,'delayed');assert.equal(sunday.allowSignals,false);
   assert.equal(health('2026-11-22T23:20Z','2026-11-20T21:00Z').state,'stale');
   assert.equal(health('2026-11-23T22:05Z','2026-11-23T21:00Z').state,'closed');
   assert.equal(health('2026-11-26T20:00Z','2026-11-26T20:00Z').allowSignals,false);
