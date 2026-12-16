@@ -8,6 +8,7 @@ type Opinion={agentId:string;role:string;direction:'LONG'|'SHORT'|'NEUTRAL';conf
 type AiStatus={configuredModels:number;roles:string[];ready:boolean;warnings:string[]};
 type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR'|'RISK_BLOCKED';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string;engineMode?:string;debate?:{challenges:{modelId:string;targetModelId:string;agrees:boolean;objection:string;counterEvidenceIds:string[]}[];proposal:{side:string;decision:string;rationale:string;unresolvedConflicts:string[]}|null;result:{approved:boolean;blockedBy:string[]};gates:Record<string,boolean>;estimatedCostUsd:number};riskGate?:{status:'PASS'|'BLOCKED'|'NOT_APPLICABLE';riskReward:number|null;stopDistanceAtr:number|null;reasons:string[];disclaimer:string}};
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
+const gateNames:Record<string,string>={dataFresh:'行情新鲜',dataComplete:'数据完整',closedCandleTrigger:'收盘K线触发',priceInsideEntryZone:'价格位于入场区',higherTimeframesAligned:'高周期一致',energyConfirmed:'能量确认',riskRewardAtLeastMinimum:'风险回报达标',noInvalidation:'策略未失效'};
 export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
   const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
   const supported=market==='crypto'&&symbol.endsWith('USDT')&&['5m','15m','1h','4h'].includes(interval);
@@ -27,7 +28,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
     <div className="card-top"><span><BrainCircuit size={15}/>多模型协同研判</span><button type="button" className="ai-collapse" onClick={()=>setExpanded(v=>!v)} aria-expanded={expanded}>{expanded?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button></div>
     {expanded&&<>
       <p className="micro-copy">趋势、动能、支撑阻力、风险与反方模型独立分析；意见不一致时保持观望。</p>
-      {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(role=>roleNames[role]??role).join('、')}`:`仅配置 ${status.configuredModels} 个可用模型，至少需要3个。`}</p>}
+      {supported&&enabled&&status&&<p className={status.ready?'ai-muted':'ai-error'}>{status.ready?`已配置 ${status.configuredModels} 个模型 · ${status.roles.map(role=>roleNames[role]??role).join('、')}`:`已配置 ${status.configuredModels} 个模型；完整辩论至少需要3个带调用成本估值的模型。`}</p>}
       {statusError&&<p className="ai-muted">{statusError}</p>}
       {status?.warnings.map((warning,i)=><p className="ai-muted" key={i}>{warning}</p>)}
       <button type="button" className="ai-run-button" disabled={!supported||!enabled||busy||status?.ready!==true} onClick={()=>void run()}>{busy?<RefreshCw size={14} className="spin"/>:<BrainCircuit size={14}/>} {busy?'多模型分析中…':'启动多模型研判'}</button>
@@ -42,7 +43,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
         {result.debate&&<details className="ai-evidence"><summary>多模型交叉质疑与中央裁决（{result.debate.challenges.length} 条有效质疑）</summary>
           {result.debate.challenges.map((challenge,i)=><article key={i}><b>{challenge.modelId} → 质疑 {challenge.targetModelId}</b><p>{challenge.agrees?'认可对方结论':'提出反对意见'}：{challenge.objection}</p><small>反证ID：{challenge.counterEvidenceIds.join('、')}</small></article>)}
           {result.debate.proposal&&<article><b>中央裁决：{result.debate.proposal.side} · {result.debate.proposal.decision}</b><p>{result.debate.proposal.rationale}</p>{result.debate.proposal.unresolvedConflicts.map((item,i)=><small key={i}>未解决冲突：{item}</small>)}</article>}
-          <p><b>本地硬门槛</b> · {Object.entries(result.debate.gates).map(([key,passed])=><span key={key}>{key}：{passed?'通过':'未通过'}；</span>)}</p>
+          <p><b>本地硬门槛</b> · {Object.entries(result.debate.gates).map(([key,passed])=><span key={key}>{gateNames[key]??key}：{passed?'通过':'未通过'}；</span>)}</p>
           {result.debate.result.blockedBy.map((reason,i)=><p key={i}>阻断：{reason}</p>)}
           <small>预估调用成本：{result.debate.estimatedCostUsd.toFixed(4)} USD（按配置估值，不代表最终账单）</small>
         </details>}
