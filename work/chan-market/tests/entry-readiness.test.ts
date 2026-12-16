@@ -31,6 +31,6 @@ test('stale data and terminal journal states always block entry',()=>{
     assert.notEqual(evaluateEntryReadiness({...base,status},100,true),'ready');
 });
 test('touching a take-profit after confirmation is not a fresh entry',()=>{
-  const confirmed={...base,status:'condition-met' as const,events:[{id:'t1',type:'target1',at:110,barTime:110,price:103}]};
+  const confirmed={...base,status:'condition-met' as const,events:[{id:'t1',type:'target1' as const,at:110,barTime:110,price:103}]};
   assert.equal(evaluateEntryReadiness(confirmed,100,true),'target-reached');
 });
