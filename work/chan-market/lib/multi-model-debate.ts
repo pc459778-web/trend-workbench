@@ -160,9 +160,11 @@ export function adjudicateDebate(input: {
   const checkedReports = validateIndependentReports(input.reports, input.availableEvidence);
   const checkedChallenges = validateChallenges(input.challenges, checkedReports.valid, input.availableEvidence);
   const minimum = Math.max(2, input.minimumIndependentModels ?? 3);
-  const sides = new Set(checkedReports.valid.filter(item => item.side !== 'neutral').map(item => item.side));
+  // Neutral reports are valid evidence of uncertainty, not votes to discard.
+  // A directional consensus requires every independent report to support the same side.
+  const sides = new Set(checkedReports.valid.map(item => item.side));
   const consensus: DebateResult['consensus'] = checkedReports.valid.length < minimum
-    ? 'insufficient' : sides.size === 1 ? 'aligned' : 'mixed';
+    ? 'insufficient' : sides.size === 1 && !sides.has('neutral') ? 'aligned' : 'mixed';
   const blockedBy = [
     ...checkedReports.errors,
     ...checkedChallenges.errors,
