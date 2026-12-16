@@ -1,0 +1,27 @@
+name: Verify perpetual market adapter
+
+on:
+  push:
+    branches: [feat/read-only-perpetual-metrics]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'work/chan-market/**'
+      - '.github/workflows/verify-perpetual.yml'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: work/chan-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
