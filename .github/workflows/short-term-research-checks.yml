@@ -8,6 +8,8 @@ on:
       - "work/chan-market/lib/perpetual-metrics.ts"
       - "work/chan-market/lib/market-data.ts"
       - "work/chan-market/lib/short-term-candidate-scan.ts"
+      - "work/chan-market/lib/short-term-replay.ts"
+      - "work/chan-market/tests/short-term-replay.test.ts"
       - "work/chan-market/lib/watch-monitor.ts"
       - "work/local-workbench/server.mjs"
       - "work/chan-market/components/watch-monitor.tsx"
