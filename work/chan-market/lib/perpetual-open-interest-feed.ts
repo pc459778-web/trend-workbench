@@ -71,7 +71,7 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
    points.push({venue:'OKX',instrumentId,periodTime:periodEnd,timestampBasis:'unknown',oiUsd});
   }
   points.sort((a,b)=>a.periodEnd-b.periodEnd);
-  if(points.some((p,i)=>i>0&&p.periodEnd<=points[i-1].periodEnd))
+  if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('OKX',instrumentId,period,'OKX OI 时间戳重复。');
   return {venue:'OKX',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'OKX contracts open-interest-history'};
  }catch(error){return unavailable('OKX',instrumentId,period,'OKX OI 请求失败：'+(error instanceof Error?error.message:'未知错误'));}
