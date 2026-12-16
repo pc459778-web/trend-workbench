@@ -90,7 +90,7 @@ export function monitorRiskReward(input: {
   target2: number;
 }): number | null {
   const { direction, entry, stop, target1, target2 } = input;
-  if (direction === 'neutral' || ![entry,stop,target1,target2].every(Number.isFinite)) return null;
+  if (direction === 'neutral' || ![entry,stop,target1,target2].every(value => Number.isFinite(value) && value > 0)) return null;
   if (direction === 'long') {
     if (!(stop < entry && target1 > entry && target2 > target1)) return null;
   } else if (!(stop > entry && target1 < entry && target2 < target1)) return null;
