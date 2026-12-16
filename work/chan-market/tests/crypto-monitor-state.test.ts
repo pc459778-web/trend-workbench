@@ -6,9 +6,16 @@ test('missing de-duplication state fails closed by default', () => {
   assert.throws(() => loadCryptoMonitorState(null), /缓存未恢复/);
 });
 
-test('valid de-duplication state is restored', () => {
+test('valid legacy de-duplication state is restored', () => {
   assert.deepEqual(loadCryptoMonitorState(JSON.stringify({ sent: ['signal-a', 'signal-b'] })), {
     sent: ['signal-a', 'signal-b'],
+  });
+});
+
+test('explicit reset generation survives state loading', () => {
+  assert.deepEqual(loadCryptoMonitorState(JSON.stringify({ sent: [], generation: 'run-12345' })), {
+    sent: [],
+    generation: 'run-12345',
   });
 });
 
@@ -16,6 +23,8 @@ test('malformed JSON and invalid state shape fail closed', () => {
   assert.throws(() => loadCryptoMonitorState('{'), /不是有效 JSON/);
   assert.throws(() => loadCryptoMonitorState(JSON.stringify({ sent: ['ok', 1] })), /格式无效/);
   assert.throws(() => loadCryptoMonitorState(JSON.stringify({ sent: 'signal-a' })), /格式无效/);
+  assert.throws(() => loadCryptoMonitorState(JSON.stringify({ sent: [], generation: 1 })), /格式无效/);
+  assert.throws(() => loadCryptoMonitorState(JSON.stringify({ sent: [], generation: '' })), /格式无效/);
 });
 
 test('duplicate, empty, oversized IDs and oversized histories fail closed', () => {
