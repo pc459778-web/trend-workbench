@@ -22,4 +22,6 @@ The local service remains loopback-bound and same-origin guarded. Other endpoint
 - Snapshot cadence depends on the local app polling successfully and the market feed responding. Gaps are expected during app suspension, network loss, source cooldowns, or missing feeds.
 - A stored snapshot is not a continuous trade tape or synchronized order-book event stream. It is a periodic sample of the current 60-second trade summary and one depth snapshot.
 - Do not interpolate gaps, combine venues, or interpret the archive as historical tick-level order flow.
-- Any replay must retain venue, as-of timestamps, missing intervals, and partial-sample flags. This archive is diagnostic and must not be presented as a validated edge or win rate.
+- **Current replay UI:** the Bull vs bear panel can load up to 100 stored snapshots for the currently selected venue and rerun the same `evaluateSpotOrderFlow` evaluator at each snapshot's original `asOf` timestamp. It displays sample count, aligned/divergent counts, latest replay state, directional bucket count, and the latest absorption-candidate label. This is a state replay, not a forward-return or strategy-performance backtest.
+
+Any later performance study must retain venue, as-of timestamps, missing intervals, and partial-sample flags; it must evaluate forward price movement only after each snapshot time, include realistic fees/spread/slippage and latency, and use out-of-sample periods. Do not present state counts as a validated edge, win rate, or profitability.
