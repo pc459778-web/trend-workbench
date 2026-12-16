@@ -12,6 +12,7 @@ import type {MarketForecast} from '@/lib/forecast-types';
 import BattleScenarios,{type BattleMode} from './battle-scenarios';
 import {priceText} from './terminal-chart';
 import {evaluateSpotOrderFlow} from '@/lib/spot-order-flow';
+import {evaluateSpotArchiveCoverage} from '@/lib/spot-archive-coverage';
 
 interface Props {
   market:Market; symbol:string; interval:Interval; mode:BattleMode;
@@ -257,12 +258,19 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         {archiveStatus==='error'&&<p className="battle-caption">{t('历史接口不可用；请更新并重启本机工作台。','History unavailable. Update and restart the local workbench.')}</p>}
         {archiveRows.length>0&&(()=>{
           const assessments=archiveRows.map(row=>evaluateSpotOrderFlow({symbol:row.symbol,currency:'USDT',source:row.source,asOf:row.asOf,flow:row.flow,book:row.book,lastTrade:row.lastTrade},row.asOf));
+          const coverage=evaluateSpotArchiveCoverage(archiveRows,{symbol,source:archiveRows[0].source,now:Date.now()/1000,cadenceSeconds:5});
           const aligned=assessments.filter(item=>item.state==='aligned').length;
           const divergent=assessments.filter(item=>item.state==='divergent').length;
           const latest=assessments.at(-1);
           const stateLabel=(item:typeof assessments[number])=>item.state==='aligned'?(item.direction==='long'?t('买方占优','Buy-side aligned'):t('卖方占优','Sell-side aligned')):item.state==='divergent'?t('成交盘口背离','Flow-depth divergence'):item.state==='weak'?t('力量不一致','Mixed pressure'):t('数据不足','Unavailable');
           return <div className="battle-archive-list" aria-live="polite">
             <div className="battle-archive-summary"><div><span>{t('历史样本','Samples')}</span><strong>{assessments.length}</strong></div><div><span>{t('同向确认','Aligned')}</span><strong>{aligned}</strong></div><div><span>{t('成交盘口背离','Divergent')}</span><strong>{divergent}</strong></div></div>
+            <div className="battle-archive-summary" data-archive-quality={coverage.state}>
+              <div><span>{t('覆盖质量','Coverage')}</span><strong>{coverage.state==='good'?t('较完整','Good'):coverage.state==='partial'?t('有缺口','Gaps'):coverage.state==='sparse'?t('稀疏','Sparse'):coverage.state==='insufficient'?t('样本不足','Insufficient'):t('不可用','Unavailable')}</strong></div>
+              <div><span>{t('采样覆盖率','Coverage ratio')}</span><strong>{coverage.coveragePct===null?'—':coverage.coveragePct.toFixed(1)+'%'}</strong></div>
+              <div><span>{t('最大间隔','Max gap')}</span><strong>{coverage.maxGapSeconds===null?'—':coverage.maxGapSeconds.toFixed(1)+'s'}</strong></div>
+            </div>
+            <p className="battle-caption">{coverage.reason} · {t('中位采样间隔','Median interval')}: {coverage.medianIntervalSeconds===null?'—':coverage.medianIntervalSeconds.toFixed(1)+'s'} · {t('估算缺失采样点','Estimated missing slots')}: {coverage.missingSlots} · {t('部分样本数','Partial samples')}: {coverage.limitedCount} · {t('最新样本距今','Latest sample age')}: {coverage.latestAgeSeconds===null?'—':coverage.latestAgeSeconds.toFixed(1)+'s'}</p>
             {latest&&<p className="battle-caption">{t('最新回放判定','Latest replay assessment')}: {stateLabel(latest)} · {latest.directionalBuckets}/{latest.totalBuckets} {t('分桶同向','buckets aligned')} · {latest.absorption==='buyer_absorption'?t('疑似买方吸收','Possible buyer absorption'):latest.absorption==='seller_absorption'?t('疑似卖方吸收','Possible seller absorption'):latest.absorption==='none'?t('无明显吸收候选','No clear absorption candidate'):t('吸收数据不足','Absorption unavailable')}</p>}
             <div className="battle-archive-head"><span>{t('采样时间','Sample time')}</span><span>{t('主动买入','Taker buy')}</span><span>{t('回放状态','Replay')}</span></div>
             {assessments.slice(-8).reverse().map((item,index)=>{const row=archiveRows[archiveRows.length-1-index];return <div className="battle-archive-row" key={row.source+row.asOf}><time>{when(row.asOf)}</time><strong>{item.takerBuyShare===null?'—':(item.takerBuyShare*100).toFixed(1)+'%'}</strong><strong data-orderflow-state={item.state}>{stateLabel(item)}</strong></div>;})}
