@@ -142,7 +142,7 @@ export async function analyzeConsensus(
   const long = directional.filter(x => x.direction === 'LONG');
   const short = directional.filter(x => x.direction === 'SHORT');
   const winner = long.length === short.length ? null : long.length > short.length ? long : short;
-  const agreement = directional.length && winner ? winner.length / directional.length * 100 : 0;
+  const agreement = opinions.length && winner ? winner.length / opinions.length * 100 : 0;
   const weight = (x: AnalystOpinion) => Math.max(0.1, unique.find(a => a.id === x.agentId)?.weight ?? 1);
   const totalWeight = winner?.reduce((sum, x) => sum + weight(x), 0) ?? 0;
   const confidence = totalWeight ? winner!.reduce((sum, x) => sum + x.confidence * weight(x), 0) / totalWeight : 0;
