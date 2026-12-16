@@ -1,5 +1,12 @@
 import type { AnalystRole, ModelAgent } from './consensus.ts';
 
+function isSafeEndpoint(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname))) && !url.username && !url.password;
+  } catch { return false; }
+}
+
 export interface ModelAgentConfig {
   id: string;
   role: AnalystRole;
@@ -36,7 +43,7 @@ export function loadModelAgents(
     const endpoint = typeof row.endpoint === 'string' ? row.endpoint.trim() : '';
     const model = typeof row.model === 'string' ? row.model.trim() : '';
     const apiKeyEnv = typeof row.apiKeyEnv === 'string' ? row.apiKeyEnv.trim() : '';
-    if (!id || ids.has(id) || !roles.has(role) || !endpoint || !model || !/^[A-Z][A-Z0-9_]{2,80}$/.test(apiKeyEnv)) {
+    if (!id || ids.has(id) || !roles.has(role) || !isSafeEndpoint(endpoint) || !model || !/^[A-Z][A-Z0-9_]{2,80}$/.test(apiKeyEnv)) {
       warnings.push(`Model entry ${index + 1} has invalid or duplicate configuration.`);
       continue;
     }
