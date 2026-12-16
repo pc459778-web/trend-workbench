@@ -251,7 +251,7 @@ test('Bitget explicit confirm=0 keeps an elapsed hourly candle unclosed',async()
     if(url.hostname==='api.bitget.com'){
       if(url.pathname.endsWith('/symbols'))return reply({code:'00000',data:[{status:'online',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]});
       const rows=Array.from({length:35},(_,i)=>{
-        const time=now()-3600000-i*3600000;
+        const time=Math.floor(now()/3600000)*3600000-(i+1)*3600000;
         return [String(time),'100','102','99','101','20','20','20',i===0?'0':'1'];
       });
       return reply({code:'00000',data:rows});
