@@ -6,7 +6,7 @@ export interface SpotFlowDivergenceRow {
   lastTrade:{time:number;price:number}|null;
 }
 export interface SpotFlowDivergenceCandidate {
-  asOf:number;price:number;direction:'bullish'|'bearish';regime:SpotFlowRegime;priceChangePct:number;
+  asOf:number;price:number;direction:'bullish'|'bearish';regime?:SpotFlowRegime;priceChangePct:number;
   takerBuyShare:number;bidDepthShare:number;reason:string;
 }
 export interface SpotFlowDivergenceAssessment {
