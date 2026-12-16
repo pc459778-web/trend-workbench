@@ -9,7 +9,7 @@ export interface PerpetualUniverseCandidate {
 }
 type Fetcher=(url:string,init?:RequestInit)=>Promise<Response>;
 type ExchangeInfo={symbols?:unknown[]};
-type Ticker={symbol?:unknown;quoteVolume?:unknown;priceChangePercent?:unknown;count?:unknown};
+type Ticker={symbol?:unknown;quoteVolume?:unknown;priceChangePercent?:unknown;count?:unknown;closeTime?:unknown};
 const number=(value:unknown)=>typeof value==='string'&&value.trim()!==''?Number(value):typeof value==='number'?value:NaN;
 const positive=(value:number)=>Number.isFinite(value)&&value>0;
 
@@ -42,9 +42,9 @@ export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)
     const rows=(tickerPayload as Ticker[]).flatMap(row=>{
       if(typeof row?.symbol!=='string'||!eligible.has(row.symbol)||seen.has(row.symbol))return [];
       seen.add(row.symbol);
-      const quoteVolume24h=number(row.quoteVolume),priceChangePct24h=number(row.priceChangePercent),tradeCount24h=number(row.count);
-      if(!positive(quoteVolume24h)||!Number.isFinite(priceChangePct24h)||!Number.isFinite(tradeCount24h)||tradeCount24h<minTrades||quoteVolume24h<minVolume)return [];
-      return [{symbol:row.symbol,quoteVolume24h,priceChangePct24h,tradeCount24h,rank:0,asOf,warnings:[]}];
+      const quoteVolume24h=number(row.quoteVolume),priceChangePct24h=number(row.priceChangePercent),tradeCount24h=number(row.count),closeTime=number(row.closeTime);
+      if(!positive(quoteVolume24h)||!Number.isFinite(priceChangePct24h)||!Number.isFinite(tradeCount24h)||tradeCount24h<minTrades||quoteVolume24h<minVolume||!Number.isFinite(closeTime)||closeTime>asOf+30_000||asOf-closeTime>120_000)return [];
+      return [{symbol:row.symbol,quoteVolume24h,priceChangePct24h,tradeCount24h,rank:0,asOf:closeTime,warnings:[]}];
     }).sort((a,b)=>b.quoteVolume24h-a.quoteVolume24h||Math.abs(b.priceChangePct24h)-Math.abs(a.priceChangePct24h)||a.symbol.localeCompare(b.symbol)).slice(0,limit);
     return rows.map((row,index)=>({...row,rank:index+1}));
   };
