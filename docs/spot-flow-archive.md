@@ -25,3 +25,15 @@ The local service remains loopback-bound and same-origin guarded. Other endpoint
 - **Current replay UI:** the Bull vs bear panel can load up to 100 stored snapshots for the currently selected venue and rerun the same `evaluateSpotOrderFlow` evaluator at each snapshot's original `asOf` timestamp. It displays sample count, aligned/divergent counts, latest replay state, directional bucket count, and the latest absorption-candidate label. This is a state replay, not a forward-return or strategy-performance backtest.
 
 Any later performance study must retain venue, as-of timestamps, missing intervals, and partial-sample flags; it must evaluate forward price movement only after each snapshot time, include realistic fees/spread/slippage and latency, and use out-of-sample periods. Do not present state counts as a validated edge, win rate, or profitability.
+
+## Historical flow-price divergence candidates
+
+The replay panel also evaluates a conservative **candidate** for spot flow/price divergence:
+
+- It compares adjacent snapshots from the same symbol and venue, using only the previous and current observation.
+- It requires at least three complete snapshots, monotonic observation/trade times, valid prices and flow/depth fields, and no adjacent gap above 15 seconds.
+- A bullish candidate requires taker-buy share to strengthen by at least 3 percentage points to at least 55%, price change to remain at or below +0.05%, and visible bid-depth share to be at or below 48% (ask-side depth heavier).
+- A bearish candidate is the mirror: taker-buy share weakens by at least 3 percentage points to at most 45%, price change remains at or above -0.05%, and visible bid-depth share is at least 52%.
+- Limited, missing, malformed, mixed-venue, future, out-of-order, or widely separated observations are rejected. No missing samples are interpolated.
+- The six 10-second buckets and 60-second totals are rolling summaries; adjacent 60-second windows overlap. Candidate counts therefore are not independent events and must not be interpreted as confirmed absorption, trade signals, win rates, or returns.
+- The candidate is only a replay diagnostic. Confirmation requires subsequent price behavior after the candidate timestamp and a separate out-of-sample evaluation with realistic costs and latency.
