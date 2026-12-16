@@ -154,3 +154,24 @@ test('stale perpetual metrics are ignored instead of contributing old funding or
   assert.equal(candidate.fundingRate,undefined);
   assert.ok(candidate.warnings.some(x=>x.includes('合约能量数据不可用')));
 });
+
+
+test('watch monitor accepts explicitly selected OKX attribution while keeping unavailable flow and OI out of scoring',async()=>{
+  const snapshots:WatchSnapshot[]=[];
+  const data=feed();
+  const metrics={symbol:'BTCUSDT',venue:'OKX USDT-SWAP',interval:'5m',status:'partial',asOf:now,
+    flow:[],openInterest:[],fundingRate:0.0002,nextFundingTime:now+3600000,
+    warnings:['OKX OI history unavailable','OKX taker flow unavailable']};
+  const urls:string[]=[];
+  const monitor=createWatchMonitor({watchlist:[instrument],interval:'5m',perpetualVenue:'okx',now:()=>now,onSnapshot:s=>snapshots.push(s),
+    fetcher:async url=>{urls.push(url);return url.startsWith('/api/perpetual-metrics')?new Response(JSON.stringify(metrics)):new Response(JSON.stringify(data));}});
+  monitor.start();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  monitor.stop();
+  assert.equal(snapshots.length,1);
+  assert.ok(urls.some(url=>url.includes('venue=okx')));
+  assert.equal(snapshots[0].perpetual?.venue,'OKX USDT-SWAP');
+  assert.equal(snapshots[0].energy?.takerImbalance,null);
+  assert.equal(snapshots[0].energy?.oiAligned,false);
+  assert.ok((snapshots[0].energy?.coveragePct??100)<100);
+});
