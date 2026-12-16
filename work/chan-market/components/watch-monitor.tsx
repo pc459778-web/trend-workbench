@@ -16,6 +16,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
+  const candidateSectionRef=useRef<HTMLElement|null>(null);
   const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
   const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
@@ -96,7 +97,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
-    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
+    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" className="watch-candidates-jump" onClick={()=>candidateSectionRef.current?.scrollIntoView({behavior:'smooth',block:'start'})}>{t('查看短线候选 ↓','View short-term signals ↓')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
     <p className="watch-monitor-note">{t(`当前周期 ${interval}，监测前 ${instruments.length} 个自选（最多100个）。前20个USDT合约币种增强合约数据，其余仍监测K线趋势；关闭窗口后停止。`,`Interval ${interval}; monitoring the first ${instruments.length} saved symbols (maximum 100). The first 20 USDT perpetuals receive derivatives enrichment; the rest still get candle trend scans. Closing the window stops monitoring.`)}</p>
     <div className="watch-monitor-overview" aria-label={t('监测概览','Monitoring overview')}>
       <article><span>{t('监测标的','监测标的')}</span><strong>{instruments.length}<small> / 100</small></strong><em>{t('自选币种与资产','Saved instruments')}</em></article>
@@ -142,14 +143,14 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         </article>;
       })}</div>}
     </section>}
-    <details className="watch-candidates watch-candidates-disclosure" aria-label={t('短线候选信号','Short-term signal candidates')} open>
-      <summary className="watch-candidates-summary"><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('点击展开/收起 · 证据分不代表胜率','Tap to expand/collapse · evidence score is not win probability')}</span></summary>
+    <section ref={candidateSectionRef} className="watch-candidates watch-candidates-disclosure" aria-label={t('短线候选信号','Short-term signal candidates')}>
+      <header><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('证据分不代表胜率','Evidence score is not win probability')}</span></header>
       {interval!=='5m'&&interval!=='15m'?<p>{t('短线候选目前支持5分钟和15分钟周期。请先切换到5分或15分，再开启自选监测。','Short-term candidates currently support 5m and 15m intervals. Switch to 5m or 15m and start watchlist monitoring.')}</p>:!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate},index)=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
         <div className="watch-candidate-top"><strong>#{index+1} {instrument.symbol}</strong><span>{familyLabel(candidate.family)}</span><span className={candidate.side==='long'?'long':'short'}>{candidate.side==='long'?t('偏多','Long'):t('偏空','Short')}</span><span>{candidate.freshness==='stale'?t('过期候选','Stale candidate'):candidate.status==='watch'?t('观察候选','Watch'):t('已过滤','Filtered')}</span></div>
         <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('证据分','Evidence')} {candidate.score} / {candidate.coveragePct}%</span><span>{t('优先级指数','Priority index')} {candidate.priorityScore}/100 · {candidate.freshness==='fresh'?t('新鲜','Fresh'):t('过期','Stale')}</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('最近结算费率','Last settled funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}</div>
         <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
       </article>)}</div>}
-    </details>
+    </section>
 
     {(interval==='5m'||interval==='15m')&&<section className="watch-replay" aria-label={t('历史策略回放','Historical strategy replay')}>
       <header><h3>{t('历史策略回放','Historical strategy replay')}</h3><span>{t('最近250根已收盘K线 · 仅模拟研究','Latest 250 completed candles · research only')}</span></header>
