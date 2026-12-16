@@ -101,11 +101,12 @@ test('explicit negative delivery acknowledgements are not marked or persisted',a
   assert.equal(persists,1);
 });
 
-test('runner evaluates at most two symbols concurrently and preserves configured result order',async()=>{
+test('runner scans the full 12-symbol limit in pairs and preserves configured result order',async()=>{
   let active=0,maxActive=0;
+  const symbols=['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','ADAUSDT','DOGEUSDT','TONUSDT','LINKUSDT','AVAXUSDT','DOTUSDT','LTCUSDT'];
   const visited:string[]=[];
   const results=await runCryptoMonitor({
-    symbols:['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'],sent:new Set(),topic:'',
+    symbols,sent:new Set(),topic:'',
     evaluate:async symbol=>{
       visited.push(symbol);active++;maxActive=Math.max(maxActive,active);
       await new Promise(resolve=>setTimeout(resolve,5));
@@ -114,7 +115,7 @@ test('runner evaluates at most two symbols concurrently and preserves configured
     send:async()=>{throw new Error('must not send without topic');},persist:async()=>{}
   });
   assert.equal(maxActive,2);
-  assert.deepEqual(visited,['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT']);
-  assert.deepEqual(results.map(x=>x.symbol),visited);
+  assert.deepEqual(visited,symbols);
+  assert.deepEqual(results.map(x=>x.symbol),symbols);
   assert.ok(results.every(x=>x.status==='no-signal'));
 });
