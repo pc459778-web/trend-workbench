@@ -33,6 +33,25 @@ cd trend-workbench
 bash work/local-workbench/android/start-termux.sh
 ```
 
+更新到本开发分支的最新版本（在已有仓库目录执行；先检查本地改动，避免覆盖）：
+
+```sh
+cd trend-workbench
+git status --short
+git branch --show-current
+```
+
+如果 `git status --short` 有输出，先备份或自行提交本地改动，不要直接拉取。如果工作区干净，再执行：
+
+```sh
+git fetch origin
+git switch research/short-term-signal-matrix
+git pull --ff-only origin research/short-term-signal-matrix
+bash work/local-workbench/android/install-termux.sh
+```
+
+若 `git switch` 提示本地分支不存在，使用 `git switch --track -c research/short-term-signal-matrix origin/research/short-term-signal-matrix` 创建跟踪分支。若出现冲突或非 fast-forward 提示，先停止并检查，不要使用 `git reset --hard`。安装完成后重新运行启动脚本。
+
 启动后在同一台手机的浏览器打开 `http://127.0.0.1:43127`。关闭 Termux 进程会停止本地服务；Android 省电策略也可能暂停后台终端。首次安装脚本会检查 Node.js 24.14.1 或更高版本，并构建共享前端和行情服务。更新源码后重新运行安装脚本即可重新构建。
 
 检查手机上的真实行情接口（保持服务运行，在另一个 Termux 会话或新标签中，从仓库根目录执行）：
