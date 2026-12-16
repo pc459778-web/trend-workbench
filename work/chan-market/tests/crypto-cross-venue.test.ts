@@ -68,3 +68,33 @@ test('rejects malformed observation collections and non-finite median arithmetic
   ];
   assert.equal(checkCrossVenueClose(huge).status, 'insufficient');
 });
+
+
+test('accepts the exact 0.5 percent deviation boundary and rejects any excess', () => {
+  const boundary = checkCrossVenueClose([
+    { ...base[0], close: 100 },
+    { ...base[1], close: 100 },
+    { ...base[2], close: 100.5 },
+  ]);
+  assert.equal(boundary.status, 'aligned');
+  assert.equal(boundary.maxDeviationPct, 0.5);
+  const excess = checkCrossVenueClose([
+    { ...base[0], close: 100 },
+    { ...base[1], close: 100 },
+    { ...base[2], close: 100.5001 },
+  ]);
+  assert.equal(excess.status, 'divergent');
+  assert.ok((excess.maxDeviationPct ?? 0) > 0.5);
+});
+
+test('venue identity matching is case-insensitive but market identity remains exact', () => {
+  const result = checkCrossVenueClose([
+    { ...base[0], venue: 'BINANCE' },
+    { ...base[1], venue: 'OKX' },
+    { ...base[2], venue: 'BITGET' },
+  ]);
+  assert.equal(result.status, 'aligned');
+  assert.equal(checkCrossVenueClose([
+    base[0], base[1], { ...base[2], quote: 'usdt' },
+  ]).status, 'insufficient');
+});
