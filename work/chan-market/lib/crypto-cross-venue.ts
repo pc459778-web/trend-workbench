@@ -1,3 +1,5 @@
+const ALLOWED_VENUES = new Set(['binance', 'okx', 'bitget', 'bybit', 'kraken']);
+
 export type CrossVenueClose = {
   venue: string;
   symbol: string;
@@ -32,15 +34,19 @@ export function checkCrossVenueClose(
   if (!Number.isFinite(thresholdPct) || thresholdPct <= 0 || thresholdPct > 5) {
     return fail('跨交易所偏差阈值无效');
   }
+  if (!Array.isArray(observations)) return fail('跨交易所行情列表无效');
   const valid = observations.filter(item =>
-    typeof item.venue === 'string' && item.venue.trim().length > 0
+    item !== null && typeof item === 'object'
+    && typeof item.venue === 'string' && ALLOWED_VENUES.has(item.venue.toLowerCase())
     && typeof item.symbol === 'string' && item.symbol.length > 0
     && typeof item.base === 'string' && item.base.length > 0
     && typeof item.quote === 'string' && item.quote.length > 0
     && Number.isFinite(item.candleTime) && item.candleTime > 0
     && Number.isFinite(item.close) && item.close > 0,
   );
-  const unique = [...new Map(valid.map(item => [item.venue.toLowerCase(), item])).values()];
+  const venueNames = valid.map(item => item.venue.toLowerCase());
+  if (new Set(venueNames).size !== venueNames.length) return fail('行情列表包含重复交易所，不能重复计数', new Set(venueNames).size);
+  const unique = valid;
   if (unique.length < 3) return fail('独立有效行情源不足三个', unique.length);
   const first = unique[0];
   if (unique.some(item =>
