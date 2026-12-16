@@ -61,7 +61,7 @@ jobs:
       # Save even when scanning fails: a prior symbol may already have delivered
       # a notification and committed its de-duplication ID to the local state.
       - name: Save signal de-duplication state
-        if: ${{ !cancelled() && !inputs.test_push }}
+        if: ${{ !cancelled() && !inputs.test_push && hashFiles('work/chan-market/monitor-state.json') != '' }}
         uses: actions/cache/save@v4
         with:
           path: work/chan-market/monitor-state.json
