@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scanShortTermCandidates} from '../lib/short-term-candidate-scan.ts';
+import {scanShortTermCandidates,rankShortTermCandidates} from '../lib/short-term-candidate-scan.ts';
 import type {Candle} from '../lib/market-types.ts';
 import type {ShortTermEnergyResult} from '../lib/short-term-energy.ts';
 
@@ -60,4 +60,18 @@ test('adds aligned OI as a participation dimension and exposes funding context',
   assert.equal(signal.takerImbalance,0.4);
   assert.equal(signal.fundingRate,0.0008);
   assert.ok(signal.warnings.some(x=>x.includes('资金费率偏正')));
+});
+
+
+test('candidate triage ranks fresh, covered watch observations first without calling the score a probability',()=>{
+  const base=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]}).find(x=>x.status==='watch')!;
+  const fresh={...base,id:'fresh',symbol:'BTCUSDT',asOf:1_800_000_000,score:70,coveragePct:80};
+  const strongerButStale={...base,id:'stale',symbol:'ETHUSDT',asOf:1_799_998_000,score:99,coveragePct:100};
+  const filtered={...base,id:'filtered',symbol:'SOLUSDT',status:'filtered' as const,score:95,asOf:1_800_000_000};
+  const ranked=rankShortTermCandidates([strongerButStale,filtered,fresh],1_800_000_000_000);
+  assert.equal(ranked[0].id,'fresh');
+  assert.equal(ranked[0].freshness,'fresh');
+  assert.equal(ranked[1].freshness,'stale');
+  assert.ok(ranked.every(item=>Number.isFinite(item.priorityScore)));
+  assert.ok(ranked[0].priorityScore<=100);
 });
