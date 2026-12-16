@@ -291,7 +291,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
               {forward.horizons.map(item=><div key={item.horizonSeconds}>
                 <span>{item.horizonSeconds/60}{t('分钟后','m forward')}</span>
                 <strong>{item.eligible?((item.meanReturnPct!>0?'+':'')+item.meanReturnPct!.toFixed(3)+'%'):t('待观察','Pending')}</strong>
-                <small>{t('样本','n')} {item.eligible} · {t('正向','positive')} {item.positive} · {t('待观察','pending')} {item.pending}</small>
+                <small>{t('样本','n')} {item.eligible} · {t('正向','positive')} {item.positive} · {t('待观察','pending')} {item.pending} · MFE {item.meanMfePct===null?'—':item.meanMfePct.toFixed(3)+'%'} / MAE {item.meanMaePct===null?'—':item.meanMaePct.toFixed(3)+'%'}</small>
               </div>)}
             </div>}
             {forward&&<p className="battle-caption">{forward.reason}{forward.horizons.some(item=>item.eligible)?' · '+t('MFE/MAE 为采样价格极值，不是逐笔真实路径','MFE/MAE use sampled prices, not full tick paths'):''}</p>}
