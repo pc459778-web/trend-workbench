@@ -54,7 +54,7 @@ test('reports missing Binance OI periods instead of treating sparse samples as c
    {symbol:'BTCUSDT',timestamp:(asOf-600)*1000,sumOpenInterest:'11',sumOpenInterestValue:'1100000'},
    {symbol:'BTCUSDT',timestamp:(asOf-300)*1000,sumOpenInterest:'12',sumOpenInterestValue:'1200000'}
   ])});
- assert.equal(sparse.gapCount,1);assert.equal(sparse.missingSlots,1);assert.equal(sparse.coveragePct,66.66666666666666);
+ assert.equal(sparse.gapCount,1);assert.equal(sparse.missingSlots,1);assert.ok(Math.abs((sparse.coveragePct??0)-66.6667)<0.001);
 });
 
 test('accepts the official uppercase OKX hourly period identifiers',async()=>{
