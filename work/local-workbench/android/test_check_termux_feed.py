@@ -101,6 +101,21 @@ class AuditSeriesTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Malformed derivatives response"):
                 module.check_metrics("http://127.0.0.1:43127", "Binance USDⓈ-M", "")
 
+    def test_rejects_non_object_derivative_samples(self):
+        payload = {
+            "symbol": "BTCUSDT",
+            "interval": "5m",
+            "venue": "Binance USDⓈ-M",
+            "status": "partial",
+            "flow": ["bad-row"],
+            "openInterest": [],
+            "asOf": time.time() * 1000,
+            "warnings": [],
+        }
+        with patch.object(module, "get_json", return_value=payload):
+            with self.assertRaisesRegex(RuntimeError, "Malformed flow sample"):
+                module.check_metrics("http://127.0.0.1:43127", "Binance USDⓈ-M", "")
+
     def test_rejects_non_list_provider_warnings(self):
         payload = {
             "symbol": "BTCUSDT",
