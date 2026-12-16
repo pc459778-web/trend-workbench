@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluateSpotOrderFlow} from '../lib/spot-order-flow.ts';
+import type {BattleSnapshot} from '../lib/battle-tape.ts';
+
+const now=1_800_000_000;
+function snapshot(patch:Partial<BattleSnapshot>={}):BattleSnapshot {
+  return {
+    symbol:'BTCUSDT',currency:'USDT',source:'Binance',asOf:now,
+    flow:{buy:650_000,sell:350_000,count:80,firstTime:now-58,lastTime:now-1,windowSeconds:60,limited:false,
+      buckets:Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:100,sell:50})),
+      largest:{time:now-1,side:'buy',amount:50_000,price:100}},
+    book:{bid:700_000,ask:300_000,bestBid:99.99,bestAsk:100.01,bids:20,asks:20,bandBps:25,limited:false,observedAt:now},
+    ...patch
+  };
+}
+
+test('actual taker buying and near-price bid depth alignment is bullish',()=>{
+  const r=evaluateSpotOrderFlow(snapshot(),now);
+  assert.equal(r.state,'aligned');assert.equal(r.direction,'long');assert.equal(r.sample,'complete');
+  assert.equal(r.takerBuyShare,0.65);assert.equal(r.bidDepthShare,0.7);
+});
+test('actual taker selling and ask depth alignment is bearish',()=>{
+  const s=snapshot({flow:{...snapshot().flow!,buy:300_000,sell:700_000},book:{...snapshot().book!,bid:250_000,ask:750_000}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'aligned');assert.equal(r.direction,'short');
+});
+test('opposite taker and book pressure is divergence, not confirmation',()=>{
+  const s=snapshot({book:{...snapshot().book!,bid:250_000,ask:750_000}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'divergent');assert.equal(r.direction,'neutral');
+});
+test('balanced evidence is weak rather than fabricated neutral confirmation',()=>{
+  const s=snapshot({flow:{...snapshot().flow!,buy:500_000,sell:500_000},book:{...snapshot().book!,bid:500_000,ask:500_000}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'weak');assert.equal(r.direction,'neutral');
+});
+test('missing, partial, stale and future data are handled explicitly',()=>{
+  assert.equal(evaluateSpotOrderFlow(undefined,now).state,'unavailable');
+  const s=snapshot({book:null});
+  assert.equal(evaluateSpotOrderFlow(s,now).state,'unavailable');
+  assert.equal(evaluateSpotOrderFlow(snapshot({asOf:now-20}),now).state,'unavailable');
+  assert.equal(evaluateSpotOrderFlow(snapshot({flow:{...snapshot().flow!,limited:true}}),now).sample,'partial');
+  assert.equal(evaluateSpotOrderFlow(snapshot({book:{...snapshot().book!,observedAt:now+20}}),now).state,'unavailable');
+});
