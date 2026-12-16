@@ -32,9 +32,9 @@ test('5m watch snapshots include candidates only after complete higher-timeframe
   const candidate=snapshot.candidates!.find(x=>x.family==='momentum-burst'&&x.side==='long');
   assert.ok(candidate);
   assert.equal(candidate.status,'watch');
-  assert.equal(candidate.asOf,snapshot.data.candles.at(-1)!.time);
+  assert.equal(candidate.asOf,snapshot.data.candles.filter(bar=>bar.closed===true).at(-1)!.time);
   assert.ok(candidate.warnings.some(x=>x.includes('主动买卖流')));
-  assert.ok(snapshot.data.candles.every(bar=>bar.closed===true));
+  assert.ok(candidate.asOf<snapshot.data.candles.at(-1)!.time);
 });
 
 test('stale watch snapshots never publish short-term candidates',async()=>{
