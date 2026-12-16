@@ -1,4 +1,3 @@
-import type { Interval } from './market-types.ts';
 import type { OpenInterestSample } from './short-term-energy.ts';
 
 export interface PerpetualFlowSample {
@@ -21,7 +20,6 @@ export interface PerpetualMetrics {
 type Fetcher=(url:string,init?:RequestInit)=>Promise<Response>;
 const number=(value:unknown)=>typeof value==='string'&&value.trim()!==''?Number(value):typeof value==='number'?value:NaN;
 const valid=(value:number)=>Number.isFinite(value)&&value>=0;
-const periods:Record<'5m'|'15m',number>={'5m':300,'15m':900};
 
 /**
  * Public, read-only Binance USDⓈ-M perpetual metrics.
