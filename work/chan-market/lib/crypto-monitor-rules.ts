@@ -111,5 +111,7 @@ export function parseMonitorSymbols(value?: string): string[] {
   if(raw.some(symbol=>!/^[A-Z0-9]{4,30}$/.test(symbol))) {
     throw new Error('WATCH_SYMBOLS 包含无效交易对；仅允许4–30位英数字现货交易对。');
   }
-  return [...new Set(raw)].slice(0,12);
+  const unique=[...new Set(raw)];
+  if(unique.length>12)throw new Error('WATCH_SYMBOLS 最多允许配置12个交易对；本轮停止扫描，避免静默遗漏币种。');
+  return unique;
 }
