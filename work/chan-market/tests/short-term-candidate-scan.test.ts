@@ -49,3 +49,15 @@ test('does not create a candidate when recent volume is below its baseline',()=>
   const data=bars().map((b,i)=>({...b,volume:i>=75?10:100}));
   assert.equal(scanShortTermCandidates({symbol:'BTCUSDT',interval:'15m',candles:data,higher:[]}).some(x=>x.family==='momentum-burst'),false);
 });
+
+test('adds aligned OI as a participation dimension and exposes funding context',()=>{
+  const energy:ShortTermEnergyResult={status:'ready',direction:'up',score:90,coveragePct:100,scoreMeaning:'evidence_alignment_not_win_probability',sampleCount:30,latestCloseTime:1,priceChangePct:1,relativeVolume:2,takerImbalance:0.4,oiChangePct:2,oiAligned:true,evidence:[],warnings:[]};
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[],energy,fundingRate:0.0008});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.equal(signal.coveragePct,85);
+  assert.equal(signal.oiChangePct,2);
+  assert.equal(signal.takerImbalance,0.4);
+  assert.equal(signal.fundingRate,0.0008);
+  assert.ok(signal.warnings.some(x=>x.includes('资金费率偏正')));
+});
