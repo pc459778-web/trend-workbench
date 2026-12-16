@@ -44,7 +44,7 @@ export function isAlignedMonitorForecast(input: {
 export function cryptoMonitorNotificationId(parts: {
   symbol: string; interval: string; source: string; direction: string; candleTime: number; setupId: string;
 }): string {
-  return [parts.symbol,parts.interval,parts.source,parts.direction,parts.candleTime,parts.setupId].join('|');
+  return JSON.stringify([parts.symbol,parts.interval,parts.source,parts.direction,parts.candleTime,parts.setupId]);
 }
 
 export function latestTwoClosedCandles<T extends object>(candles: T[]): [T,T] | null {
