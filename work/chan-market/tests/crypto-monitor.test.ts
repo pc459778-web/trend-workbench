@@ -49,6 +49,7 @@ test('notification identity changes with venue, direction, candle or setup',()=>
   assert.notEqual(cryptoMonitorNotificationId({...base,direction:'short'}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,candleTime:200}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,setupId:'b'}),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,source:'x|y',direction:'z'}),cryptoMonitorNotificationId({...base,source:'x',direction:'y|z'}));
 });
 
 test('forming candles are excluded from the two-candle confirmation pair',()=>{
