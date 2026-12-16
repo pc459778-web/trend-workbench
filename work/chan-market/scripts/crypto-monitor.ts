@@ -6,7 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -66,7 +66,7 @@ for(const symbol of symbols){
     if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,lastHigh:last.high,lastLow:last.low,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh,triggerRule:side.triggerRule}))throw new Error('尚未出现收盘确认进场信号');
     const id=cryptoMonitorNotificationId({symbol,interval,source:data.source,direction:forecast.direction,candleTime:last.time,setupId:side.id});
     if(sent.has(id))throw new Error('该根K线信号已推送');
-    if(!side.targets?.[0]||!side.targets?.[1])throw new Error('目标价不足两个，暂停推送');
+    if(!hasStructuralTargets(side.targets))throw new Error('目标价包含估算值或缺少两个有效结构目标，暂停推送');
     const target1=side.targets[0].price,target2=side.targets[1].price;
     const rr1=monitorRiskReward({direction:forecast.direction,entry:last.close,stop:side.invalidationPrice,target1,target2});
     if(rr1==null)throw new Error('止损或目标价方向/数值无效，风险收益比无法确认');
