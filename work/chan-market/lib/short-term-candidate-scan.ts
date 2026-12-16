@@ -91,7 +91,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const opposing=known.some(x=>x.direction===(side==='long'?'down':'up'));
     const flow=side==='long'?flowLong:flowShort;
     const components=[{value:structure,weight:35},{value:relVol>=1.5?1:relVol>=1?0.6:0.25,weight:20}];
-    if(known.length)components.push({value:aligned?1:opposing?0:0.5,weight:25});
+    if(known.length)components.push({value:aligned?1:opposing?0:0.5,weight:energy?.oiAligned?15:25});
     if(flowKnown)components.push({value:flow?1:0,weight:20});
     if(energy?.oiAligned&&energy.oiChangePct!==null)components.push({value:energy.oiChangePct>0.2?0.8:0.5,weight:10});
     const score=Math.round(components.reduce((s,x)=>s+x.value*x.weight,0));
