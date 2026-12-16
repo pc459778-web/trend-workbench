@@ -20,9 +20,9 @@ const tickers=[
  {symbol:'XRPUSDT',quoteVolume:'999999999',priceChangePercent:'1',count:999999,closeTime:123456}
 ];
 const books=[
- {symbol:'BTCUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456},
- {symbol:'ETHUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456},
- {symbol:'XRPUSDT',bidPrice:'99.99',askPrice:'100.01',time:123456}
+ {symbol:'BTCUSDT',bidPrice:'99.99',bidQty:'2',askPrice:'100.01',askQty:'3',time:123456},
+ {symbol:'ETHUSDT',bidPrice:'99.99',bidQty:'2',askPrice:'100.01',askQty:'3',time:123456},
+ {symbol:'XRPUSDT',bidPrice:'99.99',bidQty:'2',askPrice:'100.01',askQty:'3',time:123456}
 ];
 function scanner(){
  const calls:string[]=[];
@@ -36,6 +36,8 @@ test('universe scan admits only trading USDT perpetual contracts and ranks deter
  assert.deepEqual(rows.map(x=>x.symbol),['BTCUSDT','ETHUSDT','XRPUSDT']);
  assert.deepEqual(rows.map(x=>x.rank),[1,2,3]);
  assert.ok(rows.every(x=>x.asOf===123456));
+ assert.equal(rows[0].bidNotionalUsdt,199.98);
+ assert.equal(rows[0].askNotionalUsdt,300.03);
 });
 test('universe scan filters low liquidity and thin trade counts and caps output at 100',async()=>{
  const {scan}=scanner();
@@ -70,10 +72,15 @@ test('universe scan rejects stale and future-dated ticker rows',async()=>{
 
 test('universe scan rejects wide, crossed and stale best bid/ask quotes',async()=>{
  const badBooks=[
-  {symbol:'BTCUSDT',bidPrice:'99',askPrice:'101',time:123456},
-  {symbol:'ETHUSDT',bidPrice:'101',askPrice:'100',time:123456},
-  {symbol:'XRPUSDT',bidPrice:'99.99',askPrice:'100.01',time:1}
+  {symbol:'BTCUSDT',bidPrice:'99',bidQty:'2',askPrice:'101',askQty:'3',time:123456},
+  {symbol:'ETHUSDT',bidPrice:'101',bidQty:'2',askPrice:'100',askQty:'3',time:123456},
+  {symbol:'XRPUSDT',bidPrice:'99.99',bidQty:'2',askPrice:'100.01',askQty:'3',time:1}
  ];
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?badBooks:tickers),()=>123456);
+ assert.deepEqual(await scan(),[]);
+});
+test('universe scan rejects missing or non-positive top-of-book quantities',async()=>{
+ const badBooks=books.map(row=>({...row,bidQty:'0'}));
  const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?badBooks:tickers),()=>123456);
  assert.deepEqual(await scan(),[]);
 });
