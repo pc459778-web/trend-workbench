@@ -6,7 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, hasStructuralTargets, parseMonitorSymbols, isRecentClosedCandle, onlyClosedMonitorCandles } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -47,10 +47,10 @@ for(const symbol of symbols){
     const context={market:'crypto',symbol:data.instrument.symbol,interval,source:data.source,adjustment:data.adjustment} as const;
     // The monitor must not let an in-progress candle influence either the
     // current structure or the higher-timeframe direction used for confirmation.
-    const closedCandles=data.candles.filter(candle=>candle.closed===true);
+    const closedCandles=onlyClosedMonitorCandles(data.candles);
     const snapshot={...data,candles:availableForecastCandles(closedCandles,context,asOf)};
     const higherContext={market:'crypto',symbol:higher.instrument.symbol,interval:higherInterval,source:higher.source,adjustment:higher.adjustment} as const;
-    const higherClosedCandles=higher.candles.filter(candle=>candle.closed===true);
+    const higherClosedCandles=onlyClosedMonitorCandles(higher.candles);
     const higherSnapshot={...higher,candles:availableForecastCandles(higherClosedCandles,higherContext,asOf)};
     if(latestHistoryGap(snapshot)||latestHistoryGap(higherSnapshot))throw new Error('K线历史存在缺口');
     const health=getFeedHealth(snapshot,{nowMs:now,interval});
