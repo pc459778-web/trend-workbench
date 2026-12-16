@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { analyze } from '../lib/chan.ts';
+import { buildComprehensiveAssessment } from '../lib/comprehensive-assessment.ts';
+import type { Analysis, Candle } from '../lib/market-types';
+
+const candles = (n:number):Candle[] => Array.from({length:n},(_,i)=>{
+  const close=100+i*0.2+Math.sin(i/5)*2;
+  return {time:1700000000+i*3600,open:close-0.2,close,low:close-1,high:close+1,volume:1000+i,closed:true};
+});
+const prepared = (bars:Candle[]):Analysis => {
+  const result=analyze(bars);
+  result.bias.long=90;result.bias.short=10;
+  result.scenarios=[{side:'long',title:'up',trigger:'break',invalidation:'跌破已确认结构低点',target:'前高',points:[]}];
+  result.confluence={
+    advisory:true,asOf:bars.at(-1)!.time,
+    macd:{status:'ready',direction:'long',momentum:'strengthening',dif:1,dea:0.5,hist:0.5,samples:30},
+    volume:{status:'ready',ratio:1.8,participation:'expanded',priceDirection:'long',samples:30,benchmark:'rolling-bars',reason:'ready'},
+    higher:{interval:'4h',status:'ready',direction:'short',bars:40,asOf:bars.at(-1)!.time},
+    long:{status:'mixed',evidence:[]},short:{status:'opposed',evidence:[]},
+  };
+  return result;
+};
+
+test('refuses to score without enough closed candles or analysis',()=>{
+  const bars=candles(34);
+  assert.equal(buildComprehensiveAssessment({analysis:null,candles:bars,market:'crypto',interval:'1h'}).decision,'INSUFFICIENT_DATA');
+  assert.equal(buildComprehensiveAssessment({analysis:analyze(bars),candles:bars,market:'crypto',interval:'1h'}).bullScore,null);
+});
+
+test('replay cutoff rejects any future completed candle, even if it is not the final item',()=>{
+  const bars=candles(80), analysis=prepared(bars);
+  const shuffled=[...bars.slice(0,40),{...bars[70]},...bars.slice(40,70)];
+  const result=buildComprehensiveAssessment({analysis,candles:shuffled,market:'crypto',interval:'1h',asOf:bars[69].time});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.match(result.note,/回放时间边界/);
+});
+
+test('mismatched analysis snapshot is not combined with another candle snapshot',()=>{
+  const bars=candles(80), analysis=prepared(bars);
+  const changed=bars.map(x=>({...x}));
+  changed[79]={...changed[79],close:changed[79].close+1};
+  const result=buildComprehensiveAssessment({analysis,candles:changed,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'INSUFFICIENT_DATA');
+  assert.match(result.note,/暂不合并评分/);
+});
+
+test('higher timeframe conflict raises risk and invalidation is exposed',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
+  assert.equal(result.decision,'LONG');
+  assert.equal(result.risk,'MEDIUM');
+  assert.ok(result.riskReasons.some(x=>x.includes('高周期方向冲突')));
+  assert.ok(result.invalidations.some(x=>x.side==='long'&&x.condition==='跌破已确认结构低点'));
+});
+
+test('scores are explicitly evidence strength, never a probability or win rate',()=>{
+  const bars=candles(100), result=buildComprehensiveAssessment({analysis:prepared(bars),candles:bars,market:'crypto',interval:'1h'});
+  assert.ok(result.bullScore!==null&&result.bearScore!==null);
+  assert.match(result.note,/不代表未来涨跌概率或胜率/);
+});
