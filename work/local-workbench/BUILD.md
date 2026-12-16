@@ -65,3 +65,11 @@ python3 work/local-workbench/macos/verify_archive.py dist/Trend-Workbench-macOS-
 - The monitor keeps a two-worker queue and waits at least 60 seconds after a full round settles before starting the next round; a 100-symbol round may therefore take longer than 60 seconds.
 - To bound derivatives API load, only the first 20 eligible USDT perpetuals in saved watchlist order receive futures taker-flow, open-interest and funding enrichment. All selected instruments still receive candle monitoring and short-term candidate scans; the remaining symbols are explicitly spot/candle-only and their candidates retain missing-derivatives warnings.
 - Move priority symbols earlier in the saved watchlist to place them in the derivatives-enriched tier. This is a polling budget, not a guarantee of real-time execution or exchange-wide universe coverage.
+
+### Read-only USDT perpetual universe scan
+
+- The local `/api/perpetual-universe` endpoint reads Binance USDⓈ-M `exchangeInfo` and 24-hour ticker data only; it does not place orders or modify the saved watchlist.
+- The scanner admits only `TRADING` `PERPETUAL` contracts quoted in USDT, filters by quote-volume and trade-count floors (defaults: 10 million USDT and 500 trades), and returns at most 100 rows ranked by quote volume with deterministic tie-breaks.
+- Ticker rows without a valid `closeTime`, older than 120 seconds, or more than 30 seconds in the future are rejected. Candidate `asOf` uses the ticker's exchange closeTime rather than local request time.
+- The workbench displays candidates separately. The user must explicitly add each candidate to the saved watchlist; existing entries are preserved and the 100-instrument cap remains enforced.
+- This is a market-universe discovery list, not a recommendation or a guarantee of liquidity at the intended order size. It does not yet include spread/depth checks or automatic refresh.
