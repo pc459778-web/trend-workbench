@@ -9,16 +9,16 @@ const evidence: ModelEvidence[] = [
   { id: 'trend', source: 'indicator', observedAt: 1_800_000_000_000, value: '1h and 4h trend aligned' },
 ];
 const reports: IndependentModelReport[] = [
-  { modelId: 'model-a', role: 'trend', stage: 'independent', side: 'long', confidence: 0.8, thesis: 'Higher timeframe trend is up', evidenceIds: ['trend'], risks: ['late entry'] },
-  { modelId: 'model-b', role: 'flow', stage: 'independent', side: 'long', confidence: 0.7, thesis: 'Taker flow supports continuation', evidenceIds: ['flow'], risks: ['flow may fade'] },
-  { modelId: 'model-c', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
+  { providerId: 'provider-a', modelId: 'model-a', modelVersion: 'v1', snapshotId: 'snap-1', role: 'trend', stage: 'independent', side: 'long', confidence: 0.8, thesis: 'Higher timeframe trend is up', evidenceIds: ['trend'], risks: ['late entry'] },
+  { providerId: 'provider-b', modelId: 'model-b', modelVersion: 'v2', snapshotId: 'snap-1', role: 'flow', stage: 'independent', side: 'long', confidence: 0.7, thesis: 'Taker flow supports continuation', evidenceIds: ['flow'], risks: ['flow may fade'] },
+  { providerId: 'provider-c', modelId: 'model-c', modelVersion: 'v3', snapshotId: 'snap-1', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
 ];
 const challenges: ModelChallenge[] = [
-  { modelId: 'model-b', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
-  { modelId: 'model-c', targetModelId: 'model-b', stage: 'challenge', agrees: false, objection: 'Flow may be a short-covering move', counterEvidenceIds: ['trend'] },
+  { providerId: 'provider-b', modelId: 'model-b', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
+  { providerId: 'provider-c', modelId: 'model-c', snapshotId: 'snap-1', targetModelId: 'model-b', stage: 'challenge', agrees: false, objection: 'Flow may be a short-covering move', counterEvidenceIds: ['trend'] },
 ];
 const proposal: AdjudicationProposal = {
-  stage: 'adjudication', side: 'long', decision: 'ready', rationale: 'Independent evidence is aligned after challenge.',
+  snapshotId: 'snap-1', stage: 'adjudication', side: 'long', decision: 'ready', rationale: 'Independent evidence is aligned after challenge.',
   acceptedEvidenceIds: ['price', 'flow', 'trend'], unresolvedConflicts: [],
 };
 const gates: DebateHardGates = {
@@ -34,7 +34,7 @@ test('independent reports require distinct models and traceable evidence', () =>
 test('challenge must target another known model and cite existing evidence', () => {
   const result = validateChallenges([
     ...challenges,
-    { modelId: 'model-a', targetModelId: 'model-a', stage: 'challenge', agrees: false, objection: 'self challenge', counterEvidenceIds: ['missing'] },
+    { providerId: 'provider-a', modelId: 'model-a', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: false, objection: 'self challenge', counterEvidenceIds: ['missing'] },
   ], reports, evidence);
   assert.equal(result.valid.length, 2);
   assert.equal(result.errors.length, 1);
@@ -82,4 +82,28 @@ test('an invalidated setup blocks model approval', () => {
   });
   assert.equal(result.approved, false);
   assert.ok(result.blockedBy.includes('策略失效条件已触发'));
+});
+
+test('rejects aliased reports from the same provider model and mismatched snapshots', () => {
+  const aliased = { ...reports[1], modelId: 'renamed-model' };
+  const result = validateIndependentReports([...reports, aliased], evidence);
+  assert.equal(result.valid.length, 3);
+  assert.equal(result.errors.length, 1);
+  const mismatched = validateIndependentReports([...reports, { ...reports[2], modelId: 'model-d', providerId: 'provider-d', snapshotId: 'snap-other' }], evidence);
+  assert.equal(mismatched.valid.length, 3);
+  assert.equal(mismatched.errors.length, 1);
+});
+test('rejects challenges from a provider that does not own the model identity', () => {
+  const result = validateChallenges([
+    { ...challenges[0], providerId: 'forged-provider' },
+  ], reports, evidence);
+  assert.equal(result.valid.length, 0);
+  assert.equal(result.errors.length, 1);
+});
+test('rejects adjudication based on a different market snapshot', () => {
+  const result = adjudicateDebate({
+    reports, challenges, proposal: { ...proposal, snapshotId: 'snap-other' }, gates, availableEvidence: evidence,
+  });
+  assert.equal(result.approved, false);
+  assert.ok(result.blockedBy.includes('中央裁决与独立报告未使用同一冻结行情快照。'));
 });
