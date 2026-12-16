@@ -179,6 +179,7 @@ test('OKX undocumented OI timestamp boundary cannot make derivatives evidence re
   const reader=createOkxPerpetualMetricsReader(async url=>{
     if(url.includes('/market/candles'))return new Response(JSON.stringify({code:'0',data:[
       [String(candleTime),'100','101','99','100.5','20','20','2010','1'],
+      [String(candleTime-300000),'100','101','99','100.5','20','20','2010','1'],
     ]}));
     if(url.includes('/taker-volume-contract'))return new Response(JSON.stringify({code:'0',data:[
       [String(candleTime),'8','12'],[String(candleTime-300000),'8','12'],
