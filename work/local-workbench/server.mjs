@@ -82,7 +82,7 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/live-quote')return json(res,200,await marketRequest(()=>getWorkbenchLiveQuote(url.searchParams)));
     if(url.pathname==='/api/spot-flow-snapshot'){
       if(req.method!=='POST')return json(res,405,{error:'POST required'});
-      if(!/^application\\/json(?:;|$)/i.test(req.headers['content-type']||''))return json(res,415,{error:'JSON required'});
+      if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return json(res,415,{error:'JSON required'});
       const input=await readJsonBody(req);
       return json(res,200,spotFlowArchive.append(input));
     }
