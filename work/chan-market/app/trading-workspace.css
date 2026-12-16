@@ -350,3 +350,4 @@
   .trading-workspace .command-deck-metrics article strong { font-size: 15px; }
   .trading-workspace .command-deck-metrics article small { font-size: 9px; }
 }
+.trading-workspace .command-deck-metrics .deck-delayed { color: var(--gold); }
