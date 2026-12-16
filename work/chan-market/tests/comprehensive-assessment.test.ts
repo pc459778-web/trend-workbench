@@ -87,3 +87,26 @@ test('rejects confluence derived from another primary cutoff',()=>{
   assert.equal(result.decision,'INSUFFICIENT_DATA');
   assert.match(result.note,/主行情时间截面不匹配/);
 });
+
+test('live quote crossing a numeric invalidation is a warning, not automatic structural invalidation',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.tradeSetups=[{id:'live-check',side:'long',label:'watch',kind:'buy-watch',status:'conditional',
+    price:110,invalidationPrice:105,trigger:'break',invalidation:'跌破结构低点',basis:'confirmed structure',
+    anchor:{index:90,time:bars[90].time,price:106},offset:1}];
+  const crossed=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h',observedPrice:104.5});
+  const level=crossed.invalidations.find(x=>x.source==='buy-watch');
+  assert.equal(level?.quoteStatus,'crossed');
+  assert.equal(level?.price,105);
+  assert.match(level?.condition??'',/结构低点/);
+  const recovered=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h',observedPrice:106});
+  assert.equal(recovered.invalidations.find(x=>x.source==='buy-watch')?.quoteStatus,'not-crossed');
+});
+
+test('historical replay has no live quote status even if an observed price is supplied',()=>{
+  const bars=candles(100), analysis=prepared(bars);
+  analysis.tradeSetups=[{id:'replay-check',side:'long',label:'watch',kind:'buy-watch',status:'conditional',
+    price:110,invalidationPrice:105,trigger:'break',invalidation:'跌破结构低点',basis:'confirmed structure',
+    anchor:{index:90,time:bars[90].time,price:106},offset:1}];
+  const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h',asOf:bars[99].time,observedPrice:null});
+  assert.equal(result.invalidations.find(x=>x.source==='buy-watch')?.quoteStatus,'unavailable');
+});
