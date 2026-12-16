@@ -216,12 +216,13 @@ const server=http.createServer(async(req,res)=>{
       const adapters=createDebateAdapters(pricedAgents);
       const adjudicatorCost=adapters.adjudicator.estimatedCostUsdPerCall;
       const totalIndependentCost=adapters.providers.reduce((sum,provider)=>sum+provider.estimatedCostUsdPerCall,0);
+      const challengeBudget=[...adapters.providers].map(provider=>provider.estimatedCostUsdPerCall).sort((a,b)=>b-a).slice(0,3).reduce((sum,cost)=>sum+cost,0);
       const debate=await runFullDebate({
         snapshotId,evidence:modelEvidence,providers:adapters.providers,adjudicator:adapters.adjudicator,gates,
-        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:3,timeoutMs:18000,
-          maxEstimatedCostUsd:totalIndependentCost*2+adjudicatorCost,maxChallengeCalls:Math.min(5,adapters.providers.length),
-          maxChallengeCostUsd:totalIndependentCost,adjudicationCostUsd:adjudicatorCost,
-          minimumIndependentModels:3,challengeTimeoutMs:18000,adjudicationTimeoutMs:18000},
+        budget:{maxCalls:Math.min(5,adapters.providers.length),maxConcurrent:3,timeoutMs:12000,
+          maxEstimatedCostUsd:totalIndependentCost+challengeBudget+adjudicatorCost,maxChallengeCalls:Math.min(3,adapters.providers.length),
+          maxChallengeCostUsd:challengeBudget,adjudicationCostUsd:adjudicatorCost,
+          minimumIndependentModels:3,challengeTimeoutMs:12000,adjudicationTimeoutMs:12000},
       });
       const side=debate.result.side;
       const direction=debate.result.approved?(side==='long'?'LONG':'SHORT'):'NEUTRAL';
