@@ -47,9 +47,12 @@ export function evaluateOpenInterestPriceContext(
    (i>0&&point.periodEnd<=matching[i-1].periodEnd))return empty('持仓量数据包含未来、无效或乱序记录。');
  }
  const byTime=new Map(matching.map(point=>[point.periodEnd,point]));
- const aligned=bars.flatMap(bar=>{const point=byTime.get(bar.time);return point?[{bar,point}]:[];}).slice(-lookback);
- if(aligned.length<2)return empty('同一合约、同一周期的闭合价格与持仓量匹配样本不足。');
- const first=aligned[0],last=aligned.at(-1)!;
+ const window=bars.slice(-lookback);
+ if(window.length<2)return empty('闭合价格K线样本不足。');
+ const aligned=window.map(bar=>{const point=byTime.get(bar.time);return point?{bar,point}:null;});
+ if(aligned.some(item=>item===null))return empty('最近分析窗口存在缺失的持仓量周期；不跳过缺口拼接变化率。');
+ const complete=aligned as {bar:Candle;point:OpenInterestPoint}[];
+ const first=complete[0],last=complete.at(-1)!;
  const priceChangePct=(last.bar.close/first.bar.close-1)*100,oiChangePct=(last.point.oiUsd/first.point.oiUsd-1)*100;
  if(!finite(priceChangePct)||!finite(oiChangePct))return empty('价格或持仓量变化计算异常。');
  const priceUp=priceChangePct>=priceThreshold,priceDown=priceChangePct<=-priceThreshold,
@@ -59,6 +62,6 @@ export function evaluateOpenInterestPriceContext(
  else if(priceUp&&oiDown){state='price_up_oi_down';reason='价格上涨且未平仓量下降：上涨伴随仓位回撤/去杠杆，不代表新多头增加。';}
  else if(priceDown&&oiUp){state='price_down_oi_up';reason='价格下跌且未平仓量增加：参与度/仓位存量同步扩张，不代表净空头占优。';}
  else if(priceDown&&oiDown){state='price_down_oi_down';reason='价格下跌且未平仓量下降：下跌伴随仓位回撤/去杠杆。';}
- return {state,venue:options.venue,instrumentId:options.instrumentId,samples:aligned.length,priceChangePct,oiChangePct,
+ return {state,venue:options.venue,instrumentId:options.instrumentId,samples:complete.length,priceChangePct,oiChangePct,
   firstPeriodEnd:first.point.periodEnd,lastPeriodEnd:last.point.periodEnd,reason};
 }
