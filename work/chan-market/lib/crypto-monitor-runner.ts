@@ -1,3 +1,5 @@
+import { MAX_CRYPTO_MONITOR_STATE_IDS } from './crypto-monitor-state.ts';
+
 export interface CryptoMonitorCandidate {
   id: string;
   title: string;
@@ -67,7 +69,7 @@ export async function runCryptoMonitor(input: {
         }
         input.sent.add(candidate.id);
         try {
-          await input.persist([...input.sent].slice(-2000));
+          await input.persist([...input.sent].slice(-MAX_CRYPTO_MONITOR_STATE_IDS));
         } catch (error) {
           throw new MonitorPersistenceError(error);
         }
