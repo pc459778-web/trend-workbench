@@ -304,6 +304,14 @@ html[lang=en] .brand b{font-size:17px;letter-spacing:1px}html[lang=en] .page-hea
 .unclear-plan-records>summary:focus-visible{outline:2px solid var(--ring);outline-offset:4px}
 .unclear-plan-records[open]>.setups-intro{margin-top:14px}
 .plan-confluence small{display:block;margin-top:7px;font-size:12px;line-height:1.7;color:var(--secondary)}
+.entry-readiness{margin:0 0 16px;padding:14px 16px;border:1px solid var(--border);border-left:4px solid var(--gold);border-radius:7px;background:var(--muted)}
+.entry-readiness strong{display:block;color:var(--foreground);font-size:15px;line-height:1.5}
+.entry-readiness p{margin:5px 0 0;color:var(--secondary);font-size:13px;line-height:1.75}
+.entry-readiness small{display:block;margin-top:7px;color:var(--secondary);font-family:var(--mono);font-size:12px}
+.entry-readiness.ready{border-color:var(--green-edge);border-left-color:var(--green);background:var(--green-bg)}
+.entry-readiness.ready strong{color:var(--green)}
+.entry-readiness.missed,.entry-readiness.left-zone,.entry-readiness.invalidated,.entry-readiness.expired,.entry-readiness.ambiguous,.entry-readiness.paused,.entry-readiness.data-gap,.entry-readiness.target-reached{border-left-color:var(--red)}
+.entry-readiness.missed strong,.entry-readiness.left-zone strong,.entry-readiness.invalidated strong,.entry-readiness.expired strong,.entry-readiness.ambiguous strong,.entry-readiness.paused strong,.entry-readiness.data-gap strong,.entry-readiness.target-reached strong{color:var(--red)}
 .forecast-panel{min-width:0}
 .forecast-heading{margin-bottom:17px}
 .forecast-heading h2{font-size:22px;line-height:1.55;font-weight:600;color:var(--foreground);margin:0}
