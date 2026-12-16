@@ -4,7 +4,7 @@ import { runCryptoMonitor, MonitorPersistenceError } from '../lib/crypto-monitor
 
 const candidate=(id:string)=>({id,title:'test alert',message:'test body',priority:'high' as const});
 
-test('runner scans each configured symbol sequentially and reports no-signal and paused results',async()=>{
+test('runner evaluates configured symbols in bounded batches and reports no-signal and paused results',async()=>{
   const visited:string[]=[];
   const results=await runCryptoMonitor({
     symbols:['BTCUSDT','ETHUSDT','SOLUSDT'],sent:new Set(),topic:'topic-name-123456',
