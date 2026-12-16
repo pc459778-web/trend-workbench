@@ -413,6 +413,7 @@ test('provider rate-limit cooldown is shared across symbols within one monitor r
 
 test('crypto source failover never runs more than two backup providers concurrently',async()=>{
   let active=0,maxActive=0,total=0;
+  const hour=3600,base=Math.floor(now()/3600000)*hour;
   const client=createCryptoClient(async input=>{
     const url=new URL(input);
     active++;total++;maxActive=Math.max(maxActive,active);
@@ -421,13 +422,24 @@ test('crypto source failover never runs more than two backup providers concurren
       if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('exchangeInfo')) {
         return reply({symbols:[{symbol:'BTCUSDT',status:'TRADING',baseAsset:'BTC',quoteAsset:'USDT'}]});
       }
-      // Primary price request and every backup directory fail quickly.
-      return reply({},url.hostname==='data-api.binance.vision'?503:403);
+      if(url.hostname==='data-api.binance.vision'&&url.pathname.endsWith('/klines')) {
+        const end=url.searchParams.has('endTime')?Number(url.searchParams.get('endTime')):base*1000+hour*1000;
+        const latest=Math.floor(end/3600000);
+        const rows=Array.from({length:35},(_,i)=>{
+          const start=(latest-i)*3600*1000;
+          return [start,'100','102','99','101','20',start+hour*1000-1,'20'];
+        });
+        return reply(rows);
+      }
+      // Independent backup directories are unavailable; the preferred feed
+      // still provides a usable but deliberately short history.
+      return reply({},403);
     } finally {
       active--;
     }
   },now);
-  await assert.rejects(client.getCryptoCandles('BTCUSDT','1h',35),/现货行情暂不可用/);
+  const data=await client.getCryptoCandles('BTCUSDT','1h',200);
+  assert.equal(data.instrument.exchange,'Binance');
   assert.equal(maxActive,2,'only two independent backup providers may be in flight');
-  assert.ok(total>=5,'the preferred provider and independent backups were exercised');
+  assert.ok(total>=8,'primary pagination and independent backups were exercised');
 });
