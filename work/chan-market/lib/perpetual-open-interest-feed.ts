@@ -82,7 +82,7 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
   if(envelope.code!=='0'||!Array.isArray(envelope.data))return unavailable('OKX',instrumentId,period,'OKX OI 返回非成功状态。');
   const points:OpenInterestPoint[]=[];
   for(const item of envelope.data){
-   if(!Array.isArray(item)||item.length<3)return unavailable('OKX',instrumentId,period,'OKX OI 记录格式无效。');
+   if(!Array.isArray(item)||item.length<4)return unavailable('OKX',instrumentId,period,'OKX OI 记录格式无效。');
    const periodEnd=toEpochSeconds(item[0]),oiUsd=Number(item[3]);
    if(periodEnd===null||periodEnd>now||!finite(oiUsd)||oiUsd<=0)
     return unavailable('OKX',instrumentId,period,'OKX OI 含未来或无效记录。');
