@@ -85,7 +85,6 @@ export async function runFullDebate(input:{
   });
   const logs=[...independent.logs];
   const errors=[...independent.errors];
-  const emptyProposal:AdjudicationProposal={snapshotId:input.snapshotId,stage:'adjudication',side:'neutral',decision:'observe',rationale:'独立模型数量不足，未执行有效裁决。',acceptedEvidenceIds:[],unresolvedConflicts:[]};
   if(!independent.sufficient){
     return {snapshotId:input.snapshotId,independent:independent.reports,challenges:[],proposal:null,result:neutralResult('独立模型数量不足；不允许模型共识。'),logs,sufficient:false,estimatedCostUsd:independent.estimatedCostUsd,errors};
   }
@@ -114,7 +113,7 @@ export async function runFullDebate(input:{
         const response=await bounded(input.budget.challengeTimeoutMs??input.budget.timeoutMs,signal=>task.provider.challenge({
           snapshotId:input.snapshotId,evidence:input.evidence,ownReport:task.own,targetReport:task.target,
         },signal));
-        if(!sameIdentity(response.challenge,task.provider)||response.challenge.modelId!==task.own.modelId
+        if(response.challenge.providerId!==task.provider.providerId||response.challenge.providerModelId!==task.provider.providerModelId||response.challenge.modelId!==task.own.modelId
           ||response.challenge.targetModelId!==task.target.modelId||response.challenge.snapshotId!==input.snapshotId){
           logs.push({providerId:task.provider.providerId,providerModelId:task.provider.providerModelId,status:'invalid',latencyMs:Date.now()-started,estimatedCostUsd:task.provider.estimatedCostUsdPerCall,actualCostUsd:response.actualCostUsd,error:'Challenge identity, target, or snapshot mismatch.'});
           errors.push('交叉质疑身份、目标模型或快照不匹配。');
