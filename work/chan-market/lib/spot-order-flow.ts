@@ -12,6 +12,8 @@ export interface SpotOrderFlowAssessment {
   bidDepthShare:number|null;
   spreadBps:number|null;
   sample:'complete'|'partial'|'unavailable';
+  directionalBuckets:number;
+  totalBuckets:number;
   reason:string;
 }
 
@@ -23,7 +25,7 @@ export function evaluateSpotOrderFlow(snapshot:BattleSnapshot|null|undefined,now
   const unavailable=(reason:string):SpotOrderFlowAssessment=>({
     version:'spot-order-flow-v1',state:'unavailable',direction:'neutral',source:null,
     asOf:Number.isFinite(now)?now:0,takerBuyShare:null,bidDepthShare:null,spreadBps:null,
-    sample:'unavailable',reason
+    sample:'unavailable',directionalBuckets:0,totalBuckets:0,reason
   });
   if(!snapshot||!Number.isFinite(now)||now<=0)return unavailable('缺少现货成交或盘口快照。');
   if(!['Binance','OKX'].includes(snapshot.source)||snapshot.currency!=='USDT'||
@@ -42,19 +44,27 @@ export function evaluateSpotOrderFlow(snapshot:BattleSnapshot|null|undefined,now
   const mid=(book.bestBid+book.bestAsk)/2;
   const spreadBps=(book.bestAsk-book.bestBid)/mid*10000;
   const sample=flow.limited||book.limited?'partial':'complete';
+  const buckets=flow.buckets;
+  if(!Array.isArray(buckets)||buckets.length!==6||buckets.some(b=>!Number.isFinite(b.buy)||!Number.isFinite(b.sell)||b.buy<0||b.sell<0||b.buy+b.sell<=0))
+    return unavailable('60秒成交分桶不完整或无效。');
+  const directionalBuckets=buckets.filter(b=>{
+    const share=b.buy/(b.buy+b.sell);
+    return takerBuyShare>=0.55?share>=0.55:takerBuyShare<=0.45?share<=0.45:false;
+  }).length;
+  const totalBuckets=buckets.length;
   const flowSide=takerBuyShare>=0.55?'long':takerBuyShare<=0.45?'short':'neutral';
   const depthSide=bidDepthShare>=0.52?'long':bidDepthShare<=0.48?'short':'neutral';
-  if(flowSide!=='neutral'&&depthSide!=='neutral'&&flowSide!==depthSide){
+  if(sample==='partial') return {version:'spot-order-flow-v1',state:'weak',direction:'neutral',source:snapshot.source,\n    asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,\n    reason:'成交或盘口样本被截断；保留统计但不升级为方向确认。'};\n  if(flowSide!=='neutral'&&depthSide!=='neutral'&&flowSide!==depthSide){
     return {version:'spot-order-flow-v1',state:'divergent',direction:'neutral',source:snapshot.source,
-      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,
+      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,
       reason:'主动成交方向与近价可见挂单倾斜相反，可能是吸收、撤单或短时盘口噪声；不作趋势确认。'};
   }
-  if(flowSide!=='neutral'&&flowSide===depthSide){
+  if(flowSide!=='neutral'&&flowSide===depthSide&&directionalBuckets>=4){
     return {version:'spot-order-flow-v1',state:'aligned',direction:flowSide,source:snapshot.source,
-      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,
-      reason:flowSide==='long'?'主动买入占优，且近价可见买盘深度同步偏强。':'主动卖出占优，且近价可见卖盘深度同步偏强。'};
+      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,
+      reason:flowSide==='long'?`主动买入占优，买盘深度同步偏强；6个10秒分桶中${directionalBuckets}个同向。`:`主动卖出占优，卖盘深度同步偏强；6个10秒分桶中${directionalBuckets}个同向。`};
   }
   return {version:'spot-order-flow-v1',state:'weak',direction:'neutral',source:snapshot.source,
-    asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,
-    reason:'主动成交或近价盘口没有形成一致方向，暂不确认买卖力量。'};
+    asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,
+    reason:`主动成交与盘口未形成持续一致方向（同向分桶${directionalBuckets}/6），暂不确认买卖力量。`};
 }
