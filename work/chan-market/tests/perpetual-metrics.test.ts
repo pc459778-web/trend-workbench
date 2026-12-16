@@ -93,7 +93,7 @@ test('OKX maps confirmed-candle-aligned contract taker flow, historical OI and f
       [String(t5),'1000','1','101000'],[String(t1),'900','0.9','90000'],[String(t6),'5000','5','500000'],
     ]}));
     if(url.includes('/public/funding-rate'))return new Response(JSON.stringify({code:'0',data:[
-      {instId:'BTC-USDT-SWAP',fundingRate:'0.0002',nextFundingTime:String(now+3600000)},
+      {instId:'BTC-USDT-SWAP',fundingRate:'0.0099',settFundingRate:'0.0002',settState:'processing',nextFundingTime:String(now+3600000)},
     ]}));
     throw new Error('unexpected endpoint '+url);
   },()=>now);
