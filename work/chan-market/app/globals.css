@@ -449,3 +449,20 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
   .sidebar > * { flex-shrink: 0; }
   .sidebar .watch-list { flex: 1 0 min(13rem, 26vh); }
 }
+
+
+/* Comprehensive evidence assessment */
+.comprehensive-assessment{margin:12px 0;padding:14px;min-width:0}
+.comprehensive-assessment .card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:650}
+.assessment-decision{font-size:20px;font-weight:750;margin:14px 0 10px}
+.assessment-long{color:var(--green)}.assessment-short{color:var(--red)}.assessment-wait{color:var(--muted)}.assessment-insufficient_data{color:var(--muted)}
+.assessment-scores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
+.assessment-scores>div{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px;gap:8px}
+.assessment-scores strong{font-size:20px;font-variant-numeric:tabular-nums}
+.assessment-group{margin-top:12px;font-size:12px;line-height:1.55}
+.assessment-group>b{display:block;margin-bottom:5px}
+.assessment-group ul{margin:4px 0 0;padding-left:18px;color:var(--muted)}
+.assessment-group li{margin:4px 0;overflow-wrap:anywhere}
+.assessment-group p,.assessment-foot{color:var(--muted);font-size:11px;line-height:1.5}
+.assessment-foot{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line)}
+.assessment-high{color:var(--red)}.assessment-medium{color:var(--orange)}.assessment-low{color:var(--green)}.assessment-unknown{color:var(--muted)}
