@@ -16,7 +16,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
-  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;rank:number;asOf:number;warnings:string[]}>>([]);
+  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
   const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
@@ -113,7 +113,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         const already=watchlist.some(item=>item.market==='crypto'&&item.symbol===row.symbol);
         return <article className="watch-candidate" key={row.symbol}>
           <div className="watch-candidate-top"><strong>#{row.rank} {row.symbol}</strong><span>{t('24h成交额','24h volume')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.quoteVolume24h)} USDT</span><span>{row.priceChangePct24h>=0?'+':''}{row.priceChangePct24h.toFixed(2)}%</span></div>
-          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{t('盘口价差','Spread')} {row.spreadBps.toFixed(1)} bps</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span></div>
+          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{t('盘口价差','Spread')} {row.spreadBps.toFixed(1)} bps</span><span>{t('买一名义额','Top bid')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.bidNotionalUsdt)} USDT</span><span>{t('卖一名义额','Top ask')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.askNotionalUsdt)} USDT</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span></div>
           <button type="button" className="perpetual-universe-add" disabled={already||!onAddInstrument} onClick={()=>addUniverseCandidate(row.symbol)}>{already?t('已添加','Added'):t('加入自选','Add to watchlist')}</button>
         </article>;
       })}</div>}
