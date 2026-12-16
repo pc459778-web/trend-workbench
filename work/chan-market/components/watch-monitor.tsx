@@ -16,13 +16,14 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
+  const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
   useEffect(()=>{
     if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
-    setCandidateRows({});setSnapshotRows({});setReplayRows({});
+    setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);
     const monitor=createWatchMonitor({watchlist:instruments,interval,perpetualVenue,
       onSnapshot:snapshot=>{
         callback.current?.(snapshot);
@@ -50,11 +51,25 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       setReplayRows(previous=>({...previous,[key]:{summary:summarizeShortTermReplays([]),groups:[],error:error instanceof Error?error.message:'Replay failed'}}));
     }
   }
+  function runBatchReplay(){
+    const eligible=instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`]);
+    const outcomes=[];
+    const errors:string[]=[];
+    for(const instrument of eligible){
+      const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
+      if(!snapshot)continue;
+      try{
+        const data={...snapshot.data,candles:snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250)};
+        outcomes.push(...runShortTermHistoricalReplay(data));
+      }catch(error){errors.push(`${instrument.symbol}: ${error instanceof Error?error.message:'Replay failed'}`);}
+    }
+    setBatchReplay({summary:summarizeShortTermReplays(outcomes),groups:groupShortTermReplays(outcomes),symbols:eligible.length,errors});
+  }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
     <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></header>
     <p className="watch-monitor-note">{t(`当前周期 ${interval}，监测前 ${instruments.length} 个自选（最多12个）。只提醒新变化，关闭窗口后停止。`,`Interval ${interval}; monitoring the first ${instruments.length} saved symbols (maximum 12). Alerts cover new changes only. Closing the window stops monitoring.`)}</p>
-    {(interval==='5m'||interval==='15m')&&<label className="watch-monitor-note">{t('合约数据源','Perpetual data source')} <select value={perpetualVenue} onChange={event=>setPerpetualVenue(event.target.value as 'binance'|'okx')}><option value="binance">Binance USDⓈ-M</option><option value="okx">OKX USDT-SWAP</option></select> <span>{perpetualVenue==='okx'?t('OKX当前OI为快照，主动买卖流缺失；证据覆盖度会降低。','OKX OI is snapshot-only and taker flow is unavailable; evidence coverage will be lower.'):t('Binance USDⓈ-M合约证据。','Binance USDⓈ-M derivatives evidence.')}</span></label>}
+    {(interval==='5m'||interval==='15m')&&<label className="watch-monitor-note">{t('合约数据源','Perpetual data source')} <select value={perpetualVenue} onChange={event=>setPerpetualVenue(event.target.value as 'binance'|'okx')}><option value="binance">Binance USDⓈ-M</option><option value="okx">OKX USDT-SWAP</option></select> <span>{perpetualVenue==='okx'?t('OKX使用历史主动成交量与OI；严格时间匹配失败时会降低证据覆盖度。','OKX uses historical taker flow and OI; evidence coverage is reduced when exact timestamp alignment fails.'):t('Binance USDⓈ-M合约证据。','Binance USDⓈ-M derivatives evidence.')}</span></label>}
     {!instruments.length?<p className="empty-watch">{t('先把标的加入自选，再开启监测。','Add instruments to the watchlist before starting.')}</p>:<div className="watch-monitor-table-wrap"><table className="watch-monitor-table"><thead><tr><th>{t('标的','Symbol')}</th><th>{t('行情状态','Feed state')}</th><th>{t('最近K线价格','Latest bar price')}</th><th>{t('最近检查','Last check')}</th></tr></thead><tbody>{instruments.map(instrument=>{
       const candidate=rows[`${instrument.market}:${instrument.symbol}`],row=candidate?.interval===interval?candidate:undefined;
       const state=!enabled?t('已停止','Stopped'):row?.state==='loading'?t('获取中','Fetching'):row?.state==='waiting'||!row?t('排队中','Queued'):row.health?(language==='zh'?row.health.label:row.health.labelEn):t('等待数据','Waiting');
@@ -72,6 +87,20 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     {(interval==='5m'||interval==='15m')&&<section className="watch-replay" aria-label={t('历史策略回放','Historical strategy replay')}>
       <header><h3>{t('历史策略回放','Historical strategy replay')}</h3><span>{t('最近250根已收盘K线 · 仅模拟研究','Latest 250 completed candles · research only')}</span></header>
       <p>{t('逐根重建历史候选，再观察后续12根K线。历史主动成交流、OI未回填，不会伪造这些证据。','Rebuilds candidates candle by candle and evaluates the next 12 bars. Historical taker flow and OI are not backfilled or fabricated.')}</p>
+      <div className="watch-replay-batch">
+        <button type="button" disabled={!enabled||!instruments.some(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&snapshotRows[`${instrument.market}:${instrument.symbol}`])} onClick={runBatchReplay}>{t('运行全部可用币种','Run all available symbols')}</button>
+        {batchReplay&&<div className="watch-replay-result">
+          <small>{t(`批量回放 ${batchReplay.symbols} 个币种`,`Batch replay across ${batchReplay.symbols} symbols`)}</small>
+          <span>{t('完整样本','Completed')} <b>{batchReplay.summary.completed}</b></span>
+          <span>{t('胜率','Win rate')} <b>{batchReplay.summary.winRatePct===null?'—':`${batchReplay.summary.winRatePct.toFixed(1)}%`}</b></span>
+          <span>{t('平均净R','Avg net R')} <b>{batchReplay.summary.averageNetR===null?'—':batchReplay.summary.averageNetR.toFixed(2)}</b></span>
+          <span>{t('盈亏因子','Profit factor')} <b>{batchReplay.summary.profitFactor===null?'—':batchReplay.summary.profitFactor.toFixed(2)}</b></span>
+          <span>{t('最大回撤R','Max drawdown R')} <b>{batchReplay.summary.maxDrawdownR.toFixed(2)}</b></span>
+          {batchReplay.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.symbol} · {group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足30笔','Fewer than 30 trades')}</small>)}
+          {batchReplay.errors.map(error=><small key={error}>{error}</small>)}
+          <small>{t('汇总数据仅代表当前捕获窗口，不能替代跨行情阶段的独立验证。','Summary covers only the currently captured windows and is not a substitute for independent out-of-sample validation.')}</small>
+        </div>}
+      </div>
       <div className="watch-replay-actions">{instruments.filter(i=>i.market==='crypto'&&i.symbol.endsWith('USDT')).map(instrument=>{
         const key=`${instrument.market}:${instrument.symbol}`,result=replayRows[key],ready=Boolean(snapshotRows[key]);
         return <article key={key}>
