@@ -10,7 +10,8 @@ import { scanShortTermCandidates, type SignalCandidate } from './short-term-cand
 import { analyzeShortTermEnergy, type EnergyCandle, type ShortTermEnergyResult } from './short-term-energy.ts';
 import type { PerpetualMetrics } from './perpetual-metrics.ts';
 
-export const MAX_WATCH_INSTRUMENTS=20;
+export const MAX_WATCH_INSTRUMENTS=100;
+export const MAX_DERIVATIVES_INSTRUMENTS=20;
 export const WATCH_POLL_MS=60000;
 export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
 export interface WatchRow {
@@ -34,12 +35,20 @@ export function selectWatchInstruments(watchlist:Instrument[]):Instrument[] {
     seen.add(key);return true;
   }).slice(0,MAX_WATCH_INSTRUMENTS);
 }
+
+/** Only the first 20 eligible USDT perpetuals receive the heavier derivatives API enrichment.
+ * All selected instruments still receive candle monitoring and short-term candidate scans. */
+export function selectDerivativeInstruments(instruments:Instrument[]):Instrument[] {
+  return instruments.filter(instrument=>instrument.market==='crypto'&&instrument.symbol.endsWith('USDT'))
+    .slice(0,MAX_DERIVATIVES_INSTRUMENTS);
+}
 /** Window-owned polling. Two workers share one queue; never more than two fetches
  * run concurrently, and a new round starts at least 60s AFTER the last settles.
  * The consumer owns journal baselines/deduplication; this layer emits snapshots,
  * never old-plan trigger events or permission prompts. */
 export function createWatchMonitor(options:WatchMonitorOptions) {
   const instruments=selectWatchInstruments(options.watchlist),interval=options.interval;
+  const derivativesKeys=new Set(selectDerivativeInstruments(instruments).map(instrument=>`${'${instrument.market}'}:${'${instrument.symbol}'}`));
   const fetcher=options.fetcher??((url,init)=>fetch(url,init)),now=options.now??Date.now;
   const perpetualVenue=options.perpetualVenue??'binance';
   const schedule=options.setTimer??setTimeout,cancel=options.clearTimer??clearTimeout;
@@ -74,7 +83,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
       let perpetual:PerpetualMetrics|undefined,energy:ShortTermEnergyResult|undefined;
       const shortCrypto=health.allowSignals&&instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&(interval==='5m'||interval==='15m');
-      if(shortCrypto){
+      if(shortCrypto&&derivativesKeys.has(key)){
         try{
           const response=await fetcher(`/api/perpetual-metrics?symbol=${encodeURIComponent(instrument.symbol)}&interval=${interval}&venue=${perpetualVenue}`,{signal:controller.signal});
           if(response.ok){
