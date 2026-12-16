@@ -5,7 +5,7 @@ import { useLanguage } from '@/lib/language';
 import { createWatchMonitor, selectWatchInstruments, selectDerivativeInstruments, type WatchRow, type WatchSnapshot } from '@/lib/watch-monitor';
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
-import type { SignalCandidate } from '@/lib/short-term-candidate-scan';
+import { rankShortTermCandidates, type SignalCandidate } from '@/lib/short-term-candidate-scan';
 import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
@@ -37,8 +37,8 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     });
     monitor.start();return()=>monitor.stop();
   },[enabled,instruments,interval,perpetualVenue]);
-  const candidates=instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[]).map(candidate=>({instrument,candidate})))
-    .sort((a,b)=>Number(b.candidate.status==='watch')-Number(a.candidate.status==='watch')||b.candidate.score-a.candidate.score||b.candidate.coveragePct-a.candidate.coveragePct||b.candidate.riskReward-a.candidate.riskReward);
+  const candidates=rankShortTermCandidates(instruments.flatMap(instrument=>(candidateRows[`${instrument.market}:${instrument.symbol}`]??[])),Date.now())
+    .map(candidate=>({instrument:instruments.find(item=>item.market==='crypto'&&item.symbol===candidate.symbol)!,candidate}));
   const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
   function runReplay(instrument:Instrument){
     const key=`${instrument.market}:${instrument.symbol}`,snapshot=snapshotRows[key];
@@ -110,7 +110,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       <header><h3>{t('短线候选信号','Short-term candidates')}</h3><span>{t('证据分，不代表胜率','Evidence score, not win probability')}</span></header>
       {!enabled?<p>{t('开启自选监测后生成候选信号。','Enable watchlist monitoring to generate candidates.')}</p>:!candidates.length?<p>{t('当前没有通过筛选的候选信号，或高周期数据尚不足。','No qualifying candidates yet, or higher-timeframe history is insufficient.')}</p>:<div className="watch-candidate-list">{candidates.map(({instrument,candidate},index)=><article className={`watch-candidate ${candidate.status}`} key={candidate.id}>
         <div className="watch-candidate-top"><strong>#{index+1} {instrument.symbol}</strong><span>{familyLabel(candidate.family)}</span><span className={candidate.side==='long'?'long':'short'}>{candidate.side==='long'?t('偏多','Long'):t('偏空','Short')}</span><span>{candidate.status==='watch'?t('观察候选','Watch'):t('已过滤','Filtered')}</span></div>
-        <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('证据分','Evidence')} {candidate.score} / {candidate.coveragePct}%</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('最近结算费率','Last settled funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}</div>
+        <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('证据分','Evidence')} {candidate.score} / {candidate.coveragePct}%</span><span>{t('优先级指数','Priority index')} {candidate.priorityScore}/100 · {candidate.freshness==='fresh'?t('新鲜','Fresh'):t('过期','Stale')}</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('最近结算费率','Last settled funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}</div>
         <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
       </article>)}</div>}
     </section>}
