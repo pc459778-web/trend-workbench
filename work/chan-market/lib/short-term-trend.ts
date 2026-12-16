@@ -1,7 +1,8 @@
 import type { Candle } from './market-types.ts';
 import { evaluateMarketRegime } from './market-regime.ts';
+import { evaluateMarketEnergy } from './market-energy.ts';
 
-export const SHORT_TERM_TREND_DEFAULTS = Object.freeze({
+const MARKET_ENERGY_MIN_BARS = 20;\n\nexport const SHORT_TERM_TREND_DEFAULTS = Object.freeze({
   contextBars: 40,
   momentumBars: 26,
   triggerLookback: 3,
@@ -21,7 +22,7 @@ export type ShortTermTrendResult = {
   context1h: 'long' | 'short' | 'neutral' | 'unavailable';
   momentum15m: 'long' | 'short' | 'neutral' | 'unavailable';
   trigger5m: 'long' | 'short' | 'neutral' | 'unavailable';
-  volumeRatio15m: number | null;
+  volumeRatio15m: number | null;\n  energy15m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';\n  energy5m: 'supportive' | 'opposing' | 'weak' | 'exhaustion' | 'unavailable';
   entryReference: number | null;
   invalidationReference: number | null;
 };
@@ -59,7 +60,7 @@ function unavailable(asOf: number, reason: string): ShortTermTrendResult {
   return {
     version: 'mtf-momentum-v1', status: 'unavailable', direction: 'neutral', asOf, reason,
     context4h: 'unavailable', context1h: 'unavailable', momentum15m: 'unavailable',
-    trigger5m: 'unavailable', volumeRatio15m: null, entryReference: null,
+    trigger5m: 'unavailable', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable', entryReference: null,
     invalidationReference: null,
   };
 }
@@ -87,7 +88,7 @@ export function evaluateShortTermTrend(input: {
   const needContext = SHORT_TERM_TREND_DEFAULTS.contextBars;
   const needMomentum = SHORT_TERM_TREND_DEFAULTS.momentumBars;
   if (four.length < needContext || one.length < needContext ||
-      fifteen.length < needMomentum || five.length < SHORT_TERM_TREND_DEFAULTS.triggerLookback + 1) {
+      fifteen.length < needMomentum || five.length < MARKET_ENERGY_MIN_BARS) {
     return unavailable(asOf, '历史样本不足：4h/1h至少40根，15m至少26根，5m至少4根已收盘K线。');
   }
 
@@ -98,7 +99,7 @@ export function evaluateShortTermTrend(input: {
   const result: ShortTermTrendResult = {
     version: 'mtf-momentum-v1', status: 'waiting', direction: 'neutral', asOf,
     reason: '', context4h: direction4, context1h: direction1,
-    momentum15m: 'neutral', trigger5m: 'neutral', volumeRatio15m: null,
+    momentum15m: 'neutral', trigger5m: 'neutral', volumeRatio15m: null, energy15m: 'unavailable', energy5m: 'unavailable',
     entryReference: null, invalidationReference: null,
   };
   if (context4.status !== 'ready' || context1.status !== 'ready') {
@@ -118,7 +119,7 @@ export function evaluateShortTermTrend(input: {
     return result;
   }
 
-  const closes = fifteen.map(bar => bar.close);
+  const energy15 = evaluateMarketEnergy({ candles: fifteen, asOf, intervalSeconds: 900, expectedDirection: direction4 });\n  result.energy15m = energy15.state;\n  if (energy15.state !== 'supportive') {\n    result.reason = `15m行情能量未支持${direction4 === 'long' ? '多' : '空'}头趋势：${energy15.reason}`;\n    return result;\n  }\n\n  const closes = fifteen.map(bar => bar.close);
   const fast = ema(closes, SHORT_TERM_TREND_DEFAULTS.emaFast);
   const slow = ema(closes, SHORT_TERM_TREND_DEFAULTS.emaSlow);
   const latest = fifteen.at(-1)!;
@@ -151,12 +152,12 @@ export function evaluateShortTermTrend(input: {
     return result;
   }
 
-  result.status = 'confirmed';
+  const energy5 = evaluateMarketEnergy({ candles: five, asOf, intervalSeconds: 300, expectedDirection: direction4 });\n  result.energy5m = energy5.state;\n  if (energy5.state !== 'supportive') {\n    result.reason = `5m突破缺少同向行情能量确认：${energy5.reason}`;\n    return result;\n  }\n\n  result.status = 'confirmed';
   result.direction = direction4;
   result.entryReference = triggerBar.close;
   result.invalidationReference = direction4 === 'long'
     ? Math.min(...fifteen.slice(-5).map(bar => bar.low))
     : Math.max(...fifteen.slice(-5).map(bar => bar.high));
-  result.reason = '4h与1h趋势同向，15m动量及成交量达标，5m收盘突破确认。该结果是观察信号，不是胜率或下单指令。';
+  result.reason = '4h与1h趋势同向，15m动量与行情能量支持，5m收盘突破及能量确认。该结果是观察信号，不是胜率或下单指令。';
   return result;
 }
