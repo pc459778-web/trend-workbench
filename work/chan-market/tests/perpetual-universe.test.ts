@@ -124,3 +124,15 @@ test('cached universe scan coalesces concurrent requests and does not cache fail
 test('cached universe scanner rejects invalid cache TTL',()=>{
  assert.throws(()=>createCachedPerpetualUniverseScanner(undefined,0),/缓存时长无效/);
 });
+
+test('universe scan skips invalid duplicate ticker rows and keeps the first valid row',async()=>{
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:[
+  {symbol:'XRPUSDT',quoteVolume:'NaN',priceChangePercent:'1',count:10000,closeTime:123456},
+  {symbol:'XRPUSDT',quoteVolume:'25000000',priceChangePercent:'2',count:12000,closeTime:123456},
+  {symbol:'XRPUSDT',quoteVolume:'99000000',priceChangePercent:'3',count:15000,closeTime:123456}
+ ]),()=>123456);
+ const rows=await scan();
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].symbol,'XRPUSDT');
+ assert.equal(rows[0].quoteVolume24h,25000000);
+});
