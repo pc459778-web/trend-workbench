@@ -1,8 +1,8 @@
 import type {SpotFlowDivergenceCandidate,SpotFlowDivergenceRow} from './spot-flow-divergence.ts';
 export type SpotForwardHorizon=60|180|300;
-export interface SpotForwardOutcome {
+export interface SpotForwardRegimeOutcome {regime:'trend_up'|'trend_down'|'range'|'high_volatility'|'unknown';eligible:number;positive:number;meanReturnPct:number|null;meanNetReturnPct:number|null}\nexport interface SpotForwardOutcome {
  horizonSeconds:SpotForwardHorizon;eligible:number;pending:number;positive:number;
- meanReturnPct:number|null;meanNetReturnPct:number|null;roundTripCostBps:number|null;meanMfePct:number|null;meanMaePct:number|null;
+ meanReturnPct:number|null;meanNetReturnPct:number|null;roundTripCostBps:number|null;meanMfePct:number|null;meanMaePct:number|null;regimeBreakdown:SpotForwardRegimeOutcome[];
 }
 export interface SpotForwardOutcomeAssessment {
  state:'ready'|'insufficient'|'unavailable';events:number;
@@ -22,7 +22,7 @@ export function evaluateSpotFlowForwardOutcomes(
 ):SpotForwardOutcomeAssessment {
  const maxGap=options.maxGapSeconds??15,dedupe=options.dedupeSeconds??60,minSamples=options.minSamplesForSummary??30;
  const empty=(state:SpotForwardOutcomeAssessment['state'],reason:string):SpotForwardOutcomeAssessment=>({
-  state,events:0,minimumSampleCount:minSamples,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanNetReturnPct:null,roundTripCostBps:null,meanMfePct:null,meanMaePct:null})),reason
+  state,events:0,minimumSampleCount:minSamples,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanNetReturnPct:null,roundTripCostBps:null,meanMfePct:null,meanMaePct:null,regimeBreakdown:[]})),reason
  });
  const costs=options.costs;
  const validCosts=costs===undefined||(finite(costs.feeBpsPerSide)&&costs.feeBpsPerSide>=0&&finite(costs.spreadBps)&&costs.spreadBps>=0&&finite(costs.slippageBpsPerSide)&&costs.slippageBpsPerSide>=0);
@@ -50,7 +50,7 @@ export function evaluateSpotFlowForwardOutcomes(
  }
  if(!unique.length)return empty('insufficient','没有可供前向验证的背离候选。');
  const results=HORIZONS.map(horizonSeconds=>{
-  const returns:number[]=[],mfes:number[]=[],maes:number[]=[];let pending=0;
+  const returns:number[]=[],mfes:number[]=[],maes:number[]=[];let pending=0;\n  const byRegime=new Map<SpotForwardRegimeOutcome['regime'],number[]>([['trend_up',[]],['trend_down',[]],['range',[]],['high_volatility',[]],['unknown',[]]]);
   for(const event of unique){
    const start=rows.findIndex(r=>r.asOf===event.asOf);
    if(start<0||Math.abs(rows[start].lastTrade!.price-event.price)>Math.max(1e-8,event.price*1e-8)){pending++;continue;}
@@ -66,7 +66,7 @@ export function evaluateSpotFlowForwardOutcomes(
    const terminal=(rows[end].lastTrade!.price/entry-1)*100*sign;
    const favorable=(event.direction==='bullish'?Math.max(...segment):entry-Math.min(...segment))/entry*100;
    const adverse=(event.direction==='bullish'?entry-Math.min(...segment):Math.max(...segment)-entry)/entry*100;
-   returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));
+   returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));\n   const regime=event.regime??'unknown';byRegime.get(regime)?.push(terminal);
   }
   const mean=(v:number[])=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
   const summaryReady=returns.length>=minSamples;
