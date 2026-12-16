@@ -2,6 +2,8 @@
 """Offline unit tests for the Android live-feed diagnostic helpers."""
 import importlib.util
 import unittest
+import time
+from unittest.mock import patch
 from pathlib import Path
 
 helper_path = Path(__file__).with_name("check-termux-feed.py")
@@ -87,6 +89,32 @@ class AuditSeriesTests(unittest.TestCase):
         self.assertTrue(result["unique_timestamps"])
         self.assertEqual(result["off_interval_grid"], 0)
         self.assertEqual(result["missing_slots_between_rows"], 0)
+
+
+    def test_rejects_non_object_candle_response(self):
+        with patch.object(module, "get_json", return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, "Malformed candle response"):
+                module.check_candles("http://127.0.0.1:43127", "BTCUSDT")
+
+    def test_rejects_non_object_derivatives_response(self):
+        with patch.object(module, "get_json", return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, "Malformed derivatives response"):
+                module.check_metrics("http://127.0.0.1:43127", "Binance USDⓈ-M", "")
+
+    def test_rejects_non_list_provider_warnings(self):
+        payload = {
+            "symbol": "BTCUSDT",
+            "interval": "5m",
+            "venue": "Binance USDⓈ-M",
+            "status": "partial",
+            "flow": [],
+            "openInterest": [],
+            "asOf": time.time() * 1000,
+            "warnings": None,
+        }
+        with patch.object(module, "get_json", return_value=payload):
+            with self.assertRaisesRegex(RuntimeError, "Malformed provider warnings"):
+                module.check_metrics("http://127.0.0.1:43127", "Binance USDⓈ-M", "")
 
 
 if __name__ == "__main__":
