@@ -467,3 +467,17 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 .assessment-group p,.assessment-foot{color:var(--secondary);font-size:12px;line-height:1.7}
 .assessment-foot{margin:13px 0 0;padding-top:10px;border-top:1px solid var(--border)}
 .assessment-high{color:var(--red)}.assessment-medium{color:var(--orange)}.assessment-low{color:var(--green)}.assessment-unknown{color:var(--muted)}
+
+
+/* Live OHLCV energy diagnostics */
+.energy-panel{padding:15px;margin:0 0 12px;min-width:0}
+.energy-panel .card-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;font-weight:650}
+.energy-panel .card-top small{font-size:12px;color:var(--secondary);font-weight:400}
+.energy-pattern{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:13px 0;padding:10px 11px;background:var(--muted);border-radius:7px}
+.energy-pattern span,.energy-metrics span{font-size:12px;color:var(--secondary)}
+.energy-pattern strong{font-size:14px;color:var(--foreground)}
+.energy-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.energy-metrics>div{display:flex;justify-content:space-between;gap:7px;padding:8px 9px;border:1px solid var(--border);border-radius:6px;min-width:0}
+.energy-metrics b{font-size:13px;font-variant-numeric:tabular-nums;color:var(--foreground)}
+.energy-reason{font-size:13px;line-height:1.65;color:var(--secondary);margin:12px 0 5px}
+.energy-panel .micro-copy{font-size:11px;line-height:1.5;color:var(--muted-foreground);margin:7px 0 0}
