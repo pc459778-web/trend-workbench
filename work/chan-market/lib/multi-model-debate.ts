@@ -230,6 +230,6 @@ export function adjudicateDebate(input: {
     validIndependentReports: checkedReports.valid.length,
     validChallenges: checkedChallenges.valid.length,
     consensus,
-    rationale: [input.proposal.rationale, ...input.proposal.unresolvedConflicts],
+    rationale: [input.proposal.rationale, ...(Array.isArray(input.proposal.unresolvedConflicts) ? input.proposal.unresolvedConflicts.filter(nonEmpty) : [])],
   };
 }
