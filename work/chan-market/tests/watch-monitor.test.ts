@@ -82,3 +82,17 @@ test('complete 800-bar watch history supplies real same-source higher evidence w
   assert.ok((snapshots[0].analysis.confluence?.higher.bars??0)>=35);
   assert.deepEqual(snapshots[0].analysis.tradePlans,[]);
 });
+
+test('a confirmed crypto candle gap blocks the watch snapshot instead of allowing a signal',async()=>{
+  const schedule=clock(),snapshots:WatchSnapshot[]=[],states:WatchRow[]=[];
+  const feed=await response('T0USDT').json() as MarketData;
+  // Create a missing one-minute candle between two completed bars.
+  feed.candles[20].time+=60;
+  const monitor=createWatchMonitor({watchlist:[instrument(0)],interval:'1m',now:()=>now,...schedule,
+    onSnapshot:s=>snapshots.push(s),onStatus:r=>states.push(r),
+    fetcher:async()=>new Response(JSON.stringify(feed))});
+  monitor.start();await flush();monitor.stop();
+  assert.equal(snapshots.length,0);
+  assert.equal(states.at(-1)?.state,'error');
+  assert.match(states.at(-1)?.error||'',/K线历史存在缺口/);
+});
