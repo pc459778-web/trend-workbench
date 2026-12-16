@@ -12,7 +12,8 @@ export function parsePerpetualApiRequest(pathname:string,params:URLSearchParams)
  if(!validInstrument)return fail('永续合约代码格式无效。');
  const limitValue=params.get('limit'),limit=limitValue===null?100:Number(limitValue);
  const maximum=kind==='open-interest'?(venue==='Binance'?500:100):(venue==='Binance'?1000:400);
- if(!Number.isSafeInteger(limit)||limit<1||limit>maximum)return fail('永续行情请求数量超出允许范围。');
+ const minimum=kind==='open-interest'?2:1;
+ if(!Number.isSafeInteger(limit)||limit<minimum||limit>maximum)return fail('永续行情请求数量超出允许范围。');
  if(kind==='funding-history')return {request:{kind,venue,instrumentId,limit},error:null};
  const period=params.get('period')||'5m';
  const periods=venue==='Binance'?['5m','15m','30m','1h','2h','4h']:['5m','15m','30m','1H','2H','4H'];
