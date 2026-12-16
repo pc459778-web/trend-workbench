@@ -6,7 +6,7 @@ import { createWatchMonitor, selectWatchInstruments, type WatchRow, type WatchSn
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import type { SignalCandidate } from '@/lib/short-term-candidate-scan';
-import { runShortTermHistoricalReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup } from '@/lib/short-term-replay';
+import { runShortTermHistoricalReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
   watchlist:Instrument[];interval:Interval;enabled?:boolean;
@@ -61,7 +61,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       if(!snapshot)continue;
       try{
         const closedCandles=snapshot.data.candles.filter(bar=>bar.closed===true).slice(-250);
-        if(closedCandles.length<42){insufficientHistory.push(instrument.symbol);continue;}
+        if(closedCandles.length<MIN_SHORT_TERM_REPLAY_BARS){insufficientHistory.push(instrument.symbol);continue;}
         const data={...snapshot.data,candles:closedCandles};
         outcomes.push(...runShortTermHistoricalReplay(data));
         replayedSymbols++;
@@ -103,7 +103,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
           <span>{t('盈亏因子','Profit factor')} <b>{batchReplay.summary.profitFactor===null?'—':batchReplay.summary.profitFactor.toFixed(2)}</b></span>
           <span>{t('最高分组回撤R','Highest group drawdown R')} <b>{batchReplay.maxGroupDrawdownR===null?'—':batchReplay.maxGroupDrawdownR.toFixed(2)}</b></span>
           {batchReplay.groups.map(group=><small key={`${group.family}:${group.symbol}:${group.interval}`}>{group.symbol} · {group.family} · {group.completed} {t('笔','trades')} · {group.eligibleForRanking?t(`排名 ${group.rank}`,`Rank ${group.rank}`):t('样本不足30笔','Fewer than 30 trades')}</small>)}
-          {batchReplay.insufficientHistory.length>0&&<small>{t('历史不足42根K线，未回放：','Fewer than 42 completed candles; skipped: ')}{batchReplay.insufficientHistory.join(', ')}</small>}{batchReplay.errors.map(error=><small key={error}>{error}</small>)}
+          {batchReplay.insufficientHistory.length>0&&<small>{t(`历史不足${MIN_SHORT_TERM_REPLAY_BARS}根K线，未回放：`,`Fewer than ${MIN_SHORT_TERM_REPLAY_BARS} completed candles; skipped: `)}{batchReplay.insufficientHistory.join(', ')}</small>}{batchReplay.errors.map(error=><small key={error}>{error}</small>)}
           <small>{t('汇总数据仅代表当前捕获窗口，不能替代跨行情阶段的独立验证。','Summary covers only the currently captured windows and is not a substitute for independent out-of-sample validation.')}</small>
         </div>}
       </div>
