@@ -459,10 +459,11 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 .assessment-scores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 14px}
 .assessment-scores>div{display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px;gap:8px}
 .assessment-scores strong{font-size:20px;font-variant-numeric:tabular-nums}
-.assessment-group{margin-top:12px;font-size:12px;line-height:1.55}
-.assessment-group>b{display:block;margin-bottom:5px}
-.assessment-group ul{margin:4px 0 0;padding-left:18px;color:var(--muted)}
-.assessment-group li{margin:4px 0;overflow-wrap:anywhere}
-.assessment-group p,.assessment-foot{color:var(--muted);font-size:11px;line-height:1.5}
-.assessment-foot{margin:12px 0 0;padding-top:9px;border-top:1px solid var(--line)}
+.assessment-wait,.assessment-insufficient_data{color:var(--foreground)}
+.assessment-group{margin-top:14px;font-size:14px;line-height:1.75;color:var(--foreground)}
+.assessment-group>b{display:block;margin-bottom:6px;color:var(--foreground);font-size:14px;font-weight:650}
+.assessment-group ul{margin:5px 0 0;padding-left:19px;color:var(--secondary)}
+.assessment-group li{margin:6px 0;overflow-wrap:anywhere;color:var(--secondary)}
+.assessment-group p,.assessment-foot{color:var(--secondary);font-size:12px;line-height:1.7}
+.assessment-foot{margin:13px 0 0;padding-top:10px;border-top:1px solid var(--border)}
 .assessment-high{color:var(--red)}.assessment-medium{color:var(--orange)}.assessment-low{color:var(--green)}.assessment-unknown{color:var(--muted)}
