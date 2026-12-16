@@ -83,3 +83,18 @@ test('successful notification is persisted before the next symbol is evaluated',
   ]);
   assert.deepEqual(results.map(x=>x.status),['pushed','pushed']);
 });
+
+test('explicit negative delivery acknowledgements are not marked or persisted',async()=>{
+  const sent=new Set<string>();let persists=0;
+  const results=await runCryptoMonitor({
+    symbols:['BTCUSDT','ETHUSDT'],sent,topic:'topic-name-123456',
+    evaluate:async symbol=>candidate(symbol),
+    send:async(_topic,item)=>item.id==='BTCUSDT'?{ok:false,status:503}:{ok:true,status:200},
+    persist:async()=>{persists++;}
+  });
+  assert.equal(results[0].status,'paused');
+  assert.equal(results[1].status,'pushed');
+  assert.equal(sent.has('BTCUSDT'),false);
+  assert.equal(sent.has('ETHUSDT'),true);
+  assert.equal(persists,1);
+});
