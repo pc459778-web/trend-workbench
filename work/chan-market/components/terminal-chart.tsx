@@ -316,8 +316,8 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
               disabled={forecast?forecast[side].status!=='ready':!availablePlans.some(p=>p.side===side)}>{side==='long'?t('做多','Long'):t('做空','Short')}</button>;
           })}
         </div>}
-        <button type="button" className={indicatorPanel==='rsi'?'active':''} aria-pressed={indicatorPanel==='rsi'} title={t('显示RSI副图','Show RSI panel')} onClick={()=>setIndicatorPanel('rsi')}>RSI</button>
-        <button type="button" className={indicatorPanel==='macd'?'active':''} aria-pressed={indicatorPanel==='macd'} title={t('显示MACD副图','Show MACD panel')} onClick={()=>setIndicatorPanel('macd')}>MACD</button>
+        <button type="button" className={`indicator-toggle ${indicatorPanel==='rsi'?'active':''}`} aria-pressed={indicatorPanel==='rsi'} title={t('显示RSI副图','Show RSI panel')} onClick={()=>setIndicatorPanel('rsi')}>RSI</button>
+        <button type="button" className={`indicator-toggle ${indicatorPanel==='macd'?'active':''}`} aria-pressed={indicatorPanel==='macd'} title={t('显示MACD副图','Show MACD panel')} onClick={()=>setIndicatorPanel('macd')}>MACD</button>
         <button type="button" aria-label={t('缩小图表','Zoom out')} title={t('缩小图表','Zoom out')} onClick={()=>zoomBy(1/1.25)}><Minus size={15}/></button>
         <button type="button" aria-label={t('放大图表','Zoom in')} title={t('放大图表','Zoom in')} onClick={()=>zoomBy(1.25)}><Plus size={15}/></button>
         <button type="button" title={t('回到最新','Latest')} aria-label={t('图表回到最新','Return chart to latest')} onClick={()=>{setAnchor(null);setZoom(1);}}><ScanLine size={15}/></button>
