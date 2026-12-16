@@ -6,7 +6,7 @@ import { availableForecastCandles, marketSnapshotCutoff } from '../lib/forecast.
 import { getFeedHealth } from '../lib/feed-health.ts';
 import { latestHistoryGap } from '../lib/history-gaps.ts';
 import { sendPhonePush } from '../lib/push-notifications.ts';
-import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, deliverMonitorNotification, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward, parseMonitorSymbols, isRecentClosedCandle } from '../lib/crypto-monitor-rules.ts';
 
 const symbols=parseMonitorSymbols(process.env.WATCH_SYMBOLS);
 const interval='1h',higherInterval='4h',now=Date.now(),client=createCryptoClient();
@@ -60,6 +60,7 @@ for(const symbol of symbols){
     const latestClosed=latestTwoClosedCandles(snapshot.candles);
     if(!latestClosed)throw new Error('已收盘K线不足');
     const [prior,last]=latestClosed;
+    if(!isRecentClosedCandle({candleOpenTime:last.time,nowMs:now,intervalMs:3_600_000,maxDelayMs:10*60_000}))throw new Error('确认K线已过期，禁止补发旧信号');
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')throw new Error('当前方向没有有效进场条件');
     if(!isConfirmedCloseTrigger({direction:forecast.direction,priorClose:prior.close,lastClose:last.close,triggerPrice:side.triggerPrice,zoneLow:side.zoneLow,zoneHigh:side.zoneHigh}))throw new Error('尚未出现收盘确认进场信号');
