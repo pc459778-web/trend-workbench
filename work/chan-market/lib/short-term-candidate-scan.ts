@@ -1,5 +1,6 @@
 import type { Candle, Interval } from './market-types.ts';
 import type { ShortTermEnergyResult } from './short-term-energy.ts';
+import { detectSupportResistance } from './support-resistance.ts';
 
 export type SignalFamily = 'momentum-burst' | 'trend-pullback' | 'breakout-retest';
 export interface HigherTimeframeInput { interval: Interval; candles: Candle[] }
@@ -25,6 +26,9 @@ export interface SignalCandidate {
   invalidationPrice: number;
   targetPrice: number;
   riskReward: number;
+  nearestSupport?: { low:number; high:number; touches:number; distancePct:number } | null;
+  nearestResistance?: { low:number; high:number; touches:number; distancePct:number } | null;
+  roomToOpposingZoneR?: number | null;
   takerImbalance?: number | null;
   oiChangePct?: number | null;
   fundingRate?: number | null;
@@ -95,6 +99,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
   const longAligned=known.length>0&&known.every(x=>x.direction==='up');
   const shortAligned=known.length>0&&known.every(x=>x.direction==='down');
   const energy=input.energy?.status==='ready'?input.energy:undefined;
+  const levels=detectSupportResistance(bars);
   const flowLong=energy?.takerImbalance!=null&&energy.takerImbalance>0.05;
   const flowShort=energy?.takerImbalance!=null&&energy.takerImbalance< -0.05;
   const flowKnown=energy?.takerImbalance!=null;
@@ -122,10 +127,20 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const triggerPrice=last.close;
     const risk=Math.abs(triggerPrice-invalidationPrice);
     if(!risk||!Number.isFinite(risk))return;
-    const targetPrice=side==='long'?triggerPrice+Math.max(risk*1.5,atrValue):triggerPrice-Math.max(risk*1.5,atrValue);
+    const rawTarget=side==='long'?triggerPrice+Math.max(risk*1.5,atrValue):triggerPrice-Math.max(risk*1.5,atrValue);
+    const opposingZone=side==='long'?levels?.resistance:levels?.support;
+    const zoneRoom=opposingZone?(side==='long'?opposingZone.low-triggerPrice:triggerPrice-opposingZone.high):null;
+    const roomToOpposingZoneR=zoneRoom===null?null:zoneRoom/risk;
+    const targetPrice=opposingZone&&zoneRoom!==null&&zoneRoom>0
+      ?(side==='long'?Math.min(rawTarget,opposingZone.low):Math.max(rawTarget,opposingZone.high)):rawTarget;
     const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
+    const zoneRoomAdequate=roomToOpposingZoneR===null||roomToOpposingZoneR>=1.5;
+    if(opposingZone)components.push({value:zoneRoomAdequate?1:0.25,weight:15});
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
+    if(!levels)warnings.push('支撑压力样本不足；未将缺失结构当作无阻力空间。');
+    else if(!opposingZone)warnings.push(side==='long'?'未识别到上方多次确认的压力区域。':'未识别到下方多次确认的支撑区域。');
+    else if(!zoneRoomAdequate)warnings.push(`前方${side==='long'?'压力':'支撑'}区域距离仅${roomToOpposingZoneR!.toFixed(2)}R，空间不足，候选已过滤。');
     if(energyOpposes)warnings.push('5/15分钟综合能量方向与候选方向相反；候选已过滤。');
     if(energy&&energy.direction==='mixed')warnings.push('短周期能量方向混合，趋势确认不足。');
     if(energyMoveSpike)warnings.push(`短周期5根K线价格变化超过${energyMoveLimit}%；疑似异常波动，候选已过滤。`);
@@ -139,7 +154,10 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
     const minRR=input.minRiskReward??1.5;
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||riskReward+1e-9<minRR?'filtered':'watch'});
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,
+      nearestSupport:levels?.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100}:null,
+      nearestResistance:levels?.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100}:null,
+      roomToOpposingZoneR,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||!zoneRoomAdequate||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
