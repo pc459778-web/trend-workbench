@@ -156,12 +156,16 @@ test('stale perpetual metrics are ignored instead of contributing old funding or
 });
 
 
-test('watch monitor accepts explicitly selected OKX attribution while keeping unavailable flow and OI out of scoring',async()=>{
+test('watch monitor consumes aligned OKX contract taker flow and historical OI evidence',async()=>{
   const snapshots:WatchSnapshot[]=[];
-  const data=feed();
-  const metrics={symbol:'BTCUSDT',venue:'OKX USDT-SWAP',interval:'5m',status:'partial',asOf:now,
-    flow:[],openInterest:[],fundingRate:0.0002,nextFundingTime:now+3600000,
-    warnings:['OKX OI history unavailable','OKX taker flow unavailable']};
+  const data=feed(),closed=data.candles.filter(bar=>bar.closed===true);
+  const metrics={symbol:'BTCUSDT',venue:'OKX USDT-SWAP',interval:'5m',status:'ready',asOf:now,
+    flow:closed.slice(-5).map((bar,i)=>({time:bar.time,takerBuyBase:70+i,takerSellBase:30})),
+    openInterest:[
+      {time:closed.at(-6)!.time,openInterestUsd:1_000_000,timestampBasis:'candle_open'},
+      {time:closed.at(-1)!.time,openInterestUsd:1_020_000,timestampBasis:'candle_open'},
+    ],
+    fundingRate:0.0002,nextFundingTime:now+3600000,warnings:[]};
   const urls:string[]=[];
   const monitor=createWatchMonitor({watchlist:[instrument],interval:'5m',perpetualVenue:'okx',now:()=>now,onSnapshot:s=>snapshots.push(s),
     fetcher:async url=>{urls.push(url);return url.startsWith('/api/perpetual-metrics')?new Response(JSON.stringify(metrics)):new Response(JSON.stringify(data));}});
@@ -171,7 +175,8 @@ test('watch monitor accepts explicitly selected OKX attribution while keeping un
   assert.equal(snapshots.length,1);
   assert.ok(urls.some(url=>url.includes('venue=okx')));
   assert.equal(snapshots[0].perpetual?.venue,'OKX USDT-SWAP');
-  assert.equal(snapshots[0].energy?.takerImbalance,null);
-  assert.equal(snapshots[0].energy?.oiAligned,false);
-  assert.ok((snapshots[0].energy?.coveragePct??100)<100);
+  assert.ok(snapshots[0].energy?.takerImbalance!==null);
+  assert.equal(snapshots[0].energy?.oiAligned,true);
+  assert.equal(snapshots[0].energy?.oiChangePct,2);
+  assert.equal(snapshots[0].energy?.coveragePct,100);
 });
