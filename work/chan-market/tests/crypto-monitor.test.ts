@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -49,4 +49,11 @@ test('notification identity changes with venue, direction, candle or setup',()=>
   assert.notEqual(cryptoMonitorNotificationId({...base,direction:'short'}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,candleTime:200}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,setupId:'b'}),id);
+});
+
+test('forming candles are excluded from the two-candle confirmation pair',()=>{
+  const candles=[{time:1,close:10,closed:true},{time:2,close:11,closed:true},{time:3,close:99,closed:false}];
+  assert.deepEqual(latestTwoClosedCandles(candles),[candles[0],candles[1]]);
+  assert.equal(latestTwoClosedCandles([{time:1,closed:false},{time:2,closed:false}]),null);
+  assert.deepEqual(latestTwoClosedCandles([{time:1},{time:2}]),[{time:1},{time:2}]);
 });
