@@ -114,7 +114,7 @@ test('historical replay has no live quote status even if an observed price is su
 
 test('a single directional source cannot produce a scored market decision',()=>{
   const bars=candles(100), analysis=prepared(bars);
-  analysis.confluence=null;
+  delete analysis.confluence;
   const result=buildComprehensiveAssessment({analysis,candles:bars,market:'crypto',interval:'1h'});
   assert.equal(result.decision,'INSUFFICIENT_DATA');
   assert.equal(result.bullScore,null);
