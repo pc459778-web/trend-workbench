@@ -5,7 +5,7 @@ function windowStats(rows:readonly SpotFlowDivergenceRow[],start:number,end:numb
  const sample=rows.filter(row=>row.asOf>start&&row.asOf<=end);
  if(sample.length<minPoints||sample[0].asOf>start+10||sample.at(-1)!.asOf<end-10)return null;
  for(let i=1;i<sample.length;i++)if(sample[i].asOf-sample[i-1].asOf>maxGap)return null;
- const prices=sample.map(row=>row.lastTrade?.price);
+ const prices:number[]=sample.map(row=>row.lastTrade!.price);
  if(prices.some(price=>!finite(price)||price<=0))return null;
  const first=prices[0]!,last=prices.at(-1)!;
  const path=prices.slice(1).reduce((sum,price,i)=>sum+Math.abs(price-prices[i]),0);
