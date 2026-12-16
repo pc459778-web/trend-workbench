@@ -73,13 +73,13 @@ export function replayShortTermCandidate(
       : !(candidate.invalidationPrice>candidate.triggerPrice&&candidate.triggerPrice>candidate.targetPrice)))
     throw new Error('Frozen candidate risk geometry is invalid.');
   const future = bars.slice(signalIndex+1,signalIndex+13);
-  if (future.length !== 12 || future.some(b=>b.time+seconds>capturedAt))
-    return result('insufficient-window','信号后不足12根已收盘K线；不纳入完成结果。',{barsObserved:future.length});
   for(let i=0;i<future.length;i++) {
     const expected=signal.time+(i+1)*seconds;
     if(future[i].time!==expected)
       return result('data-gap','12根前瞻窗口存在缺失K线，无法可靠归因。',{barsObserved:i});
   }
+  if (future.length !== 12 || future.some(b=>b.time+seconds>capturedAt))
+    return result('insufficient-window','信号后不足12根已收盘K线；不纳入完成结果。',{barsObserved:future.length});
   const sign=candidate.side==='long'?1:-1;
   const slip=costs.slippageBps/10000,fee=costs.feeBps/10000;
   const rawEntry=future[0].open,entry=rawEntry*(1+sign*slip);
