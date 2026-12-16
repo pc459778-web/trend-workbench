@@ -49,7 +49,7 @@ test('universe scan rejects malformed thresholds and malformed exchange payloads
  await assert.rejects(()=>broken(),/格式异常/);
 });
 test('universe scan rejects invalid ticker metrics and does not duplicate symbols',async()=>{
- const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:[
+ const scan=createBinancePerpetualUniverseScanner(async url=>response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books.map(row=>({...row,time:1})):[
   {symbol:'BTCUSDT',quoteVolume:'NaN',priceChangePercent:'1',count:10000,closeTime:1},
   {symbol:'ETHUSDT',quoteVolume:'20000000',priceChangePercent:'bad',count:10000,closeTime:1},
   {symbol:'XRPUSDT',quoteVolume:'20000000',priceChangePercent:'1',count:10000,closeTime:1},
