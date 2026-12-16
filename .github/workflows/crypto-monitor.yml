@@ -9,6 +9,11 @@ on:
         required: false
         type: boolean
         default: false
+      initialize_state:
+        description: '仅在没有恢复到任何去重缓存时，明确批准初始化空状态'
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -24,6 +29,7 @@ jobs:
         with:
           node-version: '24.14.1'
       - name: Restore signal de-duplication state
+        id: restore-state
         if: ${{ !inputs.test_push }}
         uses: actions/cache/restore@v4
         with:
@@ -46,6 +52,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           WATCH_SYMBOLS: ${{ vars.WATCH_SYMBOLS }}
           MONITOR_STATE: monitor-state.json
+          ALLOW_EMPTY_MONITOR_STATE: ${{ inputs.initialize_state && steps.restore-state.outputs.cache-matched-key == '' }}
         run: node --experimental-strip-types scripts/crypto-monitor.ts
       # Save even when scanning fails: a prior symbol may already have delivered
       # a notification and committed its de-duplication ID to the local state.
