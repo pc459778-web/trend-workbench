@@ -66,9 +66,6 @@ const results=await runCryptoMonitor({
     const latestClosed=latestTwoClosedCandles(snapshot.candles);
     if(!latestClosed)throw new Error('已收盘K线不足');
     const [prior,last]=latestClosed;
-    const crossVenue=await client.getCrossVenueCloses(symbol,interval,last.time,symbolDeadline);
-    const crossVenueCheck=checkCrossVenueClose(crossVenue.observations,0.5);
-    if(crossVenueCheck.status!=='aligned')throw new Error('跨交易所校验未通过：'+crossVenueCheck.reason+'；有效交易所 '+crossVenueCheck.venueCount+' 家；'+crossVenue.failures.join('；'));
     if(!isRecentClosedCandle({candleOpenTime:last.time,nowMs:scanNow,intervalMs:3_600_000,maxDelayMs:10*60_000}))throw new Error('确认K线已过期，禁止补发旧信号');
     const side=forecast.direction==='long'?forecast.long:forecast.short;
     if(side.status!=='ready')return null;
@@ -77,6 +74,9 @@ const results=await runCryptoMonitor({
     const target1=side.targets[0].price,target2=side.targets[1].price;
     const rr1=monitorRiskReward({direction:forecast.direction,entry:last.close,stop:side.invalidationPrice,target1,target2});
     if(rr1==null)throw new Error('止损或目标价方向/数值无效，风险收益比无法确认');
+    const crossVenue=await client.getCrossVenueCloses(symbol,interval,last.time,symbolDeadline);
+    const crossVenueCheck=checkCrossVenueClose(crossVenue.observations,0.5);
+    if(crossVenueCheck.status!=='aligned')throw new Error('跨交易所校验未通过：'+crossVenueCheck.reason+'；有效交易所 '+crossVenueCheck.venueCount+' 家；'+crossVenue.failures.join('；'));
     const id=cryptoMonitorNotificationId({symbol,interval,source:data.source,direction:forecast.direction,candleTime:last.time,setupId:side.id});
     const message=formatCryptoMonitorMessage([symbol+' · '+interval,forecast.direction==='long'?'方向：做多':'方向：做空','确认收盘价：'+last.close,'触发价：'+side.triggerPrice,'止损：'+side.invalidationPrice,'目标1：'+target1,'目标2：'+target2,'风险收益比（按确认收盘价至目标1）：'+rr1.toFixed(2),'行情源：'+data.source,'确认K线：'+new Date(last.time*1000).toISOString(),'跨交易所校验：通过；交易所 '+crossVenueCheck.venueCount+' 家；最大偏差 '+(crossVenueCheck.maxDeviationPct??0).toFixed(3)+'%；阈值 0.5%','信号去重编号：'+id,'说明：规则信号，不构成投资建议，不会自动下单']);
     return {id,title:'Trend Workbench · '+symbol+' 进场确认',message,priority:'high' as const};
