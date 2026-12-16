@@ -35,7 +35,7 @@ test('maps USD-M futures taker volume, period-end OI and funding rate without mi
 });
 test('Binance discards stale derivatives samples instead of stamping old data as fresh',async()=>{
   const data=fixtures();
-  for(const row of data.flow){row[0]-=20*300000;row[6]-=20*300000;}
+  for(const row of data.flow){row[0]=Number(row[0])-20*300000;row[6]=Number(row[6])-20*300000;}
   for(const row of data.oi)row.timestamp-=20*300000;
   const reader=createPerpetualMetricsReader(async url=>{
     if(url.includes('/fapi/v1/klines'))return new Response(JSON.stringify(data.flow));
@@ -54,7 +54,7 @@ test('Binance discards stale derivatives samples instead of stamping old data as
 test('Binance deduplicates derivative timestamps and rejects off-grid and future samples',async()=>{
   const data=fixtures();
   data.flow[1][0]=data.flow[0][0];
-  data.flow[2][0]+=10000;data.flow[2][6]+=10000;
+  data.flow[2][0]=Number(data.flow[2][0])+10000;data.flow[2][6]=Number(data.flow[2][6])+10000;
   data.flow[3][0]=now+300000;data.flow[3][6]=now+599999;
   data.oi[1].timestamp=data.oi[0].timestamp;
   data.oi[2].timestamp+=10000;
