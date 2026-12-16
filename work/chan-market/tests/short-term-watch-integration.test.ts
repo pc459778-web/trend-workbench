@@ -51,3 +51,36 @@ test('stale watch snapshots never publish short-term candidates',async()=>{
   assert.equal(snapshots[0].health.allowSignals,false);
   assert.equal(snapshots[0].candidates,undefined);
 });
+
+test('watch monitor enriches candidates with timestamp-aligned futures flow, OI and funding',async()=>{
+  const snapshots:WatchSnapshot[]=[];
+  const data=feed();
+  const closed=data.candles.filter(bar=>bar.closed===true);
+  const metrics={
+    symbol:'BTCUSDT',venue:'Binance USDⓈ-M',interval:'5m',status:'ready',asOf:now,
+    flow:closed.slice(-5).map(bar=>({time:bar.time,takerBuyBase:70,takerSellBase:30})),
+    openInterest:[
+      {time:closed.at(-6)!.time+300,openInterestUsd:1_000_000,timestampBasis:'candle_close'},
+      {time:closed.at(-1)!.time+300,openInterestUsd:1_020_000,timestampBasis:'candle_close'},
+    ],
+    fundingRate:0.0008,nextFundingTime:now+3600000,warnings:[],
+  };
+  const monitor=createWatchMonitor({
+    watchlist:[instrument],interval:'5m',now:()=>now,onSnapshot:s=>snapshots.push(s),
+    fetcher:async url=>url.startsWith('/api/perpetual-metrics')
+      ?new Response(JSON.stringify(metrics))
+      :new Response(JSON.stringify(data)),
+  });
+  monitor.start();
+  await new Promise<void>(resolve=>setImmediate(resolve));
+  monitor.stop();
+  assert.equal(snapshots.length,1);
+  const snapshot=snapshots[0];
+  assert.equal(snapshot.perpetual?.venue,'Binance USDⓈ-M');
+  assert.equal(snapshot.energy?.oiAligned,true);
+  assert.equal(snapshot.energy?.coveragePct,100);
+  assert.ok(snapshot.energy?.takerImbalance!>0);
+  const candidate=snapshot.candidates?.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(candidate);
+  assert.ok(candidate.warnings.some(x=>x.includes('资金费率偏正')));
+});
