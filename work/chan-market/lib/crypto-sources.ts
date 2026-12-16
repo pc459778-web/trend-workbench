@@ -82,6 +82,12 @@ export function createCryptoClient(fetcher: Fetcher = (url,init)=>fetch(url,init
   let lastGood: CryptoProvider | undefined;
   let lastGoodMonthly: CryptoProvider | undefined;
   function order(interval?:Interval): CryptoProvider[] {
+    // Kraken's native weekly bars start on Thursday, unlike the UTC-Monday
+    // boundary used by the other feeds. Do not mix incompatible weekly candles.
+    if(interval==='1w') {
+      const aligned:CryptoProvider[]=['binance','okx','bitget','bybit'];
+      return lastGood&&aligned.includes(lastGood)?[lastGood,...aligned.filter(p=>p!==lastGood)]:aligned;
+    }
     // A healthy minute feed must not pin monthly history to Kraken's 720-day
     // retention window. Exhaust native calendar-month feeds before aggregating.
     if(interval==='1M') {
