@@ -57,6 +57,16 @@ test('uses confirmed higher-timeframe resistance when local resistance is unavai
   assert.ok(signal.roomToOpposingZoneR!==null&&signal.roomToOpposingZoneR!>1.5);
 });
 
+test('reports neutral timeframe separately instead of treating it as direction confirmation',()=>{
+  const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[
+    {interval:'15m',candles:bars(80,0)},
+    {interval:'1h',candles:bars(80,1)},
+  ]});
+  const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
+  assert.ok(signal);
+  assert.ok(signal.warnings.some(x=>x.includes('高周期15m方向尚未明确')));
+});
+
 test('filters a candidate when a higher timeframe conflicts',()=>{
   const up=bars(80,1),down=bars(80,-1);
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:up,higher:[{interval:'1h',candles:down}]});
