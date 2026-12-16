@@ -136,3 +136,28 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
   if(prior.close<rangeLow&&last.high>=rangeLow*0.997&&last.close<rangeLow&&last.close<last.open&&relVol>=1)add('breakout-retest','short',1,['前一根已收盘K线跌破近20根区间低点。','最新已收盘K线反抽边界失败并收在边界下方。']);
   return candidates.sort((a,b)=>b.score-a.score||b.riskReward-a.riskReward);
 }
+
+
+export interface RankedShortTermCandidate extends SignalCandidate {
+  freshness:'fresh'|'stale';
+  ageSeconds:number;
+  priorityScore:number;
+}
+
+/** Sort observations by evidence quality and freshness, not expected return.
+ * This score is a triage index, never a win probability or trading signal. */
+export function rankShortTermCandidates(candidates:SignalCandidate[],nowMs=Date.now()):RankedShortTermCandidate[] {
+  return candidates.map(candidate=>{
+    const ageSeconds=Math.max(0,nowMs/1000-candidate.asOf);
+    const intervalSeconds=candidate.interval==='5m'?300:900;
+    const freshness:RankedShortTermCandidate['freshness']=ageSeconds<=intervalSeconds*2?'fresh':'stale';
+    const freshnessScore=freshness==='fresh'?20:0;
+    const priorityScore=Math.round(candidate.score*0.55+candidate.coveragePct*0.25+freshnessScore);
+    return {...candidate,freshness,ageSeconds,priorityScore};
+  }).sort((a,b)=>
+    Number(b.freshness==='fresh')-Number(a.freshness==='fresh')
+    ||Number(b.status==='watch')-Number(a.status==='watch')
+    ||b.priorityScore-a.priorityScore
+    ||b.riskReward-a.riskReward
+    ||a.symbol.localeCompare(b.symbol));
+}
