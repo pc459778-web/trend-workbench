@@ -68,10 +68,10 @@ python3 work/local-workbench/macos/verify_archive.py dist/Trend-Workbench-macOS-
 
 ### Read-only USDT perpetual universe scan
 
-- The local `/api/perpetual-universe` endpoint reads Binance USDⓈ-M `exchangeInfo` and 24-hour ticker data only; it does not place orders or modify the saved watchlist.
+- The local `/api/perpetual-universe` endpoint reads Binance USDⓈ-M `exchangeInfo`, 24-hour ticker and best bid/ask book ticker data only; it does not place orders or modify the saved watchlist.
 - The scanner admits only `TRADING` `PERPETUAL` contracts quoted in USDT, filters by quote-volume and trade-count floors (defaults: 10 million USDT, 500 trades and a maximum 30 bps best bid/ask spread), and returns at most 100 rows ranked by quote volume with deterministic tie-breaks.
 - Ticker rows without a valid `closeTime`, older than 120 seconds, or more than 30 seconds in the future are rejected. Candidate `asOf` uses the ticker's exchange closeTime rather than local request time.
 - The workbench displays candidates separately. The user must explicitly add each candidate to the saved watchlist; existing entries are preserved and the 100-instrument cap remains enforced.
 - This is a market-universe discovery list, not a recommendation or a guarantee of liquidity at the intended order size. It does not yet include spread/depth checks or automatic refresh.
 
-- The 24-hour ticker endpoint does not include best bid/ask fields in its documented response. The scanner therefore makes a separate all-symbol `/fapi/v1/ticker/bookTicker` request (documented IP weight 5 when symbol is omitted) rather than pretending spread can be inferred from 24h statistics.
+- The 24-hour ticker endpoint does not include best bid/ask fields in its documented response. The scanner therefore makes a separate all-symbol `/fapi/v1/ticker/bookTicker` request (documented IP weight 5 when symbol is omitted) rather than pretending spread can be inferred from 24h statistics. The all-symbol 24-hour ticker request has documented IP weight 40; exchangeInfo has weight 1. A 15-second in-process cache coalesces identical concurrent scans and avoids repeating the three upstream requests on rapid repeated taps. This is a short anti-repeat cache, not a background refresh.
