@@ -27,3 +27,14 @@ test('reports zero-volume baseline as unknown instead of zero or a false contrac
  const data=bars().map(b=>({...b,volume:0}));const result=calculateTechnicalIndicators(data);
  assert.equal(result.volumeState,'unknown');assert.equal(result.latest?.relativeVolume,null);
 });
+
+test('accepts historical candles when the optional closed flag is absent',()=>{
+ const data=bars().map(({closed,...bar})=>bar as Candle);
+ const result=calculateTechnicalIndicators(data);
+ assert.equal(result.status,'ready');
+ assert.equal(result.latest?.time,data.at(-1)?.time);
+});
+test('ignores malformed forming candles because they are not closed observations',()=>{
+ const data=bars();data.push({...data.at(-1)!,time:data.at(-1)!.time+300,high:-1,closed:false});
+ assert.equal(calculateTechnicalIndicators(data).status,'ready');
+});
