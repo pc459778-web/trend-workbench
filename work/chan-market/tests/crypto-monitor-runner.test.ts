@@ -55,33 +55,35 @@ test('push failure pauses only that symbol and does not mark or persist its ID',
   assert.equal(persists,1);
 });
 
-test('state persistence failure aborts the scan before the next symbol',async()=>{
+test('state persistence failure aborts delivery and prevents the next evaluation batch',async()=>{
   const sent=new Set<string>();const visited:string[]=[];let sends=0;
   await assert.rejects(()=>runCryptoMonitor({
-    symbols:['BTCUSDT','ETHUSDT'],sent,topic:'topic-name-123456',
+    symbols:['BTCUSDT','ETHUSDT','SOLUSDT'],sent,topic:'topic-name-123456',
     evaluate:async symbol=>{visited.push(symbol);return candidate(symbol);},
     send:async()=>{sends++;},
     persist:async()=>{throw new Error('disk unavailable');}
   }),error=>error instanceof MonitorPersistenceError&&/disk unavailable/.test(error.message));
-  assert.deepEqual(visited,['BTCUSDT']);
-  assert.equal(sends,1);
+  assert.deepEqual(visited,['BTCUSDT','ETHUSDT'],'the first batch may be evaluated together');
+  assert.equal(sends,1,'a failed persistence stops delivery of the rest of the batch');
   assert.equal(sent.has('BTCUSDT'),true,'delivery succeeded, so keep the in-memory ID to prevent same-run duplicate');
   assert.equal(sent.has('ETHUSDT'),false);
 });
 
-test('successful notification is persisted before the next symbol is evaluated',async()=>{
+test('successful notifications are persisted in order before the next evaluation batch starts',async()=>{
   const events:string[]=[];const sent=new Set<string>();
   const results=await runCryptoMonitor({
-    symbols:['BTCUSDT','ETHUSDT'],sent,topic:'topic-name-123456',
+    symbols:['BTCUSDT','ETHUSDT','SOLUSDT'],sent,topic:'topic-name-123456',
     evaluate:async symbol=>{events.push('evaluate:'+symbol);return candidate(symbol);},
     send:async(_topic,item)=>{events.push('send:'+item.id);},
     persist:async ids=>{events.push('persist:'+ids.join(','));}
   });
   assert.deepEqual(events,[
-    'evaluate:BTCUSDT','send:BTCUSDT','persist:BTCUSDT',
-    'evaluate:ETHUSDT','send:ETHUSDT','persist:BTCUSDT,ETHUSDT'
+    'evaluate:BTCUSDT','evaluate:ETHUSDT',
+    'send:BTCUSDT','persist:BTCUSDT',
+    'send:ETHUSDT','persist:BTCUSDT,ETHUSDT',
+    'evaluate:SOLUSDT','send:SOLUSDT','persist:BTCUSDT,ETHUSDT,SOLUSDT'
   ]);
-  assert.deepEqual(results.map(x=>x.status),['pushed','pushed']);
+  assert.deepEqual(results.map(x=>x.status),['pushed','pushed','pushed']);
 });
 
 test('explicit negative delivery acknowledgements are not marked or persisted',async()=>{
@@ -97,4 +99,22 @@ test('explicit negative delivery acknowledgements are not marked or persisted',a
   assert.equal(sent.has('BTCUSDT'),false);
   assert.equal(sent.has('ETHUSDT'),true);
   assert.equal(persists,1);
+});
+
+test('runner evaluates at most two symbols concurrently and preserves configured result order',async()=>{
+  let active=0,maxActive=0;
+  const visited:string[]=[];
+  const results=await runCryptoMonitor({
+    symbols:['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT'],sent:new Set(),topic:'',
+    evaluate:async symbol=>{
+      visited.push(symbol);active++;maxActive=Math.max(maxActive,active);
+      await new Promise(resolve=>setTimeout(resolve,5));
+      active--;return null;
+    },
+    send:async()=>{throw new Error('must not send without topic');},persist:async()=>{}
+  });
+  assert.equal(maxActive,2);
+  assert.deepEqual(visited,['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT']);
+  assert.deepEqual(results.map(x=>x.symbol),visited);
+  assert.ok(results.every(x=>x.status==='no-signal'));
 });
