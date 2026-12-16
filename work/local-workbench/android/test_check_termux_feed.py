@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Offline unit tests for the Android live-feed diagnostic helpers."""
-import sys
+import importlib.util
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from check_termux_feed import audit_series
+helper_path = Path(__file__).with_name("check-termux-feed.py")
+spec = importlib.util.spec_from_file_location("check_termux_feed", helper_path)
+if spec is None or spec.loader is None:
+    raise RuntimeError(f"Cannot load diagnostic helper: {helper_path}")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+audit_series = module.audit_series
 
 
 class AuditSeriesTests(unittest.TestCase):
