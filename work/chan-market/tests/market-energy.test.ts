@@ -32,6 +32,30 @@ test('large volume with almost no net progress is exhaustion, not confirmation',
   const r=evaluate(bars); assert.equal(r.state,'exhaustion');
 });
 
+
+test('a high-volume close above the recent range is a volume breakout',()=>{
+  const bars=make('up');
+  bars[19].open=118.2; bars[19].close=120; bars[19].high=120.4; bars[19].low=118; bars[19].volume=180;
+  const r=evaluateMarketEnergy({candles:bars,asOf,intervalSeconds:interval,expectedDirection:'long'});
+  assert.equal(r.pattern,'volume_breakout');
+  assert.ok((r.lastBarVolumeRatio??0)>=1.2);
+});
+test('a low-volume countertrend drift is classified as a pullback, not opposing energy',()=>{
+  const bars=make('up');
+  bars[17].close=118.5; bars[17].open=118.8; bars[17].high=119; bars[17].low=118.2; bars[17].volume=50;
+  bars[18].close=118.1; bars[18].open=118.5; bars[18].high=118.7; bars[18].low=117.9; bars[18].volume=50;
+  bars[19].close=117.8; bars[19].open=118.1; bars[19].high=118.3; bars[19].low=117.6; bars[19].volume=50;
+  const r=evaluateMarketEnergy({candles:bars,asOf,intervalSeconds:interval,expectedDirection:'long'});
+  assert.equal(r.pattern,'low_volume_pullback');
+  assert.notEqual(r.state,'opposing');
+});
+test('a high-volume upper-wick rejection warns against a long trend',()=>{
+  const bars=make('up');
+  bars[19].open=118.5; bars[19].close=118.7; bars[19].high=122; bars[19].low=118.1; bars[19].volume=220;
+  const r=evaluateMarketEnergy({candles:bars,asOf,intervalSeconds:interval,expectedDirection:'long'});
+  assert.equal(r.pattern,'high_volume_rejection');
+});
+
 test('insufficient samples are unavailable',()=>{
   assert.equal(evaluate(make().slice(0,10)).state,'unavailable');
 });
