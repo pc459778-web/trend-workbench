@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay,runShortTermCostSensitivityReplay,SHORT_TERM_REPLAY_COST_SCENARIOS,MIN_SHORT_TERM_REPLAY_BARS} from '../lib/short-term-replay.ts';
+import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays,runShortTermBatchReplay,runShortTermHistoricalReplay,runShortTermCostSensitivityReplay,runShortTermHistoricalCostSensitivityReplay,discoverShortTermHistoricalCandidates,SHORT_TERM_REPLAY_COST_SCENARIOS,MIN_SHORT_TERM_REPLAY_BARS} from '../lib/short-term-replay.ts';
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
@@ -264,4 +264,17 @@ test('cost sensitivity rejects duplicate scenarios and invalid cost inputs',()=>
   assert.throws(()=>runShortTermCostSensitivityReplay([],[],[
     {id:'bad',label:'Bad',feeBps:-1,slippageBps:1},
   ]),/between 0 and 1000/);
+});
+
+
+test('historical cost scenarios share one causally discovered frozen candidate set',()=>{
+  const rows=Array.from({length:80},(_,i)=>({...candle(i,100+i,101+i,99+i,100.5+i),volume:i>=30?180:100}));
+  const captured=data(rows);
+  const frozen=discoverShortTermHistoricalCandidates(captured);
+  const scenarios=runShortTermHistoricalCostSensitivityReplay([captured]);
+  assert.ok(frozen.length>0);
+  assert.equal(scenarios.length,3);
+  const expected=frozen.map(x=>x.id);
+  for(const scenario of scenarios)
+    assert.deepEqual(scenario.outcomes.map(x=>x.id),expected);
 });
