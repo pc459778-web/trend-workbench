@@ -140,6 +140,8 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
           try{
             const response=await fetcher(`/api/candles?market=crypto&symbol=${encodeURIComponent(instrument.symbol)}&interval=${higherTf}&limit=800`,{signal:controller.signal});
             const higherData=await readMarketResponse(response,{market:'crypto',symbol:instrument.symbol,interval:higherTf},{empty:'高周期K线不可用',failed:'高周期行情请求失败'});
+            // Never mix venues or adjustment conventions across timeframe evidence.
+            if(higherData.source!==snapshot.source||higherData.adjustment!==snapshot.adjustment)return null;
             const higherContext={market:'crypto' as const,symbol:instrument.symbol,interval:higherTf,source:higherData.source,adjustment:higherData.adjustment};
             const higherCutoff=marketSnapshotCutoff(higherData.asOf,at);
             const candles=availableForecastCandles(higherData.candles,higherContext,higherCutoff)
