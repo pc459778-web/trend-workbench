@@ -108,6 +108,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
     const warnings:string[]=[];
     if(!known.length)warnings.push('缺少可用高周期方向数据；评分覆盖度下降。');
+    if(!energy)warnings.push('合约能量数据不可用；当前候选仅使用现货K线和高周期结构。');
     if(!flowKnown)warnings.push('缺少主动买卖流；未以K线颜色代替。');
     if(energy&&!energy.oiAligned)warnings.push('OI数据缺失或时间未对齐；未参与评分。');
     if(input.fundingRate===undefined||input.fundingRate===null)warnings.push('资金费率暂不可用；未作为过滤条件。');
