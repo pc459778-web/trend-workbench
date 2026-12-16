@@ -19,14 +19,15 @@ const positive=(value:number)=>Number.isFinite(value)&&value>0;
 
 /** Read-only Binance USDⓈ-M universe scan. It never adds symbols to a user's watchlist. */
 export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)=>fetch(url,init),now:()=>number=Date.now){
-  return async function scan(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number;maxSpreadBps?:number}={}):Promise<PerpetualUniverseCandidate[]>{
+  return async function scan(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number;maxSpreadBps?:number;maxAbsPriceChangePct24h?:number}={}):Promise<PerpetualUniverseCandidate[]>{
     const requestedLimit=options.limit??100;
     if(!Number.isFinite(requestedLimit)||requestedLimit<1)throw new RangeError('合约扫描数量限制无效。');
     const limit=Math.max(1,Math.min(100,Math.floor(requestedLimit)));
     const minVolume=options.minQuoteVolume24h??10_000_000;
     const minTrades=options.minTrades24h??500;
     const maxSpreadBps=options.maxSpreadBps??30;
-    if(!Number.isFinite(minVolume)||minVolume<0||!Number.isFinite(minTrades)||minTrades<0||!Number.isFinite(maxSpreadBps)||maxSpreadBps<=0)throw new RangeError('合约扫描门槛无效。');
+    const maxAbsPriceChangePct24h=options.maxAbsPriceChangePct24h??50;
+    if(!Number.isFinite(minVolume)||minVolume<0||!Number.isFinite(minTrades)||minTrades<0||!Number.isFinite(maxSpreadBps)||maxSpreadBps<=0||!Number.isFinite(maxAbsPriceChangePct24h)||maxAbsPriceChangePct24h<=0)throw new RangeError('合约扫描门槛无效。');
     const request=async(url:string)=>{
       const response=await fetcher(url,{method:'GET',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}});
       if(!response.ok)throw new Error('Binance合约扫描请求失败：HTTP '+response.status);
@@ -56,7 +57,7 @@ export function createBinancePerpetualUniverseScanner(fetcher:Fetcher=(url,init)
       // The first structurally valid, fresh ticker row owns the symbol. Do not
       // let a later duplicate bypass liquidity thresholds with a different value.
       seen.add(row.symbol);
-      if(tradeCount24h<minTrades||quoteVolume24h<minVolume)return [];
+      if(tradeCount24h<minTrades||quoteVolume24h<minVolume||Math.abs(priceChangePct24h)>maxAbsPriceChangePct24h)return [];
       return [{symbol:row.symbol,quoteVolume24h,priceChangePct24h,tradeCount24h,spreadBps,bidNotionalUsdt:bid*bidQty,askNotionalUsdt:ask*askQty,rank:0,asOf:Math.min(closeTime,bookTime),warnings:[]}];
     }).sort((a,b)=>b.quoteVolume24h-a.quoteVolume24h||Math.abs(b.priceChangePct24h)-Math.abs(a.priceChangePct24h)||a.symbol.localeCompare(b.symbol)).slice(0,limit);
     return rows.map((row,index)=>({...row,rank:index+1}));
@@ -70,12 +71,13 @@ export function createCachedPerpetualUniverseScanner(
   if(!Number.isFinite(ttlMs)||ttlMs<1)throw new RangeError('合约扫描缓存时长无效。');
   const cache=new Map<string,{expiresAt:number;rows:PerpetualUniverseCandidate[]}>();
   const pending=new Map<string,Promise<PerpetualUniverseCandidate[]>>();
-  return async function scanCached(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number;maxSpreadBps?:number}={}){
+  return async function scanCached(options:{limit?:number;minQuoteVolume24h?:number;minTrades24h?:number;maxSpreadBps?:number;maxAbsPriceChangePct24h?:number}={}){
     const key=JSON.stringify({
       limit:options.limit??100,
       minQuoteVolume24h:options.minQuoteVolume24h??10_000_000,
       minTrades24h:options.minTrades24h??500,
-      maxSpreadBps:options.maxSpreadBps??30
+      maxSpreadBps:options.maxSpreadBps??30,
+      maxAbsPriceChangePct24h:options.maxAbsPriceChangePct24h??50
     });
     const cached=cache.get(key);
     if(cached&&cached.expiresAt>now())return cached.rows.map(row=>({...row,warnings:[...row.warnings]}));
