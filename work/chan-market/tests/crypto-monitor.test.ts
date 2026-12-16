@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles } from '../lib/crypto-monitor-rules.ts';
+import { cryptoMonitorNotificationId, isAlignedMonitorForecast, isConfirmedCloseTrigger, latestTwoClosedCandles, monitorRiskReward } from '../lib/crypto-monitor-rules.ts';
 
 test('scheduled monitor defaults to a bounded five-symbol public spot watchlist',()=>{
   const defaults='BTCUSDT,ETHUSDT,SOLUSDT,BNBUSDT,XRPUSDT'.split(',');
@@ -58,4 +58,15 @@ test('forming candles are excluded from the two-candle confirmation pair',()=>{
   const unspecified: Array<{time:number}>=[{time:1},{time:2}];
   assert.equal(latestTwoClosedCandles(forming),null);
   assert.deepEqual(latestTwoClosedCandles(unspecified),unspecified);
+});
+
+
+test('risk reward requires stop and both targets on the correct side of entry',()=>{
+  assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:110,target2:120}),2);
+  assert.equal(monitorRiskReward({direction:'short',entry:100,stop:105,target1:90,target2:80}),2);
+  assert.equal(monitorRiskReward({direction:'long',entry:100,stop:101,target1:110,target2:120}),null);
+  assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:99,target2:120}),null);
+  assert.equal(monitorRiskReward({direction:'short',entry:100,stop:105,target1:90,target2:95}),null);
+  assert.equal(monitorRiskReward({direction:'long',entry:100,stop:100,target1:110,target2:120}),null);
+  assert.equal(monitorRiskReward({direction:'long',entry:100,stop:95,target1:Number.NaN,target2:120}),null);
 });
