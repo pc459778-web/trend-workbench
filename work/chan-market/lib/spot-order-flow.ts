@@ -81,7 +81,7 @@ export function evaluateSpotOrderFlow(snapshot:BattleSnapshot|null|undefined,now
   }
   if(flowSide!=='neutral'&&flowSide===depthSide&&directionalBuckets>=4){
     return {version:'spot-order-flow-v1',state:'aligned',direction:flowSide,source:snapshot.source,
-      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,absorption:'none',
+      asOf:Math.min(snapshot.asOf,flow.lastTime,book.observedAt),takerBuyShare,bidDepthShare,spreadBps,sample,directionalBuckets,totalBuckets,absorption,
       reason:flowSide==='long'?`主动买入占优，买盘深度同步偏强；6个10秒分桶中${directionalBuckets}个同向。`:`主动卖出占优，卖盘深度同步偏强；6个10秒分桶中${directionalBuckets}个同向。`};
   }
   return {version:'spot-order-flow-v1',state:'weak',direction:'neutral',source:snapshot.source,
