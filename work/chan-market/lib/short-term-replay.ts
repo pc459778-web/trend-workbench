@@ -26,6 +26,7 @@ export interface ShortTermReplayOutcome {
   reason: string;
 }
 
+export const MIN_SHORT_TERM_REPLAY_BARS = 42;
 const DEFAULT_COSTS: ShortTermReplayCosts = { feeBps: 5, slippageBps: 3 };
 const positive = (n: number) => Number.isFinite(n) && n > 0;
 const validBar = (b: Candle) => positive(b.time) && [b.open,b.high,b.low,b.close].every(positive)
@@ -295,6 +296,7 @@ export function runShortTermHistoricalReplay(
   if (bars.some((bar,i)=>!validBar(bar)||(i>0&&bar.time<=bars[i-1].time)))
     throw new Error('Historical replay requires valid, strictly ordered completed candles.');
   const outcomes: ShortTermReplayOutcome[] = [];
+  if (bars.length < MIN_SHORT_TERM_REPLAY_BARS) return outcomes;
   for (let end=29; end+12<bars.length; end++) {
     const signal = bars[end]!;
     const availableAt = signal.time + seconds;
