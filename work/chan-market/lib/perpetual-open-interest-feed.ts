@@ -7,11 +7,25 @@ export interface OpenInterestFetchOptions {
 export interface OpenInterestFetchResult {
  venue:PerpetualVenue;instrumentId:string;period:string;points:OpenInterestPoint[];
  limited:boolean;warnings:string[];source:string;
+ expectedIntervalSeconds:number;gapCount:number;missingSlots:number;coveragePct:number|null;maxGapSeconds:number;
 }
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const safeLimit=(value:number|undefined,max:number)=>Number.isSafeInteger(value??100)&&(value??100)>=2&&(value??100)<=max;
 function unavailable(venue:PerpetualVenue,instrumentId:string,period:string,reason:string):OpenInterestFetchResult{
- return {venue,instrumentId,period,points:[],limited:true,warnings:[reason],source:venue};
+ return {venue,instrumentId,period,points:[],limited:true,warnings:[reason],source:venue,expectedIntervalSeconds:0,gapCount:0,missingSlots:0,coveragePct:null,maxGapSeconds:0};
+}
+function coverage(points:readonly OpenInterestPoint[],intervalSeconds:number){
+ let gapCount=0,missingSlots=0,maxGapSeconds=0;
+ for(let i=1;i<points.length;i++){
+  const gap=points[i].periodTime-points[i-1].periodTime;
+  maxGapSeconds=Math.max(maxGapSeconds,gap);
+  if(gap>intervalSeconds+2){
+   gapCount++;
+   missingSlots+=Math.max(1,Math.round(gap/intervalSeconds)-1);
+  }
+ }
+ const coveragePct=points.length<2?null:100*(points.length-1)/(points.length-1+missingSlots);
+ return {expectedIntervalSeconds:intervalSeconds,gapCount,missingSlots,coveragePct,maxGapSeconds};
 }
 function toEpochSeconds(value:unknown):number|null{
  const n=typeof value==='string'&&value.trim()?Number(value):value;
@@ -45,7 +59,7 @@ export async function fetchBinanceOpenInterestHistory(options:OpenInterestFetchO
   points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('Binance',instrumentId,period,'Binance OI 时间戳重复。');
-  return {venue:'Binance',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'Binance USDⓈ-M openInterestHist'};
+  return {venue:'Binance',instrumentId,period,points,limited:points.length===limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'Binance USDⓈ-M openInterestHist',...coverage(points,({ '5m':300,'15m':900,'30m':1800,'1h':3600,'2h':7200,'4h':14400 } as const)[period])};
  }catch(error){return unavailable('Binance',instrumentId,period,'Binance OI 请求失败：'+(error instanceof Error?error.message:'未知错误'));}
 }
 /** Public OKX contract OI history. The response is native USD value, never mixed with contract/coin units. */
@@ -73,6 +87,6 @@ export async function fetchOkxOpenInterestHistory(options:OpenInterestFetchOptio
   points.sort((a,b)=>a.periodTime-b.periodTime);
   if(points.some((p,i)=>i>0&&p.periodTime<=points[i-1].periodTime))
    return unavailable('OKX',instrumentId,period,'OKX OI 时间戳重复。');
-  return {venue:'OKX',instrumentId,period,points,limited:points.length<limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'OKX contracts open-interest-history'};
+  return {venue:'OKX',instrumentId,period,points,limited:points.length===limit,warnings:points.length<2?['OI 历史样本不足。']:[],source:'OKX contracts open-interest-history',...coverage(points,({ '5m':300,'15m':900,'30m':1800,'1H':3600,'2H':7200,'4H':14400 } as const)[period])};
  }catch(error){return unavailable('OKX',instrumentId,period,'OKX OI 请求失败：'+(error instanceof Error?error.message:'未知错误'));}
 }
