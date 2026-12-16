@@ -467,3 +467,20 @@ html[lang=en] .topbar .brand b { font-size: 18px; letter-spacing: 0; }
 .watch-candidate-metrics{margin-top:8px;font-size:11px;font-variant-numeric:tabular-nums}
 .watch-candidate p{margin:8px 0 0;font-size:12px;line-height:1.55}
 .watch-candidate small{display:block;margin-top:6px;color:var(--muted,#888);font-size:11px;line-height:1.5}
+
+
+/* Historical replay panel */
+.watch-replay{margin-top:18px;padding-top:14px;border-top:1px solid var(--panel-border,rgba(127,127,127,.24))}
+.watch-replay>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.watch-replay h3{font-size:14px;margin:0;font-weight:650}
+.watch-replay>header>span,.watch-replay>p{font-size:12px;color:var(--muted,#888)}
+.watch-replay-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.watch-replay-actions>article{min-width:0;border:1px solid var(--panel-border,rgba(127,127,127,.2));border-radius:10px;padding:11px;background:var(--panel-subtle,rgba(127,127,127,.045))}
+.watch-replay-actions>article>div:first-child{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.watch-replay-actions small{font-size:11px;color:var(--muted,#888)}
+.watch-replay-actions button{margin-top:9px;border:1px solid var(--panel-border);border-radius:7px;padding:6px 10px;font-size:12px}
+.watch-replay-actions button:disabled{opacity:.45}
+.watch-replay-result{display:flex;gap:8px 12px;flex-wrap:wrap;margin-top:9px;font-size:11px}
+.watch-replay-result>span{color:var(--muted,#888)}
+.watch-replay-result b{color:var(--foreground,inherit);font-variant-numeric:tabular-nums}
+.watch-replay-result>small{width:100%;line-height:1.5}
