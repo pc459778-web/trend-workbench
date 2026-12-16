@@ -32,3 +32,15 @@ test('API key values are never accepted as apiKeyEnv names', () => {
   const result = loadModelAgents(JSON.stringify(rows), {});
   assert.equal(result.agents.length, 0);
 });
+
+
+test('remote providers require HTTPS and endpoint URLs cannot contain credentials', () => {
+  const rows = [
+    { id: 'insecure', role: 'trend', endpoint: 'http://api.example/v1', model: 'm1', apiKeyEnv: 'TREND_A_KEY' },
+    { id: 'embedded', role: 'risk', endpoint: 'https://user:pass@api.example/v1', model: 'm2', apiKeyEnv: 'TREND_B_KEY' },
+    { id: 'local', role: 'levels', endpoint: 'http://127.0.0.1:1234/v1', model: 'm3', apiKeyEnv: 'TREND_C_KEY' },
+  ];
+  const result = loadModelAgents(JSON.stringify(rows), { TREND_A_KEY: 'a', TREND_B_KEY: 'b', TREND_C_KEY: 'c' });
+  assert.deepEqual(result.agents.map(agent => agent.id), ['local']);
+  assert.equal(result.warnings.length, 2);
+});
