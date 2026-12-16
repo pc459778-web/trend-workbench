@@ -21,10 +21,15 @@ test('insufficient history is unavailable, not neutral or a trade signal',()=>{
   assert.equal(result.status,'unavailable'); assert.equal(result.direction,'neutral');
 });
 
-test('an unfinished 5m candle cannot confirm a breakout',()=>{
-  const data=input(); data.fiveMinute.at(-1)!.closed=false;
+test('an unfinished 5m candle is ignored and cannot itself confirm a breakout',()=>{
+  const data=input();
+  const prior=data.fiveMinute.at(-2)!;
+  prior.open=103.4; prior.close=103.5; prior.high=104.1; prior.low=103.3;
+  const live=data.fiveMinute.at(-1)!;
+  live.open=125; live.close=130; live.high=131; live.low=124; live.closed=false;
   const result=evaluateShortTermTrend(data);
-  assert.equal(result.status,'unavailable'); assert.match(result.reason,/未收盘/);
+  assert.equal(result.trigger5m,'neutral');
+  assert.notEqual(result.status,'confirmed');
 });
 
 test('future and out-of-order bars fail closed',()=>{
