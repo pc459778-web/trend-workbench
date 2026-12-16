@@ -2,7 +2,7 @@ import type {SpotFlowDivergenceCandidate,SpotFlowDivergenceRow} from './spot-flo
 export type SpotForwardHorizon=60|180|300;
 export interface SpotForwardOutcome {
  horizonSeconds:SpotForwardHorizon;eligible:number;pending:number;positive:number;
- meanReturnPct:number|null;meanMfePct:number|null;meanMaePct:number|null;
+ meanReturnPct:number|null;meanNetReturnPct:number|null;roundTripCostBps:number|null;meanMfePct:number|null;meanMaePct:number|null;
 }
 export interface SpotForwardOutcomeAssessment {
  state:'ready'|'insufficient'|'unavailable';events:number;
@@ -18,13 +18,16 @@ const finite=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 export function evaluateSpotFlowForwardOutcomes(
  rows:readonly SpotFlowDivergenceRow[],
  candidates:readonly SpotFlowDivergenceCandidate[],
- options:{symbol:string;source:'Binance'|'OKX';now:number;maxGapSeconds?:number;dedupeSeconds?:number}
+ options:{symbol:string;source:'Binance'|'OKX';now:number;maxGapSeconds?:number;dedupeSeconds?:number;costs?:{feeBpsPerSide:number;spreadBps:number;slippageBpsPerSide:number}}
 ):SpotForwardOutcomeAssessment {
  const maxGap=options.maxGapSeconds??15,dedupe=options.dedupeSeconds??60;
  const empty=(state:SpotForwardOutcomeAssessment['state'],reason:string):SpotForwardOutcomeAssessment=>({
-  state,events:0,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanMfePct:null,meanMaePct:null})),reason
+  state,events:0,horizons:HORIZONS.map(horizonSeconds=>({horizonSeconds,eligible:0,pending:0,positive:0,meanReturnPct:null,meanNetReturnPct:null,roundTripCostBps:null,meanMfePct:null,meanMaePct:null})),reason
  });
- if(!Array.isArray(rows)||!Array.isArray(candidates)||!finite(options.now)||options.now<=0||
+ const costs=options.costs;
+ const validCosts=costs===undefined||(finite(costs.feeBpsPerSide)&&costs.feeBpsPerSide>=0&&finite(costs.spreadBps)&&costs.spreadBps>=0&&finite(costs.slippageBpsPerSide)&&costs.slippageBpsPerSide>=0);
+ const roundTripCostBps=costs?2*costs.feeBpsPerSide+costs.spreadBps+2*costs.slippageBpsPerSide:null;
+ if(!validCosts||!Array.isArray(rows)||!Array.isArray(candidates)||!finite(options.now)||options.now<=0||
   !options.symbol||!['Binance','OKX'].includes(options.source)||!finite(maxGap)||maxGap<=0||
   !finite(dedupe)||dedupe<0)return empty('unavailable','前向验证参数无效。');
  if(rows.some(r=>!r||r.symbol!==options.symbol||r.source!==options.source||!finite(r.asOf)||r.asOf<=0||
@@ -65,9 +68,10 @@ export function evaluateSpotFlowForwardOutcomes(
    returns.push(terminal);mfes.push(Math.max(0,favorable));maes.push(Math.max(0,adverse));
   }
   const mean=(v:number[])=>v.length?v.reduce((a,b)=>a+b,0)/v.length:null;
+  const meanNet=roundTripCostBps===null?null:mean(returns.map(value=>value-roundTripCostBps!/100));
   return {horizonSeconds,eligible:returns.length,pending,positive:returns.filter(v=>v>0).length,
-   meanReturnPct:mean(returns),meanMfePct:mean(mfes),meanMaePct:mean(maes)};
+   meanReturnPct:mean(returns),meanNetReturnPct:meanNet,roundTripCostBps,meanMfePct:mean(mfes),meanMaePct:mean(maes)};
  });
  return {state:'ready',events:unique.length,horizons:results,
-  reason:'仅统计候选发生之后的连续采样价格；收益为未扣费现货价格变化，重复60秒滚动窗口已按方向做事件去重，不代表净收益或胜率。'};
+  reason:roundTripCostBps===null?'仅统计候选发生之后的连续采样价格；原始价格变化未扣成本，未配置费率/点差/滑点，净结果不可用。重复60秒滚动窗口已按方向去重，不代表胜率。':'净变化按双边手续费、点差和双边滑点参数估算；未模拟成交、冲击成本或延迟，不代表真实净收益或胜率。'};
 }
