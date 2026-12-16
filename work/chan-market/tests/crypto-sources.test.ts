@@ -375,7 +375,7 @@ test('Bybit rejects a history page whose rows do not precede the exclusive curso
     const url=new URL(input);
     if(url.hostname!=='api.bybit.com')return reply({},403);
     if(url.pathname.endsWith('/instruments-info'))return reply({retCode:0,result:{category:'spot',list:[{status:'Trading',symbol:'BTCUSDT',baseCoin:'BTC',quoteCoin:'USDT'}]}});
-    return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:[before,before-3600].map(t=>[String(t*1000),'100','102','99','101','20','0'])}});
+    return reply({retCode:0,result:{category:'spot',symbol:'BTCUSDT',list:[before,before+3600].map(t=>[String(t*1000),'100','102','99','101','20','0'])}});
   },()=>clock);
   await assert.rejects(client.getCryptoHistory('BTCUSDT','1h',10,before,'Bybit 公共现货行情 · BTCUSDT','原始成交价格，不复权'),/游标之前/);
 });
