@@ -17,6 +17,25 @@ test('measures only later sampled prices and reports raw directional return and 
  assert.equal(result.horizons[0].pending,0);
  assert.ok(result.horizons[0].meanMfePct!>0);assert.equal(result.horizons[0].meanMaePct,0);
 });
+test('applies explicit round-trip fees, spread and slippage; otherwise net remains unavailable',()=>{
+ const rows=makeRows(Array.from({length:73},(_,i)=>100+i*.01));
+ const noCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.equal(noCosts.horizons[0].meanNetReturnPct,null);
+ const withCosts=evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,
+  costs:{feeBpsPerSide:4,spreadBps:2,slippageBpsPerSide:1}});
+ assert.equal(withCosts.horizons[0].roundTripCostBps,12);
+ assert.ok(withCosts.horizons[0].meanNetReturnPct!<withCosts.horizons[0].meanReturnPct!);
+ assert.equal(evaluateSpotFlowForwardOutcomes(rows,[candidate],{symbol:'BTCUSDT',source:'Binance',now:base+360,
+  costs:{feeBpsPerSide:-1,spreadBps:0,slippageBpsPerSide:0}}).state,'unavailable');
+});
+test('uses directional sign consistently for bearish candidates',()=>{
+ const prices=Array.from({length:73},(_,i)=>100-i*.01);
+ const rows=makeRows(prices);
+ const bearish={...candidate,direction:'bearish' as const};
+ const result=evaluateSpotFlowForwardOutcomes(rows,[bearish],{symbol:'BTCUSDT',source:'Binance',now:base+360});
+ assert.ok(result.horizons[0].meanReturnPct!>0);
+ assert.equal(result.horizons[0].meanMaePct,0);
+});
 test('leaves incomplete horizons pending instead of using earlier prices',()=>{
  const result=evaluateSpotFlowForwardOutcomes(makeRows([100,100.1,100.2,100.3]),[candidate],
  {symbol:'BTCUSDT',source:'Binance',now:base+15});
