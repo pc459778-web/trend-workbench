@@ -123,6 +123,7 @@ export function validateChallenges(
   const snapshotIds = new Set(reports.map(item => item.snapshotId));
   const evidenceIds = new Set(availableEvidence.map(item => item.id));
   const valid: ModelChallenge[] = [];
+  const challengePairs = new Set<string>();
   for (const challenge of challenges) {
     const invalid = !nonEmpty(challenge.providerId) || !nonEmpty(challenge.providerModelId)
       || !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
@@ -133,12 +134,15 @@ export function validateChallenges(
       || challenge.stage !== 'challenge'
       || typeof challenge.agrees !== 'boolean'
       || !nonEmpty(challenge.objection)
-      || !Array.isArray(challenge.counterEvidenceIds)
-      || challenge.counterEvidenceIds.some(id => !evidenceIds.has(id));
+      || !Array.isArray(challenge.counterEvidenceIds) || challenge.counterEvidenceIds.length === 0
+      || !challenge.counterEvidenceIds.every(nonEmpty) || !unique(challenge.counterEvidenceIds)
+      || challenge.counterEvidenceIds.some(id => !evidenceIds.has(id))
+      || challengePairs.has(`${challenge.modelId}->${challenge.targetModelId}`);
     if (invalid) {
       errors.push(`模型质疑无效或缺少可追溯证据：${challenge.modelId || 'unknown'}`);
       continue;
     }
+    challengePairs.add(`${challenge.modelId}->${challenge.targetModelId}`);
     valid.push(challenge);
   }
   return { valid, errors };
@@ -172,15 +176,33 @@ export function adjudicateDebate(input: {
   if (checkedReports.valid.length < minimum) blockedBy.push(`独立模型不足：至少需要${minimum}个有效报告。`);
   if (consensus !== 'aligned') blockedBy.push('独立模型方向未形成一致结论。');
   if (input.proposal.stage !== 'adjudication') blockedBy.push('中央裁决阶段标记无效。');
+  if (!['long', 'short', 'neutral'].includes(input.proposal.side)) blockedBy.push('中央裁决方向字段无效。');
+  if (!['observe', 'waiting', 'ready', 'reject'].includes(input.proposal.decision)) blockedBy.push('中央裁决决策字段无效。');
+  if (!Array.isArray(input.proposal.acceptedEvidenceIds)
+    || !input.proposal.acceptedEvidenceIds.length
+    || !input.proposal.acceptedEvidenceIds.every(nonEmpty)
+    || !unique(input.proposal.acceptedEvidenceIds)) {
+    blockedBy.push('中央裁决证据列表格式无效或存在重复。');
+  }
+  if (!Array.isArray(input.proposal.unresolvedConflicts)
+    || !input.proposal.unresolvedConflicts.every(nonEmpty)) {
+    blockedBy.push('中央裁决未解决冲突列表格式无效。');
+  }
   const reportSnapshotIds = new Set(checkedReports.valid.map(item => item.snapshotId));
   if (!nonEmpty(input.proposal.snapshotId) || reportSnapshotIds.size !== 1 || !reportSnapshotIds.has(input.proposal.snapshotId)) {
     blockedBy.push('中央裁决与独立报告未使用同一冻结行情快照。');
   }
   if (!nonEmpty(input.proposal.rationale)) blockedBy.push('中央裁决缺少理由。');
   const requiredEvidence = new Set(input.availableEvidence.map(item => item.id));
-  if (!input.proposal.acceptedEvidenceIds.length
-    || input.proposal.acceptedEvidenceIds.some(id => !requiredEvidence.has(id))) {
-    blockedBy.push('中央裁决引用的证据为空或无法追溯。');
+  if (Array.isArray(input.proposal.acceptedEvidenceIds)
+    && input.proposal.acceptedEvidenceIds.some(id => !requiredEvidence.has(id))) {
+    blockedBy.push('中央裁决引用的证据无法追溯。');
+  }
+  for (const [key] of [
+    ['dataFresh'], ['dataComplete'], ['closedCandleTrigger'], ['priceInsideEntryZone'],
+    ['higherTimeframesAligned'], ['energyConfirmed'], ['riskRewardAtLeastMinimum'], ['noInvalidation'],
+  ] as [keyof DebateHardGates][]) {
+    if (typeof input.gates?.[key] !== 'boolean') blockedBy.push(`硬门槛字段${key}缺失或格式无效。`);
   }
   const gateLabels: [keyof DebateHardGates, string][] = [
     ['dataFresh', '行情数据过期'],
