@@ -21,7 +21,7 @@ test('actual taker buying and near-price bid depth alignment is bullish',()=>{
   assert.equal(r.takerBuyShare,0.65);assert.equal(r.bidDepthShare,0.7);
 });
 test('actual taker selling and ask depth alignment is bearish',()=>{
-  const s=snapshot({flow:{...snapshot().flow!,buy:300_000,sell:700_000},book:{...snapshot().book!,bid:250_000,ask:750_000}});
+  const s=snapshot({flow:{...snapshot().flow!,buy:300_000,sell:700_000,buckets:Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:50,sell:100}))},book:{...snapshot().book!,bid:250_000,ask:750_000}});
   const r=evaluateSpotOrderFlow(s,now);
   assert.equal(r.state,'aligned');assert.equal(r.direction,'short');
 });
@@ -35,11 +35,21 @@ test('balanced evidence is weak rather than fabricated neutral confirmation',()=
   const r=evaluateSpotOrderFlow(s,now);
   assert.equal(r.state,'weak');assert.equal(r.direction,'neutral');
 });
+
+test('a one-off aggressive burst without persistent bucket pressure is not aligned',()=>{
+  const base=snapshot().flow!;
+  const buckets=Array.from({length:6},(_,i)=>({start:now-60+i*10,buy:i===5?500:snapshot().flow!.buckets[i].buy,sell:i===5?10:snapshot().flow!.buckets[i].sell}));
+  const s=snapshot({flow:{...base,buy:900_000,sell:100_000,buckets}});
+  const r=evaluateSpotOrderFlow(s,now);
+  assert.equal(r.state,'weak');assert.equal(r.direction,'neutral');assert.ok(r.directionalBuckets<4);
+});
+
 test('missing, partial, stale and future data are handled explicitly',()=>{
   assert.equal(evaluateSpotOrderFlow(undefined,now).state,'unavailable');
   const s=snapshot({book:null});
   assert.equal(evaluateSpotOrderFlow(s,now).state,'unavailable');
   assert.equal(evaluateSpotOrderFlow(snapshot({asOf:now-20}),now).state,'unavailable');
-  assert.equal(evaluateSpotOrderFlow(snapshot({flow:{...snapshot().flow!,limited:true}}),now).sample,'partial');
+  const partial=evaluateSpotOrderFlow(snapshot({flow:{...snapshot().flow!,limited:true}}),now);
+  assert.equal(partial.sample,'partial');assert.equal(partial.state,'weak');assert.equal(partial.direction,'neutral');
   assert.equal(evaluateSpotOrderFlow(snapshot({book:{...snapshot().book!,observedAt:now+20}}),now).state,'unavailable');
 });
