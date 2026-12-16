@@ -139,3 +139,14 @@
   .battle-frontline :is(b,i),.battle-bars :is(b,i) { transition: none; }
   .army-impact { animation: none; }
 }
+
+
+.battle-orderflow{padding:14px 0;border-top:1px solid var(--border)}
+.battle-orderflow .battle-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.battle-orderflow .battle-section-head>b{font-size:12px;color:var(--muted-foreground);font-weight:650}
+.battle-orderflow .battle-section-head>b[data-orderflow-state="aligned"]{color:var(--positive)}
+.battle-orderflow .battle-section-head>b[data-orderflow-state="divergent"]{color:var(--negative)}
+.battle-orderflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.battle-orderflow-grid>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 10px;border:1px solid var(--border);border-radius:7px}
+.battle-orderflow-grid span{font-size:12px;color:var(--muted-foreground)}
+.battle-orderflow-grid strong{font-size:13px;font-variant-numeric:tabular-nums}
