@@ -22,6 +22,8 @@ try {
 } catch(error) {
   if(error&&typeof error==='object'&&'code' in error&&(error as {code?:string}).code==='ENOENT') {
     state={sent:[]};
+    // Ensure the cache-save step has a real file even when this run finds no signals.
+    await writeFile(statePath,JSON.stringify(state));
   } else {
     throw error;
   }
