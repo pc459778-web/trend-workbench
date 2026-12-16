@@ -5,8 +5,10 @@ on:
     paths:
       - "work/chan-market/lib/short-term-energy.ts"
       - "work/chan-market/lib/short-term-candidate-scan.ts"
+      - "work/chan-market/lib/watch-monitor.ts"
       - "work/chan-market/tests/short-term-energy.test.ts"
       - "work/chan-market/tests/short-term-candidate-scan.test.ts"
+      - "work/chan-market/tests/short-term-watch-integration.test.ts"
       - "work/chan-market/package.json"
       - "work/chan-market/package-lock.json"
       - ".github/workflows/short-term-research-checks.yml"
