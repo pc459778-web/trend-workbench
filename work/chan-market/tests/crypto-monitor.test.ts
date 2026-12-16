@@ -43,15 +43,16 @@ test('forecast must be ready, structural, non-neutral and aligned across timefra
   assert.equal(isAlignedMonitorForecast({...base,assessment:{...base.assessment,higherAsOf:null}}),false);
 });
 
-test('notification identity changes with venue, direction, candle or setup',()=>{
+test('notification identity survives venue failover but changes with direction, candle or setup',()=>{
   const base={symbol:'BTCUSDT',interval:'1h',source:'Binance',direction:'long',candleTime:100,setupId:'a'};
   const id=cryptoMonitorNotificationId(base);
   assert.equal(cryptoMonitorNotificationId(base),id);
-  assert.notEqual(cryptoMonitorNotificationId({...base,source:'OKX'}),id);
+  assert.equal(cryptoMonitorNotificationId({...base,source:'OKX'}),id,'same setup and candle must not alert again after venue failover');
   assert.notEqual(cryptoMonitorNotificationId({...base,direction:'short'}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,candleTime:200}),id);
   assert.notEqual(cryptoMonitorNotificationId({...base,setupId:'b'}),id);
-  assert.notEqual(cryptoMonitorNotificationId({...base,source:'x|y',direction:'z'}),cryptoMonitorNotificationId({...base,source:'x',direction:'y|z'}));
+  assert.notEqual(cryptoMonitorNotificationId({...base,symbol:'ETHUSDT'}),id);
+  assert.notEqual(cryptoMonitorNotificationId({...base,interval:'4h'}),id);
 });
 
 test('forming candles are excluded from the two-candle confirmation pair',()=>{
