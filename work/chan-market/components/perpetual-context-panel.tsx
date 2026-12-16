@@ -3,8 +3,9 @@ import {useCallback,useEffect,useState} from 'react';
 import {Activity,RefreshCw} from 'lucide-react';
 import type {Interval} from '@/lib/market-types';
 import {evaluateLongShortCrowding} from '@/lib/perpetual-long-short-crowding';
+import {evaluateOiRatioRelation} from '@/lib/perpetual-oi-ratio-relation';
 type Venue='Binance'|'OKX';
-interface OiPoint {periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
+interface OiPoint {venue:Venue;instrumentId:string;periodTime:number;oiUsd:number;timestampBasis:'candle_open'|'candle_close'|'unknown'}
 interface FundingPoint {settlementTime:number;predictedRate:number|null;realizedRate:number|null}
 interface LongShortPoint {venue:Venue;instrumentId:string;timestampBasis:'period_end'|'unknown';periodTime:number;series:'global-accounts'|'top-accounts'|'top-positions';ratio:number;longShare:number|null;shortShare:number|null;shareBasis:'exchange_reported'|'derived_from_ratio'|'unavailable'}
 interface FeedResult<T>{points:T[];limited:boolean;warnings:string[];source:string;series?:LongShortPoint['series'];period?:string;expectedIntervalSeconds?:number;gapCount?:number;missingSlots?:number;coveragePct?:number|null;maxGapSeconds?:number;latestAgeSeconds?:number|null;stale?:boolean}
@@ -53,7 +54,18 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
  const oiCoverageComplete=(oi?.gapCount??0)===0&&(oi?.coveragePct===null||oi?.coveragePct===undefined||oi.coveragePct>=99.9);
  const oiChange=oiCoverageComplete&&points.length>=6&&first&&last&&first.oiUsd>0?(last.oiUsd/first.oiUsd-1)*100:null;
  const latestFunding=funding?.points.at(-1);
- const ratioLabels:Record<LongShortPoint['series'],string>={'global-accounts':'全市场账户多空比','top-accounts':'大户账户多空比','top-positions':'大户持仓多空比'};
+ const ratioLabels:Record<LongShortPoint['series'],string>={'global-accounts':'全市场账户多空比','top-accounts':'大户账户多空比','top-positions':'大户持仓多空比'}; const globalRatio=ratios.find(result=>result.series==='global-accounts');
+ const oiRatioRelation=evaluateOiRatioRelation(points,globalRatio?.points??[],{
+  venue,instrumentId:venue==='Binance'?symbol:symbol.replace(/USDT$/,'-USDT-SWAP'),series:'global-accounts',
+  asOf:Math.floor(Date.now()/1000),expectedIntervalSeconds:oi?.expectedIntervalSeconds??globalRatio?.expectedIntervalSeconds??300,
+  latestRatioAgeSeconds:globalRatio?.latestAgeSeconds??null,ratioStale:globalRatio?.stale??true
+ });
+ const oiRatioLabel:Record<string,string>={
+  oi_expanding_ratio_rising:'OI扩张 · 账户多空比上升',oi_expanding_ratio_falling:'OI扩张 · 账户多空比下降',
+  oi_contracting_ratio_rising:'OI收缩 · 账户多空比上升',oi_contracting_ratio_falling:'OI收缩 · 账户多空比下降',
+  oi_expanding_ratio_flat:'OI扩张 · 账户多空比变化较小',oi_contracting_ratio_flat:'OI收缩 · 账户多空比变化较小',
+  mixed_or_flat:'变化未达到观察阈值',unavailable:'暂不可联动'
+ };
  return <section className="perpetual-context-panel panel">
   <div className="perpetual-context-head"><span><Activity size={15}/><b>永续合约持仓与费率</b></span>
    <div><select aria-label="永续数据交易所" value={venue} onChange={e=>setVenue(e.target.value as Venue)} disabled={disabled||!supported}><option value="Binance">Binance</option><option value="OKX">OKX</option></select>
@@ -65,6 +77,12 @@ export default function PerpetualContextPanel({symbol,interval,disabled=false}:P
     <div><span>最近已结算资金费率</span><strong>{formatRate(latestFunding?.realizedRate??null)}</strong><small>预测/发布值：{formatRate(latestFunding?.predictedRate??null)}</small></div>
    </div>
    <div className="perpetual-ratio-grid">{ratios.map((result)=>{const point=result.points.at(-1);const series=result.series??point?.series??'global-accounts';const crowding=evaluateLongShortCrowding(result.points,{venue,instrumentId:venue==='Binance'?symbol:symbol.replace(/USDT$/,'-USDT-SWAP'),series,expectedIntervalSeconds:result.expectedIntervalSeconds??300,latestAgeSeconds:result.latestAgeSeconds??null,stale:result.stale??true});const crowdingLabel=crowding.state==='crowded_long'?'历史高位·多头拥挤':crowding.state==='crowded_short'?'历史低位·空头拥挤':crowding.state==='neutral'?'历史常见区间':crowding.state==='insufficient'?'样本不足':'不可用';return <div key={series}><span>{ratioLabels[series]}</span><strong>{point?point.ratio.toFixed(3)+' : 1':'—'}</strong><small>{point?.longShare===null||point?.longShare===undefined?'占比不可用':`多头 ${ (point.longShare*100).toFixed(1)}% · 空头 ${((point.shortShare??0)*100).toFixed(1)}%`}</small><small>{point?.shareBasis==='derived_from_ratio'?'占比由比值换算':point?'交易所返回占比':'等待数据'}</small><small>拥挤诊断：{crowdingLabel}{crowding.percentile===null?'':` · ${crowding.percentile.toFixed(1)}分位`}</small><small>{crowding.trend==='rising'?'近6样本上升':crowding.trend==='falling'?'近6样本下降':crowding.trend==='flat'?'近6样本变化较小':'趋势样本不足'}</small><small>{crowding.reason}</small>{result.gapCount? <small>历史缺口 {result.gapCount} 处</small>:null}{result.latestAgeSeconds!==null&&result.latestAgeSeconds!==undefined?<small>{result.stale?'过期 · ':''}数据距今 {Math.floor(result.latestAgeSeconds/60)} 分钟</small>:null}</div>;})}{venue==='Binance'&&<div><span>大户账户/持仓比例</span><strong>未接入</strong><small>交易所接口需要 API Key；当前只使用免密公开数据。</small></div>}</div>
+   <div className="perpetual-ratio-relation">
+    <span>OI × 全市场账户多空比（同步周期诊断）</span>
+    <strong>{oiRatioLabel[oiRatioRelation.state]}</strong>
+    <small>{oiRatioRelation.oiChangePct===null?"OI变化：—":"OI变化："+(oiRatioRelation.oiChangePct>=0?"+":"")+oiRatioRelation.oiChangePct.toFixed(2)+"%"} · {oiRatioRelation.ratioChangePct===null?"多空比变化：—":"多空比变化："+(oiRatioRelation.ratioChangePct>=0?"+":"")+oiRatioRelation.ratioChangePct.toFixed(2)+"%"}</small>
+    <small>{oiRatioRelation.reason}</small>
+   </div>
    <div className="perpetual-context-footer"><span>{status==='loading'?'正在更新…':status==='ready'?'公开数据 · 只读':status==='unavailable'?'数据不可用':'等待请求'}</span><span>{last?new Date(last.periodTime*1000).toLocaleTimeString(undefined,{hour12:false}):''}</span></div>
    {error&&<p className="perpetual-context-note">{error}</p>}
    {oi?.warnings.map((warning,i)=><p className="perpetual-context-note" key={'oi-'+i}>{warning}</p>)}
