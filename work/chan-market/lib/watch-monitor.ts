@@ -10,7 +10,7 @@ import { scanShortTermCandidates, type SignalCandidate } from './short-term-cand
 import { analyzeShortTermEnergy, type EnergyCandle, type ShortTermEnergyResult } from './short-term-energy.ts';
 import type { PerpetualMetrics } from './perpetual-metrics.ts';
 
-export const MAX_WATCH_INSTRUMENTS=12;
+export const MAX_WATCH_INSTRUMENTS=20;
 export const WATCH_POLL_MS=60000;
 export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
 export interface WatchRow {
