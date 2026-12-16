@@ -6,6 +6,7 @@ import { createWatchMonitor, selectWatchInstruments, selectDerivativeInstruments
 import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import { rankShortTermCandidates, type SignalCandidate } from '@/lib/short-term-candidate-scan';
+import { createShortTermSignalNotificationGate } from '@/lib/short-term-signal-notification';
 import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
@@ -15,19 +16,26 @@ export interface WatchMonitorProps {
 export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
+  const [notificationPermission,setNotificationPermission]=useState<'default'|'granted'|'denied'|'unsupported'>('default');
+  const notificationGate=useRef(createShortTermSignalNotificationGate());
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
   const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
   const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
+  useEffect(()=>{if(typeof window==='undefined')return;setNotificationPermission('Notification' in window?Notification.permission:'unsupported');},[]);
+  async function enableSignalNotifications(){
+    if(typeof window==='undefined'||!('Notification' in window)){setNotificationPermission('unsupported');return;}
+    try{setNotificationPermission(await Notification.requestPermission());}catch{setNotificationPermission('denied');}
+  }
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
   const derivativeInstruments=useMemo(()=>selectDerivativeInstruments(instruments),[instruments]);
   const derivativeKeys=useMemo(()=>new Set(derivativeInstruments.map(instrument=>instrument.market+':'+instrument.symbol)),[derivativeInstruments]);
   useEffect(()=>{
     if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
-    setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);
+    setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);notificationGate.current.resetBaselines();
     const monitors:ReturnType<typeof createWatchMonitor>[]=[];
     const startMonitor=(scanInterval:Interval,primary=false)=>{
       const monitor=createWatchMonitor({watchlist:instruments,interval:scanInterval,perpetualVenue,
@@ -38,6 +46,15 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
             setSnapshotRows(previous=>({...previous,[key]:snapshot}));
           }
           const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}:${scanInterval}`;
+          const newSignals=notificationGate.current.observe(key,snapshot.candidates??[],Date.now());
+          if(typeof window!=='undefined'&&'Notification' in window&&Notification.permission==='granted'){
+            for(const candidate of newSignals){
+              const title=`${candidate.symbol} ${candidate.interval} ${candidate.side==='long'?'偏多':'偏空'}新信号`;
+              const body=`${familyLabel(candidate.family)} · 证据分 ${candidate.score}/${candidate.coveragePct}% · 风险回报 1:${candidate.riskReward.toFixed(2)}`;
+              const notice=new Notification(title,{body,tag:`short-term-signal:${candidate.id}`,renotify:false});
+              notice.onclick=()=>{window.focus();document.getElementById('short-term-candidates')?.scrollIntoView({behavior:'smooth',block:'start'});notice.close();};
+            }
+          }
           setCandidateRows(previous=>({...previous,[key]:snapshot.candidates??[]}));
         },
         ...(primary?{onStatus:(row:WatchRow)=>setRows(previous=>{const next:Record<string,WatchRow>={};for(const i of instruments){const key=`${i.market}:${i.symbol}`;if(previous[key])next[key]=previous[key];}next[`${row.instrument.market}:${row.instrument.symbol}`]=row;return next;})}:{}),
@@ -105,8 +122,8 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
-    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
-    <p className="watch-monitor-note">{t(`信号自动扫描5分钟与15分钟，不受图表周期影响；行情状态按当前图表周期显示。监测前 ${instruments.length} 个自选（最多100个），前20个USDT合约币种增强合约数据；关闭窗口后停止。`,`Signals are scanned automatically on 5m and 15m, independent of the chart interval. Feed status follows the chart interval. Monitoring the first ${instruments.length} saved symbols (maximum 100); the first 20 USDT perpetuals receive derivatives enrichment. Closing the window stops monitoring.`)}</p>
+    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" onClick={()=>void enableSignalNotifications()} disabled={notificationPermission!=='default'}>{notificationPermission==='granted'?t('信号通知已开启','Notifications enabled'):notificationPermission==='denied'?t('浏览器已禁止通知','Notifications blocked'):notificationPermission==='unsupported'?t('设备不支持通知','Notifications unavailable'):t('开启新信号通知','Enable signal alerts')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
+    <p className="watch-monitor-note">{t(`信号自动扫描5分钟与15分钟，不受图表周期影响；行情状态按当前图表周期显示。仅对监测启动后的新鲜有效候选发送浏览器通知；需手动开启通知并保持页面打开。监测前 ${instruments.length} 个自选（最多100个），前20个USDT合约币种增强合约数据。`,`Signals are scanned automatically on 5m and 15m, independent of the chart interval. Feed status follows the chart interval. Browser alerts are only for new fresh, qualified candidates after startup; enable alerts manually and keep this page open. Monitoring the first ${instruments.length} saved symbols (maximum 100); the first 20 USDT perpetuals receive derivatives enrichment.`)}</p>
     <div className="watch-monitor-overview" aria-label={t('监测概览','Monitoring overview')}>
       <article><span>{t('监测标的','监测标的')}</span><strong>{instruments.length}<small> / 100</small></strong><em>{t('自选币种与资产','Saved instruments')}</em></article>
       <article><span>{t('合约增强','合约增强')}</span><strong>{derivativeInstruments.length}<small> / 20</small></strong><em>{t('优先合约数据通道','Priority enrichment')}</em></article>
