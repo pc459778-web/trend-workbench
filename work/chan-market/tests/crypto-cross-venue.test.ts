@@ -63,6 +63,7 @@ test('rejects malformed observation collections and non-finite median arithmetic
     { ...base[0], close: Number.MAX_VALUE },
     { ...base[1], close: Number.MAX_VALUE },
     { ...base[2], close: Number.MAX_VALUE },
+    { ...base[2], venue: 'bybit', close: Number.MAX_VALUE },
   ];
   assert.equal(checkCrossVenueClose(huge).status, 'insufficient');
 });
