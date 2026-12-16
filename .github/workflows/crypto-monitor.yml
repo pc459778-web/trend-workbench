@@ -37,7 +37,7 @@ jobs:
           MONITOR_STATE: monitor-state.json
         run: node --experimental-strip-types scripts/crypto-monitor.ts
       - name: Save signal de-duplication state
-        if: always()
+        if: success()
         uses: actions/cache/save@v4
         with:
           path: work/chan-market/monitor-state.json
