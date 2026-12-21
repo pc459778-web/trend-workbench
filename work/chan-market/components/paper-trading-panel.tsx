@@ -53,14 +53,14 @@ export default function PaperTradingPanel(){
       <span>{t('模拟交易账户','Paper trading account')}</span>
       <span className="paper-only-label">{t('仅模拟 · 不发送真实委托','Paper only · No live orders')}</span>
     </div>
-    <p className="paper-disclaimer">{t('仅根据服务端确认的入场与收盘K线结果模拟；仓位包含估算手续费和滑点。','Simulation uses server-confirmed entries and closed-candle outcomes, including estimated fees and slippage.')}</p>
+    <p className="paper-disclaimer">{t('仅根据服务端确认的入场与收盘K线结果模拟；仓位包含估算手续费和滑点。权益及回撤按已实现盈亏计算，未实现浮动盈亏暂不计入。','Simulation uses server-confirmed entries and closed-candle outcomes, including estimated fees and slippage. Equity and drawdown use realized PnL only; unrealized PnL is not included.')}</p>
     {s?<>
       <div className="paper-metrics-grid">
-        <div className="paper-metric"><span>{t('账户权益','Equity')}</span><strong>{money(s.equity)}</strong><small>{t('初始资金','Initial')}: {money(s.initialEquity)}</small></div>
+        <div className="paper-metric"><span>{t('已实现权益','Realized equity')}</span><strong>{money(s.equity)}</strong><small>{t('初始资金','Initial')}: {money(s.initialEquity)}</small></div>
         <div className="paper-metric"><span>{t('已实现盈亏','Realized PnL')}</span><strong className={s.realizedPnl>=0?'positive':'negative'}>{s.realizedPnl>=0?'+':''}{money(s.realizedPnl)}</strong></div>
         <div className="paper-metric"><span>{t('未平仓风险','Open risk')}</span><strong>{money(s.openRiskUsd)}</strong></div>
-        <div className="paper-metric"><span>{t('当日亏损','Daily loss')}</span><strong>{s.dailyLossPct.toFixed(2)}%</strong></div>
-        <div className="paper-metric"><span>{t('账户回撤','Drawdown')}</span><strong>{s.drawdownPct.toFixed(2)}%</strong></div>
+        <div className="paper-metric"><span>{t('当日已实现亏损','Daily realized loss')}</span><strong>{s.dailyLossPct.toFixed(2)}%</strong></div>
+        <div className="paper-metric"><span>{t('已实现回撤','Realized drawdown')}</span><strong>{s.drawdownPct.toFixed(2)}%</strong></div>
         <div className="paper-metric"><span>{t('模拟持仓','Paper positions')}</span><strong>{s.openPositions}/{s.settings.maxConcurrentPositions}</strong></div>
       </div>
       <div className="paper-trades">
