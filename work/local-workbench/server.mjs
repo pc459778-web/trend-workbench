@@ -100,6 +100,7 @@ function buildStrategyContext(data,perpetual,higher){
       id:candidate.id,family:candidate.family,side:candidate.side,score:candidate.score,coveragePct:candidate.coveragePct,
       triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,
       riskReward:candidate.riskReward,entryStatus:candidate.entryStatus,status:candidate.status,
+      marketRegime:candidate.marketRegime,
       nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,
       reasons:candidate.reasons,warnings:candidate.warnings,
     })),
