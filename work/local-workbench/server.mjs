@@ -166,9 +166,14 @@ async function runSignalTracker(){
     signalTrackerBusy=false;
   }
 }
-const signalTrackerTimer=setInterval(()=>{void runSignalTracker();},15000);
-signalTrackerTimer.unref?.();
-void runSignalTracker();
+let signalTrackerTimer;
+// HTTP integration tests exercise lifecycle transitions deterministically; do not
+// let the background market-data tracker race those explicit test requests.
+if(!testMode){
+  signalTrackerTimer=setInterval(()=>{void runSignalTracker();},15000);
+  signalTrackerTimer.unref?.();
+  void runSignalTracker();
+}
 const signalLedgerBackupTimer=setInterval(()=>{
   try{
     const backup=signalLedger.backup();
