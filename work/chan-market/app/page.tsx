@@ -79,7 +79,7 @@ function HomeContent(){
   const [chartFeed]=useState(()=>createChartFeedController());
   const [imported,setImported]=useState(false);
   const [healthClock,setHealthClock]=useState(()=>Date.now()),[feedSuccess,setFeedSuccess]=useState<{key:string;at:number}|null>(null);
-  const {journal,ready:journalReady,saved:journalSaved,notices,observe}=useForecastJournal();
+  const {journal,ready:journalReady}=useForecastJournal();
   const [monitorEnabled,setMonitorEnabled]=useState(false);
   const [debateSnapshot,setDebateSnapshot]=useState<{snapshotId:string;symbol:string;interval:string}|null>(null);
   useEffect(()=>{const timer=window.setInterval(()=>setHealthClock(Date.now()),10000);return()=>clearInterval(timer);},[]);
