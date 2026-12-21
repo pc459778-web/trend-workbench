@@ -126,3 +126,66 @@ test('a missing candle after entry becomes ambiguous rather than optimistic sett
   assert.equal(calls[0].action, 'ambiguous');
   assert.equal(result.won, 0);
 });
+
+test('paper portfolio opens and settles in sync with confirmed signal lifecycle', async () => {
+  const { signal, ledger } = fixture();
+  const paperCalls=[];
+  const paperLedger={
+    openFromSignal(record){paperCalls.push({action:'open',id:record.id,entry:record.entry_price});return {allowed:true,inserted:true};},
+    closeFromSignal(id,input){paperCalls.push({action:'close',id,input});return {id,status:'closed'};},
+    markReview(id,input){paperCalls.push({action:'review',id,input});return null;},
+  };
+  const result=await trackPublishedSignals({
+    ledger,paperLedger,now:()=>1_000_000,
+    getCandles:async()=>({source:'verified-test-source',candles:[
+      bar(300),bar(600,{open:102,high:111,low:101,close:109}),
+    ]}),
+  });
+  assert.equal(signal.status,'won');
+  assert.deepEqual(paperCalls.map(call=>call.action),['open','close']);
+  assert.equal(paperCalls[0].entry,100);
+  assert.equal(paperCalls[1].input.result,'won');
+  assert.equal(result.paperOpened,1);
+  assert.equal(result.paperClosed,1);
+});
+
+test('paper risk rejection is audited without suppressing signal outcome tracking', async () => {
+  const { signal, ledger }=fixture();
+  const paperLedger={
+    openFromSignal(){return {allowed:false,inserted:true,reasons:['paper risk cap']};},
+    closeFromSignal(){return null;},
+    markReview(){return null;},
+  };
+  const result=await trackPublishedSignals({
+    ledger,paperLedger,now:()=>1_000_000,
+    getCandles:async()=>({source:'verified-test-source',candles:[
+      bar(300),bar(600,{open:102,high:111,low:101,close:109}),
+    ]}),
+  });
+  assert.equal(signal.status,'won');
+  assert.equal(result.won,1);
+  assert.equal(result.paperBlocked,1);
+  assert.equal(result.paperOpened,0);
+});
+
+test('reconciles a paper position after a signal settled before a process restart', async () => {
+  const { signal, ledger }=fixture({
+    status:'won',entry_price:100,entry_at:600_000,exit_price:110,settled_at:900_000,
+    result_reason:'target reached',
+  });
+  const paperCalls=[];
+  const paperLedger={
+    openFromSignal(record){paperCalls.push({action:'open',record});return {allowed:true,inserted:true};},
+    closeFromSignal(id,input){paperCalls.push({action:'close',id,input});return {id,status:'closed'};},
+    markReview(){return null;},
+  };
+  const result=await trackPublishedSignals({
+    ledger,paperLedger,now:()=>1_000_000,
+    getCandles:async()=>{throw new Error('settled signal should not need another market fetch');},
+  });
+  assert.deepEqual(paperCalls.map(call=>call.action),['open','close']);
+  assert.equal(paperCalls[1].input.price,110);
+  assert.equal(result.paperOpened,1);
+  assert.equal(result.paperClosed,1);
+  assert.equal(result.checked,0);
+});
