@@ -5,10 +5,12 @@ import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 
 const nowMs=1_800_000_300_000;
 function candidate(id:string,overrides:Partial<SignalCandidate>={}):SignalCandidate {
+  const side=overrides.side??'long';
   return {
-    id,symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',side:'long',
+    id,symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',side,
     score:70,coveragePct:80,triggerPrice:100,invalidationPrice:98,targetPrice:103,
     riskReward:1.5,asOf:1_800_000_300,reasons:[],warnings:[],status:'watch',entryStatus:'waiting',
+    marketRegime:{version:'wilder-adx14-v1',status:'ready',state:'trend',direction:side,adx:35,plusDI:30,minusDI:10,atrPct:1,volatilityPercentile:50,volatilitySamples:60,samples:80,asOf:1_800_000_300},
     ...overrides,
   };
 }
