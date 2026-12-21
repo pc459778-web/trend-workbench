@@ -41,6 +41,8 @@ async function renderHeader(language: 'zh' | 'en') {
   assert.ok(header, 'The workbench header is missing.');
   assert.doesNotMatch(header, /\b(?:binance|okx)\b|币安|欧易/i,
     'Exchange names should not appear in the top navigation.');
+  assert.doesNotMatch(html, /AI STRUCTURE BIAS|Forward outlook|Similar historical outcomes|后续点位预判|相似样本结果|Entry evidence/i,
+    'Retired forecast panels and scorecards must not return to the main workbench.');
   return Array.from(header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g), ([, attrs, contents]) => ({
     href: attrs.match(/\shref="([^"]*)"/)?.[1],
     text: contents.replace(/<(\w+)\b[^>]*\saria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, '')
