@@ -130,7 +130,7 @@ export function createShortTermPaperLedger({
         conn.exec('COMMIT');
         return { allowed: false, inserted: false, reasons: JSON.parse(priorDecision.payload_json).reasons??['该信号此前已被模拟风控拒绝。'] };
       }
-      const account=accountRow(signal.entry_at);
+      const account=accountRow(now());
       const openRisk=conn.prepare("SELECT COALESCE(SUM(risk_amount),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const openPositions=conn.prepare("SELECT COUNT(*) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const risk=evaluatePaperRisk({
@@ -141,7 +141,7 @@ export function createShortTermPaperLedger({
       if (!risk.allowed) {
         recordEvent(signal.id,'blocked',signal.entry_at,{reasons:risk.reasons,sizing:risk.sizing});
         conn.exec('COMMIT');
-        return { allowed:false,inserted:false,reasons:risk.reasons,sizing:risk.sizing };
+        return { allowed:false,inserted:true,reasons:risk.reasons,sizing:risk.sizing };
       }
       const slip=risk.settings.slippageBps/10_000;
       const entryPrice=signal.side==='long'?signal.entry_price*(1+slip):signal.entry_price*(1-slip);
@@ -175,13 +175,13 @@ export function createShortTermPaperLedger({
       const row=conn.prepare("SELECT * FROM paper_positions WHERE signal_id=? AND status IN ('open','review')").get(signalId);
       if(!row){conn.exec('COMMIT');return null;}
       if(at<row.opened_at)throw new TypeError('模拟平仓时间不能早于入场时间。');
-      const settings=JSON.parse(accountRow(at).settings_json);
+      const settings=JSON.parse(accountRow(now()).settings_json);
       const slip=settings.slippageBps/10_000;
       const exitPrice=row.side==='long'?price*(1-slip):price*(1+slip);
       const exitFee=row.quantity*exitPrice*settings.feeBps/10_000;
       const gross=row.side==='long'?(exitPrice-row.entry_price)*row.quantity:(row.entry_price-exitPrice)*row.quantity;
       const realizedPnl=gross-row.entry_fee-exitFee;
-      const account=accountRow(at);
+      const account=accountRow(now());
       const equity=account.equity+realizedPnl;
       const peak=Math.max(account.peak_equity,equity);
       conn.prepare(`UPDATE paper_account SET equity=?,peak_equity=?,daily_realized_pnl=daily_realized_pnl+?,updated_at=? WHERE id=1`)
