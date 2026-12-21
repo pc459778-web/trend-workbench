@@ -85,7 +85,7 @@ function buildStrategyContext(data,perpetual,higher){
   const higherInputs=higher.map(item=>({interval:item.interval,candles:item.data.candles}));
   const marketRegime=evaluateMarketRegime(data.candles);
   const candidates=scanShortTermCandidates({
-    symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,
+    symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,marketRegime,
     energy:energy.status==='ready'?energy:undefined,
     fundingRate:perpetual?.fundingRate??null,derivativeVenue:perpetual?.venue,
   });
