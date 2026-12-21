@@ -1,7 +1,10 @@
-import { mkdirSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import {
+  chmodSync, closeSync, copyFileSync, mkdirSync, openSync, readFileSync,
+  statSync, unlinkSync,
+} from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -68,6 +71,57 @@ function decode(row) {
 function defaultPath() {
   const base = process.env.XDG_CACHE_HOME || join(homedir(), '.cache');
   return join(base, 'TrendWorkbench', 'short-term-signals-v1.sqlite');
+}
+
+function defaultBackupDirectory() {
+  const base = process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
+  return join(base, 'TrendWorkbench', 'backups');
+}
+
+function defaultRecoveryDirectory() {
+  const base = process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state');
+  return join(base, 'TrendWorkbench', 'recovered');
+}
+
+function sqlString(value) {
+  return "'" + String(value).replaceAll("'", "''") + "'";
+}
+
+function inspectDatabaseFile(path) {
+  const absolutePath = resolve(path);
+  const info = statSync(absolutePath);
+  if (!info.isFile()) throw new TypeError('备份路径必须指向普通文件。');
+
+  const { DatabaseSync } = require('node:sqlite');
+  const snapshot = new DatabaseSync(absolutePath, { readOnly: true });
+  try {
+    snapshot.exec('PRAGMA query_only=ON;');
+    const integrity = snapshot.prepare('PRAGMA integrity_check').get();
+    if (integrity?.integrity_check !== 'ok') {
+      throw new Error('SQLite 备份完整性检查失败。');
+    }
+
+    const tables = snapshot.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('signals','rejected_signals')"
+    ).all().map(row => row.name);
+    if (!tables.includes('signals') || !tables.includes('rejected_signals')) {
+      throw new Error('SQLite 备份缺少信号或拒绝审计数据表。');
+    }
+
+    const counts = {
+      signals: snapshot.prepare('SELECT COUNT(*) AS n FROM signals').get().n,
+      rejections: snapshot.prepare('SELECT COUNT(*) AS n FROM rejected_signals').get().n,
+    };
+    return {
+      path: absolutePath,
+      integrity: 'ok',
+      counts,
+      sizeBytes: info.size,
+      sha256: createHash('sha256').update(readFileSync(absolutePath)).digest('hex'),
+    };
+  } finally {
+    snapshot.close();
+  }
 }
 
 export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
@@ -568,10 +622,78 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     };
   }
 
-  return {
-    publish, get, confirmEntry, settle, markAmbiguous, markUnentered, list, stats,
-    recordRejection, listRejections, rejectionStats,
-    close() {
+  function backup({ directory = defaultBackupDirectory() } = {}) {
+    const conn = connection();
+    const targetDirectory = resolve(directory);
+    mkdirSync(targetDirectory, { recursive: true, mode: 0o700 });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const sourceName = basename(filename === ':memory:' ? 'short-term-signals' : filename, extname(filename));
+    const target = join(
+      targetDirectory,
+      `${sourceName}-${stamp}-${randomUUID()}.sqlite`
+    );
+
+    // Reserve a new, private file first. Never overwrite an earlier backup.
+    const fd = openSync(target, 'wx', 0o600);
+    closeSync(fd);
+    try {
+      conn.prepare(`VACUUM INTO ${sqlString(target)}`).run();
+      chmodSync(target, 0o600);
+      const verified = inspectDatabaseFile(target);
+      const liveCounts = {
+        signals: conn.prepare('SELECT COUNT(*) AS n FROM signals').get().n,
+        rejections: conn.prepare('SELECT COUNT(*) AS n FROM rejected_signals').get().n,
+      };
+      if (
+        verified.counts.signals !== liveCounts.signals ||
+        verified.counts.rejections !== liveCounts.rejections
+      ) {
+        throw new Error('备份记录数量与当前账本不一致。');
+      }
+      return { ...verified, createdAt: Date.now() };
+    } catch (error) {
+      try { unlinkSync(target); } catch {}
+      throw error;
+    }
+  }
+
+  function verifyBackup(path) {
+    if (typeof path !== 'string' || !path.trim()) {
+      throw new TypeError('必须提供备份文件路径。');
+    }
+    return inspectDatabaseFile(path);
+  }
+
+  function restoreBackup({ source, directory = defaultRecoveryDirectory() } = {}) {
+    const verifiedSource = verifyBackup(source);
+    const targetDirectory = resolve(directory);
+    mkdirSync(targetDirectory, { recursive: true, mode: 0o700 });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const target = join(
+      targetDirectory,
+      `recovered-${stamp}-${randomUUID()}.sqlite`
+    );
+
+    // Recovery always creates a separate file; the active ledger is untouched.
+    copyFileSync(verifiedSource.path, target, require('node:fs').constants.COPYFILE_EXCL);
+    try {
+      chmodSync(target, 0o600);
+      const restored = inspectDatabaseFile(target);
+      if (
+        restored.sha256 !== verifiedSource.sha256 ||
+        restored.counts.signals !== verifiedSource.counts.signals ||
+        restored.counts.rejections !== verifiedSource.counts.rejections
+      ) {
+        throw new Error('恢复副本校验失败，原账本未被修改。');
+      }
+      return { ...restored, restoredFrom: verifiedSource.path, createdAt: Date.now() };
+    } catch (error) {
+      try { unlinkSync(target); } catch {}
+      throw error;
+    }
+  }
+
+  return {\n    publish, get, confirmEntry, settle, markAmbiguous, markUnentered, list, stats,\n    recordRejection, listRejections, rejectionStats,\n    backup, verifyBackup, restoreBackup,\n    close() {
       if (closed) return;
       closed = true;
       db?.close();
