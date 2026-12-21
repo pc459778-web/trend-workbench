@@ -143,7 +143,8 @@ test('paper portfolio opens and settles in sync with confirmed signal lifecycle'
     ]}),
   });
   assert.equal(signal.status,'won');
-  assert.deepEqual(paperCalls.map(call=>call.action),['open','close']);
+  assert.deepEqual(paperCalls.filter(call=>call.action!=='mark').map(call=>call.action),['open','close']);
+  assert.equal(paperCalls.find(call=>call.action==='mark')?.input.candleTime,900_000);
   assert.equal(paperCalls[0].entry,100);
   assert.equal(paperCalls[1].input.result,'won');
   assert.equal(result.paperOpened,1);
