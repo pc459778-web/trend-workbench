@@ -104,7 +104,7 @@ test('a missing candle after entry becomes ambiguous rather than optimistic sett
   });
   const result = await trackPublishedSignals({
     ledger,
-    now: () => 1_000_000,
+    now: () => 2_000_000,
     getCandles: async () => ({ source: 'feed', candles: [bar(900), bar(1500)] }),
   });
   assert.equal(signal.status, 'ambiguous');
