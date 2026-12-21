@@ -1,5 +1,6 @@
 import type { Candle, Interval } from './market-types.ts';
 import type { ShortTermEnergyResult } from './short-term-energy.ts';
+import { evaluateMarketRegime, type MarketRegime } from './market-regime.ts';
 import { detectSupportResistance } from './support-resistance.ts';
 import { calculateTechnicalIndicators } from './technical-indicators.ts';
 
@@ -39,6 +40,7 @@ export interface SignalCandidate {
   warnings: string[];
   status: 'watch' | 'filtered';
   entryStatus: 'observe' | 'waiting' | 'ready';
+  marketRegime: MarketRegime;
 }
 
 const valid = (bar: Candle) => Number.isFinite(bar.time) && Number.isFinite(bar.open)
@@ -47,6 +49,11 @@ const valid = (bar: Candle) => Number.isFinite(bar.time) && Number.isFinite(bar.
   && bar.high >= Math.max(bar.open, bar.close, bar.low)
   && bar.low <= Math.min(bar.open, bar.close) && bar.volume >= 0;
 const mean = (values: number[]) => values.length ? values.reduce((a,b)=>a+b,0)/values.length : 0;
+
+/** Only an adequately sampled directional trend is eligible for a trade candidate. */
+export function marketRegimeAllowsSide(regime: MarketRegime, side: 'long' | 'short'): boolean {
+  return regime.status === 'ready' && regime.state === 'trend' && regime.direction === side;
+}
 const ema = (values: number[], period: number) => {
   if (values.length < period) return null;
   const alpha = 2 / (period + 1);
@@ -91,6 +98,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
   const gaps=recentWindow.slice(1).map((bar,index)=>bar.time-recentWindow[index].time);
   const expectedStep=[...gaps].sort((a,b)=>a-b)[Math.floor(gaps.length/2)];
   if(!Number.isFinite(expectedStep)||expectedStep<=0||gaps.some(step=>step!==expectedStep))return [];
+  const marketRegime=evaluateMarketRegime(bars);
   const last=bars.at(-1)!, prior=bars.at(-2)!;
   const recent=bars.slice(-5), baseline=bars.slice(-25,-5);
   const relVol=mean(recent.map(b=>b.volume))/(mean(baseline.map(b=>b.volume))||Infinity);
@@ -195,9 +203,15 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const levelConfirmed=Boolean(opposingZone&&roomToOpposingZoneR!==null&&roomToOpposingZoneR>=2);
     const riskConfirmed=riskReward+1e-9>=minRR;
     const evidenceConfirmed=score>=75&&coveragePct>=80;
+    const regimeConfirmed=marketRegimeAllowsSide(marketRegime,side);
+    if(marketRegime.status!=='ready')warnings.push('市场环境样本不足，无法确认趋势状态；禁止升级为有效交易候选。');
+    else if(marketRegime.state==='volatile')warnings.push('市场处于极端波动环境；按本金保护规则暂停新交易。');
+    else if(marketRegime.state==='range')warnings.push('市场处于震荡环境；趋势策略不交易，等待区间有效突破。');
+    else if(marketRegime.state==='transition')warnings.push('市场处于趋势转换环境；方向优势不足，暂不交易。');
+    else if(marketRegime.direction!==side)warnings.push(`市场主趋势方向为${marketRegime.direction==='long'?'多头':'空头'}，与候选方向相反；候选已过滤。`);
     // Each emitted family is already confirmed by the latest completed candle.
     // Entry readiness is determined by the signal's own market/risk gates, never by the legacy forecast journal.
-    const entryStatus:SignalCandidate['entryStatus']=higherConfirmed&&energyConfirmed&&technicalConfirmed&&levelConfirmed&&riskConfirmed&&evidenceConfirmed&&
+    const entryStatus:SignalCandidate['entryStatus']=regimeConfirmed&&higherConfirmed&&energyConfirmed&&technicalConfirmed&&levelConfirmed&&riskConfirmed&&evidenceConfirmed&&
       !opposing&&!energyOpposes&&!energyMoveSpike&&!rangeSpike?'ready':known.length?'waiting':'observe';
     if(!higherConfirmed)warnings.push('至少需要两个已确认且同向的高周期方向；当前不可标记为可以入场。');
     if(!energyConfirmed)warnings.push('合约能量、主动买卖流及时间对齐的OI尚未全部确认；当前不可标记为可以入场。');
@@ -205,10 +219,10 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!levelConfirmed)warnings.push('前方关键支撑/压力及至少2R空间尚未确认；当前不可标记为可以入场。');
     if(!riskConfirmed)warnings.push('结构风险回报未达到最低要求；当前不可标记为可以入场。');
     if(!evidenceConfirmed)warnings.push('证据评分或覆盖度不足；当前不可标记为可以入场。');
-    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,entryStatus,
+    candidates.push({id:[input.symbol,input.interval,family,last.time,side].join(':'),symbol:input.symbol,interval:input.interval,family,side,score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward,entryStatus,marketRegime,
       nearestSupport:levels.support?{low:levels.support.low,high:levels.support.high,touches:levels.support.touches,distancePct:(triggerPrice-levels.support.high)/triggerPrice*100,timeframe:supportTimeframe??input.interval}:null,
       nearestResistance:levels.resistance?{low:levels.resistance.low,high:levels.resistance.high,touches:levels.resistance.touches,distancePct:(levels.resistance.low-triggerPrice)/triggerPrice*100,timeframe:resistanceTimeframe??input.interval}:null,
-      roomToOpposingZoneR,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:opposing||energyOpposes||energyMoveSpike||rangeSpike||!zoneRoomAdequate||riskReward+1e-9<minRR?'filtered':'watch'});
+      roomToOpposingZoneR,...(energy?{takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct}:{}),...(input.fundingRate!==undefined?{fundingRate:input.fundingRate}:{}),...(input.derivativeVenue?{derivativeVenue:input.derivativeVenue}:{}),asOf:last.time,reasons,warnings,status:!regimeConfirmed||opposing||energyOpposes||energyMoveSpike||rangeSpike||!zoneRoomAdequate||riskReward+1e-9<minRR?'filtered':'watch'});
   };
   const closes=bars.map(b=>b.close),fast=ema(closes,8),slow=ema(closes,20);
   if(fast!==null&&slow!==null&&relVol>=1.2){
