@@ -204,7 +204,7 @@ test('marks an open paper position at the completion time of the latest closed c
   };
   const result=await trackPublishedSignals({
     ledger,paperLedger,now:()=>2_000_000,
-    getCandles:async()=>({source:'verified-test-source',candles:[bar(900,{open:101,high:102,low:100.5,close:101.5})]}),
+    getCandles:async()=>({source:'verified-test-source',candles:[bar(600),bar(900,{open:101,high:102,low:100.5,close:101.5})]}),
   });
   assert.equal(signal.status,'entered');
   assert.equal(marks.length,1);
