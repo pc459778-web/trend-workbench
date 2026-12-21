@@ -24,7 +24,7 @@ const gates: DebateHardGates = {
   higherTimeframesAligned: true,
   energyConfirmed: true,
   riskRewardAtLeastMinimum: true,
-  noInvalidation: true,
+  noInvalidation: true, marketRegimeConfirmed: true,
 };
 
 function agent(role: ModelAgent['role'] = 'trend'): ModelAgent {
