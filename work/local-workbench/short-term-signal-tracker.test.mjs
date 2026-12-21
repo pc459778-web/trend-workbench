@@ -96,6 +96,21 @@ test('missing first candle marks a waiting signal as data_gap', async () => {
   assert.equal(result.dataGap, 1);
 });
 
+test('expires an untriggered signal after twelve consecutive completed bars', async () => {
+  const { signal, calls, ledger } = fixture();
+  const candles = Array.from({ length: 12 }, (_, index) =>
+    bar(300 + index * 300, { open: 99, high: 99.9, low: 98, close: 99.5 }),
+  );
+  const result = await trackPublishedSignals({
+    ledger,
+    now: () => 4_000_000,
+    getCandles: async () => ({ source: 'feed', candles }),
+  });
+  assert.equal(signal.status, 'expired');
+  assert.equal(calls.at(-1).action, 'expired');
+  assert.equal(result.expired, 1);
+});
+
 test('a missing candle after entry becomes ambiguous rather than optimistic settlement', async () => {
   const { signal, calls, ledger } = fixture({
     status: 'entered',
