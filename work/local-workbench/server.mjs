@@ -6,6 +6,7 @@ import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJou
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
+import { createShortTermPaperLedger } from './short-term-paper-ledger.mjs';
 import { trackPublishedSignals } from './short-term-signal-tracker.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
@@ -161,6 +162,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
 
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 const signalLedger=createShortTermSignalLedger();
+const paperLedger=createShortTermPaperLedger({filename:testMode?':memory':undefined});
 let signalTrackerBusy=false;
 async function runSignalTracker(){
   if(signalTrackerBusy)return;
@@ -168,6 +170,7 @@ async function runSignalTracker(){
   try{
     const result=await trackPublishedSignals({
       ledger:signalLedger,
+      paperLedger,
       getCandles,
       onError:(error,context)=>console.warn('[Signal tracker] 行情跟踪暂不可用，保留信号状态稍后重试：',context,error?.message||error),
     });
@@ -211,6 +214,7 @@ function shutdown(){
     console.warn('[信号账本] 退出前备份失败，原账本保持不变：',error?.message||error);
   }
   signalLedger.close();
+  paperLedger.close();
   server.closeAllConnections();
   server.close(()=>process.exit(0));
   setTimeout(()=>process.exit(0),1000).unref();
@@ -460,6 +464,14 @@ const server=http.createServer(async(req,res)=>{
       });
     }
 
+    if(url.pathname==='/api/paper-trading'&&req.method==='GET'){
+      return json(res,200,{
+        summary:paperLedger.summary(),
+        trades:paperLedger.list({limit:100}),
+        events:paperLedger.events({limit:100}),
+      });
+    }
+
     if(url.pathname==='/api/short-term-signals'&&req.method==='GET'){
       const rawLimit=Number(url.searchParams.get('limit')||'100');
       if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>1000)
@@ -484,22 +496,25 @@ const server=http.createServer(async(req,res)=>{
         if(!Number.isFinite(body.price)||body.price<=0)
           throw new MarketError('模拟入场价格必须是有效正数。',400);
         record=signalLedger.confirmEntry(id,{price:body.price,at:Date.now()});
+        var paperResult=paperLedger.openFromSignal(record);
       }else if(action==='settlement'){
         if(!['won','lost'].includes(body.result)||!Number.isFinite(body.price)||body.price<=0)
           throw new MarketError('结算结果或模拟退出价格无效。',400);
         if(body.reason!==undefined&&(typeof body.reason!=='string'||body.reason.length>1000))
           throw new MarketError('结算原因最多 1000 个字符。',400);
         record=signalLedger.settle(id,{result:body.result,price:body.price,at:Date.now(),reason:body.reason||''});
+        var paperResult=paperLedger.closeFromSignal(id,{result:body.result,price:body.price,at:record.settled_at,reason:body.reason||''});
       }else if(action==='ambiguous'){
         if(body.reason!==undefined&&(typeof body.reason!=='string'||body.reason.length>1000))
           throw new MarketError('原因最多 1000 个字符。',400);
         record=signalLedger.markAmbiguous(id,{at:Date.now(),reason:body.reason||'行情结果无法可靠判定。'});
+        var paperResult=record.entry_price?paperLedger.markReview(id,{at:record.settled_at,reason:body.reason||'行情结果无法可靠判定。',evidence:record.evidence}):null;
       }else{
         if(!['expired','untriggered','data_gap','ambiguous'].includes(body.status))
           throw new MarketError('未入场结束状态无效。',400);
         record=signalLedger.markUnentered(id,body.status);
       }
-      return json(res,200,{saved:true,simulationOnly:true,record,stats:signalLedger.stats()});
+      return json(res,200,{saved:true,simulationOnly:true,record,stats:signalLedger.stats(),paper:paperResult??null,paperSummary:paperLedger.summary()});
     }
     if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='POST'){
       if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))
