@@ -44,7 +44,8 @@ export function evaluateSignalCandle(signal, candle) {
   const targetTouched = touched(signal.target_price);
 
   if (signal.status === 'waiting_entry') {
-    if (candleCloseAt <= signal.generated_at || !entryTouched) {
+    // Never infer a trigger from price action before the signal existed.
+    if (candle.time < signal.generated_at || candleCloseAt <= signal.generated_at || !entryTouched) {
       return { action: 'no_change', ...base };
     }
     // OHLC cannot prove whether entry happened before an exit level within
