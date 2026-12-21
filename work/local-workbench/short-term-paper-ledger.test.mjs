@@ -105,3 +105,29 @@ test('creates an integrity-checked paper account backup without replacing the li
   assert.equal(ledger.summary().openPositions,1);
   ledger.close();
 });
+
+test('marks paper positions from closed candles and ignores stale marks',t=>{
+  const ledger=temporaryLedger(t);
+  const opened=ledger.openFromSignal(signal());
+  const initial=ledger.summary();
+  assert.ok(initial.unrealizedPnl<0);
+  const marked=ledger.markPrice(signal().id,{price:98,at:2_000,candleTime:1_200});
+  assert.equal(marked.updated,true);
+  assert.equal(marked.position.mark_price,98);
+  assert.ok(marked.unrealizedPnl<initial.unrealizedPnl);
+  const after=ledger.summary();
+  assert.ok(after.equity<initial.equity);
+  assert.ok(after.dailyLossPct>0);
+  const stale=ledger.markPrice(signal().id,{price:105,at:2_100,candleTime:1_100});
+  assert.equal(stale.updated,false);
+  assert.equal(ledger.summary().open[0].mark_price,98);
+});
+
+test('unrealized daily loss blocks additional paper entries',t=>{
+  const ledger=temporaryLedger(t);
+  ledger.openFromSignal(signal());
+  ledger.markPrice(signal().id,{price:95,at:2_000,candleTime:1_200});
+  const blocked=ledger.openFromSignal(signal('paper:ETHUSDT:5m:2'));
+  assert.equal(blocked.allowed,false);
+  assert.match(blocked.reasons.join(' '),/当日亏损上限/);
+});
