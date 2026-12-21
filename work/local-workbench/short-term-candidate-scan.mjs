@@ -1,3 +1,4 @@
+import { evaluateMarketRegime } from './market-regime.mjs';
 // lib/support-resistance.ts
 var valid = (bar) => Number.isFinite(bar.time) && Number.isFinite(bar.high) && Number.isFinite(bar.low) && Number.isFinite(bar.close) && bar.high >= bar.low && bar.close > 0;
 function detectSupportResistance(input, options = {}) {
@@ -161,6 +162,7 @@ function scanShortTermCandidates(input) {
   if (new Set(closedTimes).size !== closedTimes.length) return [];
   const bars = closedBars(input.candles);
   if (bars.length < 30) return [];
+  const marketRegime = input.marketRegime ?? evaluateMarketRegime(bars);
   const recentWindow = bars.slice(-30);
   const gaps = recentWindow.slice(1).map((bar, index) => bar.time - recentWindow[index].time);
   const expectedStep = [...gaps].sort((a, b) => a - b)[Math.floor(gaps.length / 2)];
@@ -237,6 +239,12 @@ function scanShortTermCandidates(input) {
     const coveragePct = components.reduce((s, x) => s + x.weight, 0);
     const score = coveragePct > 0 ? Math.round(weightedEvidence / coveragePct * 100) : 0;
     const warnings = [];
+    const regimeConfirmed = marketRegime.status === 'ready' && marketRegime.state === 'trend' && marketRegime.direction === side;
+    if (marketRegime.status !== 'ready') warnings.push('市场环境样本不足，无法确认趋势状态；禁止升级为有效交易候选。');
+    else if (marketRegime.state === 'volatile') warnings.push('市场处于极端波动环境；按本金保护规则暂停新交易。');
+    else if (marketRegime.state === 'range') warnings.push('市场处于震荡环境；趋势策略不交易，等待区间有效突破。');
+    else if (marketRegime.state === 'transition') warnings.push('市场处于趋势转换环境；方向优势不足，暂不交易。');
+    else if (marketRegime.direction !== side) warnings.push(`市场主趋势方向为${marketRegime.direction === 'long' ? '多头' : '空头'}，与候选方向相反；候选已过滤。`);
     if (!known.length) warnings.push("\u7F3A\u5C11\u53EF\u7528\u9AD8\u5468\u671F\u65B9\u5411\u6570\u636E\uFF1B\u8BC4\u5206\u8986\u76D6\u5EA6\u4E0B\u964D\u3002");
     const uncertainHigher = higherDirections.filter((item) => item.direction === "unknown" || item.direction === "flat");
     if (uncertainHigher.length) warnings.push(`\u9AD8\u5468\u671F${uncertainHigher.map((item) => item.interval).join("/")}\u65B9\u5411\u5C1A\u672A\u660E\u786E\uFF1B\u4E0D\u4F5C\u4E3A\u6709\u6548\u65B9\u5411\u786E\u8BA4\u3002`);
@@ -265,16 +273,14 @@ function scanShortTermCandidates(input) {
     const levelConfirmed = Boolean(opposingZone && roomToOpposingZoneR !== null && roomToOpposingZoneR >= 2);
     const riskConfirmed = riskReward + 1e-9 >= minRR;
     const evidenceConfirmed = score >= 75 && coveragePct >= 80;
-    const confirmation = input.entryConfirmation;
-    const entryConfirmed = Boolean(confirmation && Number.isFinite(confirmation.currentPrice) && Number.isFinite(confirmation.zoneLow) && Number.isFinite(confirmation.zoneHigh) && confirmation.zoneLow > 0 && confirmation.zoneLow <= confirmation.zoneHigh && confirmation.currentPrice >= confirmation.zoneLow && confirmation.currentPrice <= confirmation.zoneHigh && confirmation.triggerConfirmed === true && confirmation.forecastStatus === "condition-met");
-    const entryStatus = higherConfirmed && energyConfirmed && technicalConfirmed && levelConfirmed && riskConfirmed && evidenceConfirmed && entryConfirmed && !opposing && !energyOpposes && !energyMoveSpike && !rangeSpike ? "ready" : known.length ? "waiting" : "observe";
+    // Candidate readiness is based on closed-candle strategy gates, never the legacy forecast journal.
+    const entryStatus = regimeConfirmed && higherConfirmed && energyConfirmed && technicalConfirmed && levelConfirmed && riskConfirmed && evidenceConfirmed && !opposing && !energyOpposes && !energyMoveSpike && !rangeSpike ? "ready" : known.length ? "waiting" : "observe";
     if (!higherConfirmed) warnings.push("\u81F3\u5C11\u9700\u8981\u4E24\u4E2A\u5DF2\u786E\u8BA4\u4E14\u540C\u5411\u7684\u9AD8\u5468\u671F\u65B9\u5411\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     if (!energyConfirmed) warnings.push("\u5408\u7EA6\u80FD\u91CF\u3001\u4E3B\u52A8\u4E70\u5356\u6D41\u53CA\u65F6\u95F4\u5BF9\u9F50\u7684OI\u5C1A\u672A\u5168\u90E8\u786E\u8BA4\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     if (!technicalConfirmed) warnings.push("EMA\u8D8B\u52BF\u4E0ERSI\u5C1A\u672A\u540C\u65F6\u786E\u8BA4\u5019\u9009\u65B9\u5411\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     if (!levelConfirmed) warnings.push("\u524D\u65B9\u5173\u952E\u652F\u6491/\u538B\u529B\u53CA\u81F3\u5C112R\u7A7A\u95F4\u5C1A\u672A\u786E\u8BA4\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     if (!riskConfirmed) warnings.push("\u7ED3\u6784\u98CE\u9669\u56DE\u62A5\u672A\u8FBE\u5230\u6700\u4F4E\u8981\u6C42\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     if (!evidenceConfirmed) warnings.push("\u8BC1\u636E\u8BC4\u5206\u6216\u8986\u76D6\u5EA6\u4E0D\u8DB3\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
-    if (!entryConfirmed) warnings.push("\u5C1A\u65E0\u6709\u6548\u9884\u6D4B\u65E5\u5FD7\u786E\u8BA4\uFF1A\u5FC5\u987B\u6709\u5DF2\u6536\u76D8K\u7EBF\u89E6\u53D1\u3001\u72B6\u6001\u4E3Acondition-met\uFF0C\u4E14\u5F53\u524D\u4EF7\u683C\u4ECD\u5728\u8BA1\u5212\u5165\u573A\u533A\u95F4\uFF1B\u5F53\u524D\u4E0D\u53EF\u6807\u8BB0\u4E3A\u53EF\u4EE5\u5165\u573A\u3002");
     candidates.push({
       id: [input.symbol, input.interval, family, last.time, side].join(":"),
       symbol: input.symbol,
@@ -288,6 +294,7 @@ function scanShortTermCandidates(input) {
       targetPrice,
       riskReward,
       entryStatus,
+      marketRegime,
       nearestSupport: levels.support ? { low: levels.support.low, high: levels.support.high, touches: levels.support.touches, distancePct: (triggerPrice - levels.support.high) / triggerPrice * 100, timeframe: supportTimeframe ?? input.interval } : null,
       nearestResistance: levels.resistance ? { low: levels.resistance.low, high: levels.resistance.high, touches: levels.resistance.touches, distancePct: (levels.resistance.low - triggerPrice) / triggerPrice * 100, timeframe: resistanceTimeframe ?? input.interval } : null,
       roomToOpposingZoneR,
@@ -297,7 +304,7 @@ function scanShortTermCandidates(input) {
       asOf: last.time,
       reasons,
       warnings,
-      status: opposing || energyOpposes || energyMoveSpike || rangeSpike || !zoneRoomAdequate || riskReward + 1e-9 < minRR ? "filtered" : "watch"
+      status: !regimeConfirmed || opposing || energyOpposes || energyMoveSpike || rangeSpike || !zoneRoomAdequate || riskReward + 1e-9 < minRR ? "filtered" : "watch"
     });
   };
   const closes = bars.map((b) => b.close), fast = ema(closes, 8), slow = ema(closes, 20);
