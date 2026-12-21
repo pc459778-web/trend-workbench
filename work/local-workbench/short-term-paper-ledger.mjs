@@ -1,7 +1,8 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { createRequire } from 'node:module';
+import { randomUUID } from 'node:crypto';
 import { DEFAULT_PAPER_RISK_SETTINGS, evaluatePaperRisk } from './short-term-paper-risk.mjs';
 
 const require = createRequire(import.meta.url);
@@ -247,8 +248,34 @@ export function createShortTermPaperLedger({
       .map(row=>({...row,payload:JSON.parse(row.payload_json),payload_json:undefined}));
   }
 
+  function backup({directory=join(dirname(filename),'backups')}={}) {
+    if(filename===':memory:')return {skipped:true,reason:'in-memory test database'};
+    mkdirSync(directory,{recursive:true,mode:0o700});
+    const target=join(directory,`paper-trading-${now()}-${randomUUID().slice(0,8)}.sqlite`);
+    const escaped=target.replaceAll("'","''");
+    try {
+      connection().exec(`VACUUM INTO '${escaped}'`);
+      const {DatabaseSync}=require('node:sqlite');
+      const snapshot=new DatabaseSync(target,{readOnly:true});
+      let counts;
+      try {
+        snapshot.exec('PRAGMA query_only=ON;');
+        const integrity=snapshot.prepare('PRAGMA integrity_check').get();
+        if(integrity?.integrity_check!=='ok')throw new Error('模拟账户备份完整性检查失败。');
+        counts={
+          positions:snapshot.prepare('SELECT COUNT(*) AS n FROM paper_positions').get().n,
+          events:snapshot.prepare('SELECT COUNT(*) AS n FROM paper_events').get().n,
+        };
+      } finally { snapshot.close(); }
+      return {path:target,integrity:'ok',counts,sizeBytes:statSync(target).size,createdAt:now()};
+    } catch(error) {
+      try{unlinkSync(target);}catch{}
+      throw error;
+    }
+  }
+
   return {
-    openFromSignal,closeFromSignal,markReview,summary,list,events,
+    openFromSignal,closeFromSignal,markReview,summary,list,events,backup,
     close(){if(closed)return;closed=true;db?.close();db=undefined;},
   };
 }
