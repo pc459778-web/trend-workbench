@@ -4,7 +4,7 @@ import {commodityBarEnd,commodityCalendarStart,commoditySessionStart,commodityTr
 import {candleAvailableAt} from '../lib/timeframe-context.ts';
 import {getFeedHealth} from '../lib/feed-health.ts';
 import {evaluateHigherConfluence} from '../lib/confluence.ts';
-import {validationClosedBars} from '../lib/forecast-validation.ts';
+import {validationClosedBars} from '../lib/market-bar-validation.ts';
 import {deriveHigherFromPrimary} from '../lib/higher-from-primary.ts';
 import {breakoutVwap} from '../lib/breakout-vwap.ts';
 import type {Candle,Interval,MarketData} from '../lib/market-types';

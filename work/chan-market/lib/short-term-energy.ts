@@ -9,7 +9,7 @@ export interface EnergyCandle extends Candle {
 export interface OpenInterestSample {
   time: number;
   openInterestUsd: number;
-  timestampBasis: 'candle_open' | 'candle_close' | 'unknown';
+  timestampBasis: 'candle_open' | 'candle_close' | 'observation' | 'unknown';
 }
 
 export interface ShortTermEnergyInput {
@@ -102,13 +102,30 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
   else if (Math.abs(takerImbalance) >= 0.1) evidence.push(takerImbalance > 0 ? '主动买入成交量占优。' : '主动卖出成交量占优。');
 
   const oi = (input.openInterest ?? []).slice().sort((a, b) => a.time - b.time);
-  const validOi = oi.length >= 2 && oi.every((point) => point.timestampBasis !== 'unknown'
-    && Number.isFinite(point.time) && finitePositive(point.openInterestUsd));
+  const validOi = oi.length >= 2 && oi.every((point) =>
+    point.timestampBasis !== 'unknown' && Number.isFinite(point.time)
+    && finitePositive(point.openInterestUsd));
   const tolerance = Math.max(0, input.alignmentToleranceSeconds ?? 0);
-  const oiStart = validOi ? oi[0] : undefined;
-  const oiEnd = validOi ? oi.at(-1) : undefined;
   const intervalSeconds = latest.time - candles.at(-2)!.time;
   const startBarIndex = candles.length - 6;
+  const sameBasis = validOi && oi.every((point) => point.timestampBasis === oi[0].timestampBasis);
+  let oiStart: OpenInterestSample | undefined;
+  let oiEnd: OpenInterestSample | undefined;
+
+  if (sameBasis && oi[0].timestampBasis === 'observation' && intervalSeconds > 0) {
+    const startBoundary = candles[startBarIndex + 1].time;
+    const endBoundary = latest.time + intervalSeconds;
+    const pickAtOrBefore = (boundary: number) => oi
+      .filter((point) => point.timestampBasis === 'observation'
+        && point.time <= boundary && boundary - point.time <= tolerance)
+      .sort((a, b) => b.time - a.time)[0];
+    oiStart = pickAtOrBefore(startBoundary);
+    oiEnd = pickAtOrBefore(endBoundary);
+  } else if (sameBasis && intervalSeconds > 0) {
+    oiStart = oi[0];
+    oiEnd = oi.at(-1);
+  }
+
   const expectedOiTime = (sample: OpenInterestSample, barIndex: number) => {
     const bar = candles[barIndex];
     const closeTime = barIndex + 1 < candles.length
@@ -116,9 +133,14 @@ export function analyzeShortTermEnergy(input: ShortTermEnergyInput): ShortTermEn
       : bar.time + intervalSeconds;
     return sample.timestampBasis === 'candle_open' ? bar.time : closeTime;
   };
-  const oiAligned = Boolean(oiStart && oiEnd && intervalSeconds > 0
-    && Math.abs(oiStart.time - expectedOiTime(oiStart, startBarIndex)) <= tolerance
-    && Math.abs(oiEnd.time - expectedOiTime(oiEnd, candles.length - 1)) <= tolerance);
+  const oiAligned = Boolean(oiStart && oiEnd && oiStart !== oiEnd
+    && oiStart.time < oiEnd.time && intervalSeconds > 0
+    && (oiStart.timestampBasis === 'observation'
+      ? oiEnd.timestampBasis === 'observation'
+        && candles[startBarIndex + 1].time - oiStart.time <= tolerance
+        && latest.time + intervalSeconds - oiEnd.time <= tolerance
+      : Math.abs(oiStart.time - expectedOiTime(oiStart, startBarIndex)) <= tolerance
+        && Math.abs(oiEnd.time - expectedOiTime(oiEnd, candles.length - 1)) <= tolerance));
   const oiChangePct = oiAligned && oiStart && oiEnd
     ? (oiEnd.openInterestUsd / oiStart.openInterestUsd - 1) * 100 : null;
   if (!oiAligned) warnings.push('OI样本不足、时间戳语义未知或未与K线时间对齐；不参与能量评分。');

@@ -14,6 +14,7 @@ const reports: IndependentModelReport[] = [
   { providerId: 'provider-c', providerModelId: 'canonical-c', modelId: 'model-c', modelVersion: 'v3', snapshotId: 'snap-1', role: 'technical', stage: 'independent', side: 'long', confidence: 0.75, thesis: 'Closed breakout candle confirmed', evidenceIds: ['price'], risks: ['false breakout'] },
 ];
 const challenges: ModelChallenge[] = [
+  { providerId: 'provider-a', providerModelId: 'canonical-a', modelId: 'model-a', snapshotId: 'snap-1', targetModelId: 'model-c', stage: 'challenge', agrees: true, objection: 'Check whether breakout confirmation is sufficient', counterEvidenceIds: ['flow'] },
   { providerId: 'provider-b', providerModelId: 'canonical-b', modelId: 'model-b', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: true, objection: 'Check whether entry is extended', counterEvidenceIds: ['price'] },
   { providerId: 'provider-c', providerModelId: 'canonical-c', modelId: 'model-c', snapshotId: 'snap-1', targetModelId: 'model-b', stage: 'challenge', agrees: false, objection: 'Flow may be a short-covering move', counterEvidenceIds: ['trend'] },
 ];
@@ -36,14 +37,29 @@ test('challenge must target another known model and cite existing evidence', () 
     ...challenges,
     { providerId: 'provider-a', providerModelId: 'canonical-a', modelId: 'model-a', snapshotId: 'snap-1', targetModelId: 'model-a', stage: 'challenge', agrees: false, objection: 'self challenge', counterEvidenceIds: ['missing'] },
   ], reports, evidence);
-  assert.equal(result.valid.length, 2);
+  assert.equal(result.valid.length, 3);
   assert.equal(result.errors.length, 1);
 });
+test('every independent model must submit a valid challenge before approval', () => {
+  const incomplete = adjudicateDebate({
+    reports,
+    challenges: challenges.filter(challenge => challenge.modelId !== 'model-a'),
+    proposal,
+    gates,
+    availableEvidence: evidence,
+  });
+
+  assert.equal(incomplete.approved, false);
+  assert.equal(incomplete.validIndependentReports, 3);
+  assert.equal(incomplete.validChallenges, 2);
+  assert.ok(incomplete.blockedBy.some(reason => reason.includes('交叉质疑不完整')));
+});
+
 test('ready is allowed only after independent agreement and every hard gate passes', () => {
   const result = adjudicateDebate({ reports, challenges, proposal, gates, availableEvidence: evidence });
   assert.equal(result.consensus, 'aligned');
   assert.equal(result.validIndependentReports, 3);
-  assert.equal(result.validChallenges, 2);
+  assert.equal(result.validChallenges, 3);
   assert.equal(result.approved, true);
   assert.equal(result.decision, 'ready');
 });
@@ -103,6 +119,35 @@ test('rejects aliased reports from the same provider model and mismatched snapsh
   assert.equal(mismatched.valid.length, 3);
   assert.equal(mismatched.errors.length, 1);
 });
+test('colon-containing distinct report identities remain independent', () => {
+  const result = validateIndependentReports([
+    { ...reports[0], providerId: 'a:b', providerModelId: 'c', modelVersion: 'v1' },
+    { ...reports[1], providerId: 'a', providerModelId: 'b:c', modelVersion: 'v1' },
+    reports[2],
+  ], evidence);
+
+  assert.equal(result.valid.length, 3);
+  assert.equal(result.errors.length, 0);
+});
+
+test('challenge ownership cannot be forged through colon identity collision', () => {
+  const ownedReports = [
+    { ...reports[0], providerId: 'a:b', providerModelId: 'c' },
+    ...reports.slice(1),
+  ];
+  const forgedChallenge: ModelChallenge = {
+    ...challenges[0],
+    providerId: 'a',
+    providerModelId: 'b:c',
+    modelId: 'model-a',
+    targetModelId: 'model-b',
+  };
+
+  const result = validateChallenges([forgedChallenge], ownedReports, evidence);
+  assert.equal(result.valid.length, 0);
+  assert.equal(result.errors.length, 1);
+});
+
 test('rejects challenges from a provider that does not own the model identity', () => {
   const result = validateChallenges([
     { ...challenges[0], providerId: 'forged-provider' },
@@ -110,13 +155,20 @@ test('rejects challenges from a provider that does not own the model identity', 
   assert.equal(result.valid.length, 0);
   assert.equal(result.errors.length, 1);
 });
-test('rejects evidence-free and duplicate cross-challenges', () => {
+test('allows a challenge with no genuine counter-evidence', () => {
   const result = validateChallenges([
     { ...challenges[0], counterEvidenceIds: [] },
-    { ...challenges[1], counterEvidenceIds: ['trend', 'trend'] },
-    challenges[0],
   ], reports, evidence);
   assert.equal(result.valid.length, 1);
+  assert.equal(result.errors.length, 0);
+});
+
+test('rejects unknown and duplicate counter-evidence IDs', () => {
+  const result = validateChallenges([
+    { ...challenges[0], counterEvidenceIds: ['missing'] },
+    { ...challenges[1], counterEvidenceIds: ['trend', 'trend'] },
+  ], reports, evidence);
+  assert.equal(result.valid.length, 0);
   assert.equal(result.errors.length, 2);
 });
 

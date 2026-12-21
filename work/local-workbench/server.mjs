@@ -2,9 +2,10 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, resolve, relative, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, scanBinanceUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
+import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getPerpetualMetrics, configureOkxPerpetualHistoryCache, getOkxPerpetualTradeDiagnostics, prewarmOkxPerpetualTrades, stopOkxPerpetualTradeCollector, scanBinanceUsdtPerpetuals, scanOkxUsdtPerpetuals, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures, createOkxOpenInterestCollector } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
+import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
 import { detectSupportResistance } from './support-resistance.mjs';
@@ -16,8 +17,9 @@ import { buildDebateHardGates } from './ai-debate-gates.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
+const testMode=process.env.TREND_WORKBENCH_TEST_MODE==='1';
 const checkNetworkRoute=createNetworkRouteMonitor({onRouteChange:resetMarketNetworkFailures});
-await checkNetworkRoute();
+if(!testMode)await checkNetworkRoute();
 
 async function marketRequest(load){
   const route=await checkNetworkRoute();
@@ -30,6 +32,9 @@ async function marketRequest(load){
 }
 
 const appRoot=dirname(fileURLToPath(import.meta.url));
+if(!testMode)configureOkxPerpetualHistoryCache(resolve(appRoot,'../../work/chan-market/.okx-history-backfill'));
+const okxOpenInterestCollector=createOkxOpenInterestCollector({storageDir:resolve(appRoot,'.okx-open-interest')});
+if(!testMode)void okxOpenInterestCollector.start().catch(error=>console.warn('[OKX OI] 启动失败，不影响服务：',error?.message||error));
 const publicRoot=resolve(appRoot,'public');
 // The packager replaces this literal. An old process must never read a new
 // release identity from files that were replaced while it was running.
@@ -74,7 +79,7 @@ function buildStrategyContext(data,perpetual,higher){
     const flow=flowByTime.get(candle.time);
     return {...candle,...(flow?{takerBuyBase:flow.takerBuyBase,takerSellBase:flow.takerSellBase}:{})};
   });
-  const energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:perpetual?.openInterest??[]});
+  const energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:perpetual?.openInterest??[],alignmentToleranceSeconds:perpetual?.venue==='OKX USDT-SWAP'?60:30});
   const higherInputs=higher.map(item=>({interval:item.interval,candles:item.data.candles}));
   const candidates=scanShortTermCandidates({
     symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,
@@ -141,10 +146,14 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
 }
 
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
+const signalLedger=createShortTermSignalLedger();
 let exitTimer;
 function shutdown(){
   console.log('No workbench windows remain. Stopping local service.');
   for(const window of windows)window.end();
+  stopOkxPerpetualTradeCollector();
+  if(!testMode)okxOpenInterestCollector.stop();
+  signalLedger.close();
   server.closeAllConnections();
   server.close(()=>process.exit(0));
   setTimeout(()=>process.exit(0),1000).unref();
@@ -159,10 +168,10 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&urlPath(req)==='/api/ai-consensus'))return json(res,405,{error:'Method not allowed'});
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&['/api/ai-consensus','/api/okx-trade-prewarm','/api/short-term-signals','/api/short-term-signal-rejections'].includes(urlPath(req))))return json(res,405,{error:'Method not allowed'});
   try{
     const url=new URL(req.url||'/',origin);
-    if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:true});
+    if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:false});
     if(url.pathname==='/session'){
       if(req.method!=='GET')return json(res,405,{error:'GET required'});
       clearTimeout(exitTimer);
@@ -170,7 +179,7 @@ const server=http.createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','Connection':'keep-alive','X-Accel-Buffering':'no'});
       res.write('event: connected\ndata: local-workbench\n\n');
       const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);
-      res.on('close',()=>{clearInterval(heartbeat);windows.delete(res);if(!windows.size)scheduleExit(5000);});
+      res.on('close',()=>{clearInterval(heartbeat);windows.delete(res);clearTimeout(exitTimer);});
       return;
     }
     if(url.pathname==='/api/ai-status'){
@@ -195,7 +204,18 @@ const server=http.createServer(async(req,res)=>{
       const marketData=await marketRequest(()=>getCandles('crypto',symbol,interval,220));
       let perpetual=null;
       if(interval==='5m'||interval==='15m'){
-        try{perpetual=await marketRequest(()=>getPerpetualMetrics(new URLSearchParams({symbol,interval})));}
+        try{
+          perpetual=await marketRequest(()=>getPerpetualMetrics(new URLSearchParams({symbol,interval,venue:'okx'})));
+          if(perpetual.venue==='OKX USDT-SWAP'&&perpetual.symbol==='BTCUSDT'){
+            const samples=await okxOpenInterestCollector.getSamples();
+            perpetual.openInterest=samples.flatMap(sample=>{
+              const time=Number(sample.ts)/1000;
+              const openInterestUsd=Number(sample.oiUsd);
+              return Number.isFinite(time)&&time>0&&Number.isFinite(openInterestUsd)&&openInterestUsd>0
+                ?[{time,openInterestUsd,timestampBasis:'observation'}]:[];
+            });
+          }
+        }
         catch(error){perpetual={status:'unavailable',warnings:[error instanceof Error?error.message:'合约能量数据暂不可用。']};}
       }
       const evidence=buildAiEvidence(marketData,perpetual);
@@ -208,9 +228,23 @@ const server=http.createServer(async(req,res)=>{
       }
       const strategy=buildStrategyContext(marketData,perpetual,higher);
       evidence.technicalEvidence.push(
-        `短周期能量：状态=${strategy.energy.status}，方向=${strategy.energy.direction}，覆盖度=${strategy.energy.coveragePct}%`,
-        `高周期样本：${strategy.higherTimeframes.map(item=>item.interval+':'+(item.latestClosedCandle??'无已收盘K线')).join('；')||'当前周期无需额外高周期'}`,
-        `候选扫描：发现${strategy.candidates.length}个候选；${strategy.candidates.map(item=>item.family+'/'+item.side+'/评分'+item.score+'/RR'+item.riskReward.toFixed(2)).join('；')||'当前无满足结构条件的候选'}`,
+        `能量总览：状态=${strategy.energy.status}；方向=${strategy.energy.direction}；一致性评分=${strategy.energy.score ?? '不可用'}；评分含义=证据方向一致性，不是胜率；覆盖率=${strategy.energy.coveragePct}%`,
+        `价格能量：价格变化=${strategy.energy.priceChangePct ?? '不可用'}%；`,
+        `成交量能量：相对成交量=${strategy.energy.relativeVolume ?? '不可用'}；不可用不代表中性`,
+        `主动订单流：主动买卖失衡=${strategy.energy.takerImbalance ?? '不可用'}；不可用不代表中性`,
+        `未平仓量OI：变化=${strategy.energy.oiChangePct ?? '不可用'}%；时间对齐=${strategy.energy.oiAligned ? '通过' : '未通过'}；未通过不得用于方向确认`,
+        `能量证据明细：${strategy.energy.evidence.join('；') || '无'}`,
+        `能量数据警告：${strategy.energy.warnings.join('；') || '无'}`,
+        ...strategy.higherTimeframes.map(item => {
+          const source = higher.find(row => row.interval === item.interval);
+          const direction = source ? emaDirection(source.data.candles) : null;
+          return `高周期趋势：周期=${item.interval}；EMA方向=${direction ?? '不可用'}；数据源=${item.source ?? '未知'}；最新已收盘K线=${item.latestClosedCandle ?? '无'}；数据时间=${item.asOf ?? '未知'}`;
+        }),
+        `候选扫描总览：候选数量=${strategy.candidates.length}`,
+        ...strategy.candidates.map(item =>
+          `策略候选：ID=${item.id}；类型=${item.family}；方向=${item.side}；评分=${item.score}；覆盖率=${item.coveragePct}%；触发价=${item.triggerPrice ?? '不可用'}；失效价=${item.invalidationPrice ?? '不可用'}；目标价=${item.targetPrice ?? '不可用'}；风险收益比=${item.riskReward ?? '不可用'}；入场状态=${item.entryStatus}；过滤状态=${item.status}；理由=${(item.reasons ?? []).join('、') || '无'}；警告=${(item.warnings ?? []).join('、') || '无'}`
+        ),
+        `入场限制：候选扫描仅供研究；没有已验证的预测日志入场触发，不得自动成为可执行信号。`,
       );
       const pricedAgents=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0);
       const independentModels=new Set(pricedAgents.map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
@@ -245,6 +279,141 @@ const server=http.createServer(async(req,res)=>{
         riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},
         configWarnings:warnings,disclaimer:'多模型辩论仅为研究意见，不是交易指令。入场确认日志当前未接入服务端，因此入场硬门槛默认阻断；不会据此自动下单或推送交易信号。'});
     }
+    if(url.pathname==='/api/short-term-signals'&&req.method==='POST'){
+      if(!String(req.headers['content-type']||'').toLowerCase().includes('application/json'))
+        throw new MarketError('请求必须使用 application/json。',415);
+
+      const body=await readJsonBody(req,32768);
+      if(!body||!Array.isArray(body.signals)||body.signals.length<1||body.signals.length>100)
+        throw new MarketError('signals 必须是 1 到 100 条信号的数组。',400);
+
+      const now=Date.now();
+      const families=new Set(['momentum-burst','trend-pullback','breakout-retest']);
+      const prepared=body.signals.map((item,index)=>{
+        if(!item||typeof item!=='object'||Array.isArray(item))
+          throw new MarketError(`第 ${index+1} 条信号格式无效。`,400);
+
+        const {id,symbol,interval,family,side,score,coveragePct,
+          triggerPrice,invalidationPrice,targetPrice,riskReward,asOf,
+          reasons,warnings,status,entryStatus}=item;
+
+        if(typeof symbol!=='string'||! /^[A-Z0-9]{2,30}USDT$/.test(symbol))
+          throw new MarketError(`第 ${index+1} 条信号标的无效。`,400);
+        if(!['5m','15m'].includes(interval)||!families.has(family)||!['long','short'].includes(side))
+          throw new MarketError(`第 ${index+1} 条信号周期、类型或方向无效。`,400);
+        if(status!=='watch')
+          throw new MarketError(`第 ${index+1} 条信号不是有效 watch 候选。`,400);
+        if(typeof id!=='string'||id!==[symbol,interval,family,asOf,side].join(':')||id.length>240)
+          throw new MarketError(`第 ${index+1} 条信号 ID 与行情快照不匹配。`,400);
+        if(!Number.isSafeInteger(asOf)||asOf<=0)
+          throw new MarketError(`第 ${index+1} 条信号 K 线时间无效。`,400);
+
+        const ageSeconds=now/1000-asOf;
+        const maxAge=interval==='5m'?600:1800;
+        if(ageSeconds < -60 || ageSeconds > maxAge)
+          throw new MarketError(`第 ${index+1} 条信号行情已过期或时间超前。`,422);
+
+        for(const [name,value] of Object.entries({
+          score,coveragePct,triggerPrice,invalidationPrice,targetPrice,riskReward
+        })){
+          if(!Number.isFinite(value))
+            throw new MarketError(`第 ${index+1} 条信号 ${name} 无效。`,400);
+        }
+        if(score<0||score>100||coveragePct<0||coveragePct>100||
+          triggerPrice<=0||invalidationPrice<=0||targetPrice<=0||riskReward<2)
+          throw new MarketError(`第 ${index+1} 条信号评分、价格或盈亏比不符合要求。`,422);
+
+        if(!Array.isArray(reasons)||!Array.isArray(warnings)||
+          reasons.length>12||warnings.length>12||
+          [...reasons,...warnings].some(value=>typeof value!=='string'||value.length>240))
+          throw new MarketError(`第 ${index+1} 条信号证据或警告格式无效。`,400);
+
+        const risk=side==='long'
+          ?triggerPrice-invalidationPrice
+          :invalidationPrice-triggerPrice;
+        const reward=side==='long'
+          ?targetPrice-triggerPrice
+          :triggerPrice-targetPrice;
+        const actualRR=reward/risk;
+
+        if(!(risk>0)||!Number.isFinite(actualRR)||actualRR<2-1e-9)
+          throw new MarketError(`第 ${index+1} 条信号实际盈亏比不足 2R。`,422);
+
+        return {
+          id,symbol,interval,family,side,score,
+          generatedAt:now,
+          triggerPrice,invalidationPrice,targetPrice,
+          evidence:{
+            source:'local-watch-monitor',
+            candleTime:asOf,
+            coveragePct,
+            riskReward:actualRR,
+            entryStatus:entryStatus==='ready'?'client-ready-unverified':entryStatus,
+            reasons,
+          },
+          warnings:[
+            ...warnings,
+            ...(entryStatus==='ready'?['客户端 ready 状态未经服务端入场确认，不代表已入场。']:[]),
+          ],
+        };
+      });
+
+      const unique=new Set();
+      for(const item of prepared){
+        if(unique.has(item.id))
+          throw new MarketError('同一批次包含重复信号 ID。',400);
+        unique.add(item.id);
+      }
+
+      const results=prepared.map(item=>signalLedger.publish(item));
+      const inserted=results.filter(item=>item.inserted).length;
+      return json(res,200,{
+        accepted:prepared.length,
+        inserted,
+        duplicates:prepared.length-inserted,
+        signals:results.map(item=>item.record),
+        stats:signalLedger.stats(),
+      });
+    }
+
+    if(url.pathname==='/api/short-term-signals'&&req.method==='GET'){
+      const rawLimit=Number(url.searchParams.get('limit')||'100');
+      if(!Number.isInteger(rawLimit)||rawLimit<1||rawLimit>1000)
+        throw new MarketError('limit 必须是 1 到 1000 之间的整数。',400);
+      const status=(url.searchParams.get('status')||'').trim();
+      const signals=signalLedger.list({limit:rawLimit,...(status?{status}:{})});
+      const stats=signalLedger.stats();
+      return json(res,200,{asOf:Date.now(),signals,stats});
+    }
+
+    if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='POST'){
+      if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))
+        throw new MarketError('请求必须使用 application/json。',415);
+      const body=await readJsonBody(req,16384);
+      if(!body||!body.signal||typeof body.signal!=='object'||Array.isArray(body.signal))
+        throw new MarketError('缺少有效的 signal 对象。',400);
+      if(!Number.isInteger(body.httpStatus)||body.httpStatus<400||body.httpStatus>599)
+        throw new MarketError('httpStatus 必须是 400 至 599 的整数。',400);
+      if(typeof body.reason!=='string'||body.reason.length>2000)
+        throw new MarketError('reason 必须是最多 2000 字符的字符串。',400);
+      const rejection=signalLedger.recordRejection({
+        signal:body.signal,
+        httpStatus:body.httpStatus,
+        reason:body.reason,
+      });
+      return json(res,201,{saved:true,rejection,stats:signalLedger.rejectionStats()});
+    }
+    if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='GET'){
+      const limit=Number(url.searchParams.get('limit')||'100');
+      if(!Number.isInteger(limit)||limit<1||limit>1000)
+        throw new MarketError('limit 必须是 1 到 1000 之间的整数。',400);
+      return json(res,200,{
+        asOf:Date.now(),
+        rejections:signalLedger.listRejections({limit}),
+        stats:signalLedger.rejectionStats(),
+      });
+    }
+
     if(url.pathname==='/api/search'){
       const q=url.searchParams.get('q')||'';
       if(q.length>60)throw new MarketError('搜索内容最多60个字符。',400);
@@ -272,15 +441,88 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,await marketRequest(()=>archive.candles(market,normalized,interval,limit)));
     }
     if(url.pathname==='/api/perpetual-universe'){
+      const venue=(url.searchParams.get('venue')||'binance').trim().toLowerCase();
       const limit=Number(url.searchParams.get('limit')||'100');
       const minQuoteVolume24h=Number(url.searchParams.get('minQuoteVolume24h')||'10000000');
       const minTrades24h=Number(url.searchParams.get('minTrades24h')||'500');
       const maxAbsPriceChangePct24h=Number(url.searchParams.get('maxAbsPriceChangePct24h')||'50');
-      try{return json(res,200,{source:'Binance USDⓈ-M exchangeInfo + 24h ticker + best bid/ask book ticker',asOf:Date.now(),candidates:await marketRequest(()=>scanBinanceUsdtPerpetuals({limit,minQuoteVolume24h,minTrades24h,maxAbsPriceChangePct24h}))});}
-      catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
+      try{
+        if(venue==='okx')return json(res,200,{
+          source:'OKX US /api/v5 public instruments + market tickers (linear USDT swaps)',
+          asOf:Date.now(),
+          candidates:await marketRequest(()=>scanOkxUsdtPerpetuals({limit,minQuoteVolume24h,maxAbsPriceChangePct24h}))
+        });
+        if(venue!=='binance')throw new RangeError('合约扫描交易所仅支持binance或okx。');
+        return json(res,200,{
+          source:'Binance USDⓈ-M exchangeInfo + 24h ticker + best bid/ask book ticker',
+          asOf:Date.now(),
+          candidates:await marketRequest(()=>scanBinanceUsdtPerpetuals({limit,minQuoteVolume24h,minTrades24h,maxAbsPriceChangePct24h}))
+        });
+      }catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
+    }
+    if(url.pathname==='/api/okx-trade-prewarm'){
+      if(req.method!=='POST')return json(res,405,{error:'POST required'});
+      const body=await readJsonBody(req);
+      if(!body||typeof body!=='object'||!Array.isArray(body.symbols)||body.symbols.length>20)
+        throw new MarketError('预热请求必须包含最多20个交易对。',400);
+      if(body.symbols.some(symbol=>typeof symbol!=='string'||! /^[A-Z0-9]{2,26}USDT$/.test(symbol)))
+        throw new MarketError('预热交易对格式无效。',400);
+      const symbols=[...new Set(body.symbols)];
+      if(!symbols.length)throw new MarketError('没有可预热的交易对。',400);
+      const response=await marketRequest(()=>fetch('https://www.okx.com/api/v5/public/instruments?instType=SWAP',{
+        method:'GET',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(7000),
+        headers:{Accept:'application/json'}
+      }));
+      if(!response.ok)throw new MarketError('OKX合约规格读取失败。',502,response.status);
+      const payload=await response.json();
+      if(payload?.code!=='0'||!Array.isArray(payload.data))
+        throw new MarketError('OKX未返回有效的永续合约规格。',502);
+      const metadata=new Map(payload.data.filter(row=>row&&typeof row.instId==='string').map(row=>[row.instId,row]));
+      const started=[],rejected=[];
+      for(const symbol of symbols){
+        const baseCcy=symbol.slice(0,-4);
+        const instId=baseCcy+'-USDT-SWAP';
+        const meta=metadata.get(instId);
+        const ctVal=Number(meta?.ctVal),ctMult=Number(meta?.ctMult);
+        const valid=Boolean(meta&&meta.state==='live'&&meta.settleCcy==='USDT'&&
+          meta.ctType==='linear'&&meta.ctValCcy===baseCcy&&
+          Number.isFinite(ctVal)&&ctVal>0&&Number.isFinite(ctMult)&&ctMult>0);
+        if(valid&&prewarmOkxPerpetualTrades(instId,ctVal,ctMult))started.push(symbol);
+        else rejected.push(symbol);
+      }
+      return json(res,200,{venue:'OKX USDT-SWAP',asOf:Date.now(),started,rejected});
+    }
+    if(url.pathname==='/api/okx-open-interest'){
+      if(req.method!=='GET')return json(res,405,{error:'GET required'});
+      return json(res,200,{
+        venue:'OKX US',
+        instId:'BTC-USDT-SWAP',
+        timestampBasis:'unknown',
+        samples:await okxOpenInterestCollector.getSamples(),
+        diagnostics:okxOpenInterestCollector.getDiagnostics()
+      });
+    }
+    if(url.pathname==='/api/okx-trade-diagnostics'){
+      return json(res,200,{
+        venue:'OKX US',
+        asOf:Date.now(),
+        states:getOkxPerpetualTradeDiagnostics()
+      });
     }
     if(url.pathname==='/api/perpetual-metrics'){
-      try{return json(res,200,await marketRequest(()=>getPerpetualMetrics(url.searchParams)));}
+      try{
+        const metrics=await marketRequest(()=>getPerpetualMetrics(url.searchParams));
+        if(metrics.venue==='OKX USDT-SWAP'&&metrics.symbol==='BTCUSDT'){
+          const samples=await okxOpenInterestCollector.getSamples();
+          metrics.openInterest=samples.flatMap(sample=>{
+            const time=Number(sample.ts)/1000;
+            const openInterestUsd=Number(sample.oiUsd);
+            return Number.isFinite(time)&&time>0&&Number.isFinite(openInterestUsd)&&openInterestUsd>0
+              ?[{time,openInterestUsd,timestampBasis:'observation'}]:[];
+          });
+        }
+        return json(res,200,metrics);
+      }
       catch(error){if(error instanceof RangeError)throw new MarketError(error.message,400);throw error;}
     }
     if(url.pathname==='/api/spot-flow'||url.pathname==='/api/journal-minutes'){
@@ -320,6 +562,22 @@ server.listen(requestedPort,'127.0.0.1',()=>{
   origin=`http://127.0.0.1:${port}`;
   if(process.argv.includes('--announce-ready'))console.log(`TREND_WORKBENCH_READY ${port}`);
   console.log(`Trend Workbench ${origin} · pid ${process.pid}`);
-  scheduleExit(90000);
+
 });
+
+if(!testMode)void (async()=>{
+  const response=await marketRequest(()=>fetch('https:'+'/www.okx.com/api/v5/public/instruments?instType=SWAP',{
+    method:'GET',credentials:'omit',redirect:'error',
+    signal:AbortSignal.timeout(7000),headers:{Accept:'application/json'}
+  }));
+  if(!response.ok)throw new Error(`OKX合约规格读取失败：HTTP ${response.status}`);
+  const payload=await response.json();
+  if(payload?.code!=='0'||!Array.isArray(payload.data))throw new Error('OKX未返回有效永续合约规格');
+  const meta=payload.data.find(row=>row?.instId==='BTC-USDT-SWAP');
+  const ctVal=Number(meta?.ctVal),ctMult=Number(meta?.ctMult);
+  const valid=Boolean(meta&&meta.state==='live'&&meta.settleCcy==='USDT'&&meta.ctType==='linear'&&meta.ctValCcy==='BTC'&&Number.isFinite(ctVal)&&ctVal>0&&Number.isFinite(ctMult)&&ctMult>0);
+  if(!valid)throw new Error('BTC-USDT-SWAP合约规格校验未通过');
+  if(!prewarmOkxPerpetualTrades('BTC-USDT-SWAP',ctVal,ctMult))throw new Error('BTCUSDT预热启动失败');
+  console.log('[OKX预热] 已启动BTCUSDT永续成交采集');
+})().catch(error=>console.warn('[OKX预热] 启动失败，不影响服务：',error?.message||error));
 for(const signal of ['SIGINT','SIGTERM'])process.on(signal,shutdown);

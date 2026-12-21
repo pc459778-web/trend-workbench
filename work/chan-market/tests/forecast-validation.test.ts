@@ -6,7 +6,8 @@ import {buildForecast} from '../lib/forecast.ts';
 import {advanceForecastJournal,emptyJournal,recordForecast} from '../lib/forecast-journal.ts';
 import {candleAvailableAt} from '../lib/timeframe-context.ts';
 import {createMinuteExitResolver} from '../lib/forecast-validation-minutes.ts';
-import {enforceSinglePosition,freezeValidationForecast,simulateFrozenForecast,summarizeForecastValidation,validateForecast,validationClosedBars,type FrozenForecastObservation,type ForecastValidationOutcome} from '../lib/forecast-validation.ts';
+import {enforceSinglePosition,freezeValidationForecast,simulateFrozenForecast,summarizeForecastValidation,validateForecast,type FrozenForecastObservation,type ForecastValidationOutcome} from '../lib/forecast-validation.ts';
+import {validationClosedBars} from '../lib/market-bar-validation.ts';
 import type {Candle,MarketData} from '../lib/market-types';
 import type {ReadyForecastSide} from '../lib/forecast-types';
 

@@ -8,15 +8,14 @@ import {battleTier} from '@/lib/battle-deployment';
 import BattleArena from './battle-arena';
 import {useBattleFeed} from './use-battle-feed';
 import type {Analysis,Interval,Market} from '@/lib/market-types';
-import type {MarketForecast} from '@/lib/forecast-types';
-import BattleScenarios,{type BattleMode} from './battle-scenarios';
+export type BattleMode='live'|'replay'|'cached'|'imported'|'unavailable'|'closed';
 import {priceText} from './terminal-chart';
 
 interface Props {
   market:Market; symbol:string; interval:Interval; mode:BattleMode;
   currency:string;
   chartPrice:{price:number;kind:'realtime'|'public'|'candle'}|null;
-  analysis:Analysis|null; forecast:MarketForecast|null;
+  analysis:Analysis|null;
 }
 function share(buy:number,sell:number) {
   return buy+sell>0?Math.round(1000*buy/(buy+sell))/10:null;
@@ -100,7 +99,7 @@ interface SoundControls {
   sound:boolean;toggle:()=>void;audio:BattleAudio;volume:number;changeVolume:(value:number)=>void;
   music:boolean;toggleMusic:()=>void;
 }
-function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis,forecast,titleId,close,sound,toggle,audio,volume,changeVolume,music,toggleMusic}:Props&SoundControls&{titleId:string;close:()=>void}) {
+function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis,titleId,close,sound,toggle,audio,volume,changeVolume,music,toggleMusic}:Props&SoundControls&{titleId:string;close:()=>void}) {
   const {t,locale}=useLanguage();
   const amount=(n:number)=>n.toLocaleString(locale,{maximumFractionDigits:2});
   const when=(n:number)=>new Date(n*1000).toLocaleTimeString(locale,{hour12:false});
@@ -130,7 +129,6 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
     return ()=>audio.setBattleActive(false);
   },[audio,battleActive,sound]);
   const buy=flow?share(flow.buy,flow.sell):null;
-  const side=buy===null?null:buy===50?'neutral':buy>50?'long':'short';
   const transportText=state.transport==='live'?t('逐笔实时','Live trades'):state.transport==='snapshot'?t('定时快照','Snapshots'):
     state.transport==='retrying'?t('推送重连中','Reconnecting'):t('连接逐笔推送','Connecting');
   const modeLabel=mode==='replay'?t('历史回放','Replay'):mode==='cached'?t('本机缓存','Saved candles'):mode==='imported'?t('导入数据','Imported data'):
@@ -146,7 +144,7 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
     t('暂未取得成交和盘口，稍后自动重试。','Trades and depth are unavailable. Retrying shortly.');
   const trend=mode!=='unavailable'?analysis?.confluence:undefined;
   const labelFor=(dir:string|undefined)=>dir==='long'?t('偏多','Bullish'):dir==='short'?t('偏空','Bearish'):dir==='neutral'?t('方向待明','Mixed'):t('暂无数据','Unavailable');
-  const stamp=mode!=='unavailable'?(forecast?.structureAsOf??trend?.asOf):null;
+  const stamp=mode!=='unavailable'?trend?.asOf:null;
   const peak=flow?Math.max(...flow.buckets.flatMap(row=>[row.buy,row.sell]),Number.MIN_VALUE):1;
   return <>
     <header className="battle-head"><div><h2 id={titleId}><Swords aria-hidden="true" size={23}/>{t('多空之战','Bull vs bear')}</h2>
@@ -209,12 +207,10 @@ function BattleContent({market,symbol,interval,mode,currency,chartPrice,analysis
         <div className="battle-section-head"><h3>{interval} · {t('K线依据','Candle evidence')}</h3>
           {!!stamp&&<small>{new Date(stamp*1000).toLocaleString(locale,{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</small>}</div>
         <div className="battle-evidence">{[
-          [t('本周期预判','Timeframe outlook'),mode!=='unavailable'&&forecast?.status==='ready'?forecast.direction:undefined],
           ['MACD',trend?.macd.status==='ready'?trend.macd.direction:undefined],
           [t('更大周期','Higher timeframe')+(trend?.higher.interval?' · '+trend.higher.interval:''),trend?.higher.status==='ready'?trend.higher.direction:undefined]
         ].map(([name,dir])=><div key={name}><span>{name}</span><b className={dir==='long'?'battle-buy':dir==='short'?'battle-sell':''}>{labelFor(dir)}</b></div>)}</div>
       </section>
-      <BattleScenarios {...{market,interval,forecast,mode,flowSide:side}}/>
     </div>
   </>;
 }

@@ -159,14 +159,14 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     const triggerPrice=last.close;
     const risk=Math.abs(triggerPrice-invalidationPrice);
     if(!risk||!Number.isFinite(risk))return;
-    const rawTarget=side==='long'?triggerPrice+Math.max(risk*1.5,atrValue):triggerPrice-Math.max(risk*1.5,atrValue);
+    const rawTarget=side==='long'?triggerPrice+Math.max(risk*2,atrValue):triggerPrice-Math.max(risk*2,atrValue);
     const opposingZone=side==='long'?levels?.resistance:levels?.support;
     const zoneRoom=opposingZone?(side==='long'?opposingZone.low-triggerPrice:triggerPrice-opposingZone.high):null;
     const roomToOpposingZoneR=zoneRoom===null?null:zoneRoom/risk;
     const targetPrice=opposingZone&&zoneRoom!==null&&zoneRoom>0
       ?(side==='long'?Math.min(rawTarget,opposingZone.low):Math.max(rawTarget,opposingZone.high)):rawTarget;
     const riskReward=Math.abs(targetPrice-triggerPrice)/risk;
-    const zoneRoomAdequate=roomToOpposingZoneR===null||roomToOpposingZoneR>=1.5;
+    const zoneRoomAdequate=roomToOpposingZoneR===null||roomToOpposingZoneR>=2;
     if(opposingZone)components.push({value:zoneRoomAdequate?1:0.25,weight:15});
     const weightedEvidence=components.reduce((s,x)=>s+x.value*x.weight,0);
     const coveragePct=components.reduce((s,x)=>s+x.weight,0);
@@ -193,14 +193,14 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(relVol<1)warnings.push('成交量低于近期基准。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='long'&&input.fundingRate>=0.0005)warnings.push('永续资金费率偏正，注意多头拥挤及持仓成本。');
     if(input.fundingRate!==undefined&&input.fundingRate!==null&&side==='short'&&input.fundingRate<=-0.0005)warnings.push('永续资金费率偏负，注意空头拥挤及持仓成本。');
-    const minRR=input.minRiskReward??1.5;
+    const minRR=Math.max(2,input.minRiskReward??2);
     const sideDirection=side==='long'?'up':'down';
     const higherConfirmed=higherDirections.length>=2&&higherDirections.every(item=>item.direction===sideDirection);
     const energyConfirmed=Boolean(energy&&energy.direction===sideDirection&&flowKnown&&flow&&energy.oiAligned&&energy.oiChangePct!==null);
     const technicalConfirmed=Boolean(technical.status==='ready'&&technical.trend===(side==='long'?'bullish':'bearish')
       &&indicator?.rsi14!==null&&indicator?.rsi14!==undefined
       &&(side==='long'?indicator.rsi14>=50&&indicator.rsi14<=70:indicator.rsi14>=30&&indicator.rsi14<=50));
-    const levelConfirmed=Boolean(opposingZone&&roomToOpposingZoneR!==null&&roomToOpposingZoneR>=1.5);
+    const levelConfirmed=Boolean(opposingZone&&roomToOpposingZoneR!==null&&roomToOpposingZoneR>=2);
     const riskConfirmed=riskReward+1e-9>=minRR;
     const evidenceConfirmed=score>=75&&coveragePct>=80;
     const confirmation=input.entryConfirmation;
@@ -214,7 +214,7 @@ export function scanShortTermCandidates(input: CandidateInput): SignalCandidate[
     if(!higherConfirmed)warnings.push('至少需要两个已确认且同向的高周期方向；当前不可标记为可以入场。');
     if(!energyConfirmed)warnings.push('合约能量、主动买卖流及时间对齐的OI尚未全部确认；当前不可标记为可以入场。');
     if(!technicalConfirmed)warnings.push('EMA趋势与RSI尚未同时确认候选方向；当前不可标记为可以入场。');
-    if(!levelConfirmed)warnings.push('前方关键支撑/压力及至少1.5R空间尚未确认；当前不可标记为可以入场。');
+    if(!levelConfirmed)warnings.push('前方关键支撑/压力及至少2R空间尚未确认；当前不可标记为可以入场。');
     if(!riskConfirmed)warnings.push('结构风险回报未达到最低要求；当前不可标记为可以入场。');
     if(!evidenceConfirmed)warnings.push('证据评分或覆盖度不足；当前不可标记为可以入场。');
     if(!entryConfirmed)warnings.push('尚无有效预测日志确认：必须有已收盘K线触发、状态为condition-met，且当前价格仍在计划入场区间；当前不可标记为可以入场。');

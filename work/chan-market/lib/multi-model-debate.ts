@@ -87,22 +87,35 @@ export function validateIndependentReports(
   let commonSnapshotId: string | null = null;
   const valid: IndependentModelReport[] = [];
   for (const report of reports) {
-    const providerModel = [report.providerId, report.providerModelId, report.modelVersion].join(':');
-    const invalid = !nonEmpty(report.providerId) || !nonEmpty(report.providerModelId) || !nonEmpty(report.modelId) || !nonEmpty(report.modelVersion)
-      || !nonEmpty(report.snapshotId) || (commonSnapshotId !== null && report.snapshotId !== commonSnapshotId)
-      || modelIds.has(report.modelId) || providerModels.has(providerModel)
-      || report.stage !== 'independent'
-      || !['trend', 'technical', 'flow', 'risk', 'general'].includes(report.role)
-      || !['long', 'short', 'neutral'].includes(report.side)
-      || !Number.isFinite(report.confidence) || report.confidence < 0 || report.confidence > 1
-      || !nonEmpty(report.thesis) || !Array.isArray(report.evidenceIds)
-      || !report.evidenceIds.length || !unique(report.evidenceIds)
-      || report.evidenceIds.some(id => !evidenceIds.has(id))
-      || !Array.isArray(report.risks);
-    if (invalid) {
-      errors.push(`模型报告无效或证据不可追溯：${report.modelId || 'unknown'}`);
+    const providerModel = JSON.stringify([report.providerId, report.providerModelId, report.modelVersion]);
+    const reasons: string[] = [];
+
+    if (!nonEmpty(report.providerId)) reasons.push('providerId');
+    if (!nonEmpty(report.providerModelId)) reasons.push('providerModelId');
+    if (!nonEmpty(report.modelId)) reasons.push('modelId');
+    if (!nonEmpty(report.modelVersion)) reasons.push('modelVersion');
+    if (!nonEmpty(report.snapshotId)) reasons.push('snapshotId缺失');
+    else if (commonSnapshotId !== null && report.snapshotId !== commonSnapshotId) reasons.push('snapshotId不一致');
+    if (modelIds.has(report.modelId)) reasons.push('modelId重复');
+    if (providerModels.has(providerModel)) reasons.push('模型身份重复');
+    if (report.stage !== 'independent') reasons.push('stage');
+    if (!['trend', 'technical', 'flow', 'risk', 'general'].includes(report.role)) reasons.push('role');
+    if (!['long', 'short', 'neutral'].includes(report.side)) reasons.push('side');
+    if (!Number.isFinite(report.confidence) || report.confidence < 0 || report.confidence > 1) reasons.push('confidence');
+    if (!nonEmpty(report.thesis)) reasons.push('thesis');
+    if (!Array.isArray(report.evidenceIds)) reasons.push('evidenceIds不是数组');
+    else {
+      if (!report.evidenceIds.length) reasons.push('evidenceIds为空');
+      if (!unique(report.evidenceIds)) reasons.push('evidenceIds重复');
+      if (report.evidenceIds.some(id => !evidenceIds.has(id))) reasons.push('evidenceIds含未知证据');
+    }
+    if (!Array.isArray(report.risks)) reasons.push('risks不是数组');
+
+    if (reasons.length) {
+      errors.push(`模型报告无效：${report.modelId || 'unknown'}；原因：${reasons.join('、')}`);
       continue;
     }
+
     modelIds.add(report.modelId);
     providerModels.add(providerModel);
     commonSnapshotId ??= report.snapshotId;
@@ -119,7 +132,7 @@ export function validateChallenges(
 ): { valid: ModelChallenge[]; errors: string[] } {
   const errors: string[] = [];
   const modelIds = new Set(reports.map(item => item.modelId));
-  const providerIds = new Map(reports.map(item => [item.modelId, [item.providerId, item.providerModelId].join(':')]));
+  const providerIds = new Map(reports.map(item => [item.modelId, JSON.stringify([item.providerId, item.providerModelId])]));
   const snapshotIds = new Set(reports.map(item => item.snapshotId));
   const evidenceIds = new Set(availableEvidence.map(item => item.id));
   const valid: ModelChallenge[] = [];
@@ -127,22 +140,22 @@ export function validateChallenges(
   for (const challenge of challenges) {
     const invalid = !nonEmpty(challenge.providerId) || !nonEmpty(challenge.providerModelId)
       || !nonEmpty(challenge.modelId) || !modelIds.has(challenge.modelId)
-      || providerIds.get(challenge.modelId) !== [challenge.providerId, challenge.providerModelId].join(':')
+      || providerIds.get(challenge.modelId) !== JSON.stringify([challenge.providerId, challenge.providerModelId])
       || !nonEmpty(challenge.snapshotId) || !snapshotIds.has(challenge.snapshotId) || snapshotIds.size !== 1
       || !nonEmpty(challenge.targetModelId) || !modelIds.has(challenge.targetModelId)
       || challenge.modelId === challenge.targetModelId
       || challenge.stage !== 'challenge'
       || typeof challenge.agrees !== 'boolean'
       || !nonEmpty(challenge.objection)
-      || !Array.isArray(challenge.counterEvidenceIds) || challenge.counterEvidenceIds.length === 0
+      || !Array.isArray(challenge.counterEvidenceIds)
       || !challenge.counterEvidenceIds.every(nonEmpty) || !unique(challenge.counterEvidenceIds)
       || challenge.counterEvidenceIds.some(id => !evidenceIds.has(id))
-      || challengePairs.has(`${challenge.modelId}->${challenge.targetModelId}`);
+      || challengePairs.has(JSON.stringify([challenge.modelId, challenge.targetModelId]));
     if (invalid) {
       errors.push(`模型质疑无效或缺少可追溯证据：${challenge.modelId || 'unknown'}`);
       continue;
     }
-    challengePairs.add(`${challenge.modelId}->${challenge.targetModelId}`);
+    challengePairs.add(JSON.stringify([challenge.modelId, challenge.targetModelId]));
     valid.push(challenge);
   }
   return { valid, errors };
@@ -173,6 +186,19 @@ export function adjudicateDebate(input: {
     ...checkedReports.errors,
     ...checkedChallenges.errors,
   ];
+
+  // Every valid independent model must submit at least one valid challenge.
+  const challengedModelIds = new Set(
+    checkedChallenges.valid.map(challenge => challenge.modelId),
+  );
+  const missingChallengeModels = checkedReports.valid.filter(
+    report => !challengedModelIds.has(report.modelId),
+  );
+  if (missingChallengeModels.length > 0) {
+    blockedBy.push(
+      `交叉质疑不完整：${missingChallengeModels.length} 个有效独立模型缺少有效质疑。`,
+    );
+  }
   if (checkedReports.valid.length < minimum) blockedBy.push(`独立模型不足：至少需要${minimum}个有效报告。`);
   if (consensus !== 'aligned') blockedBy.push('独立模型方向未形成一致结论。');
   if (input.proposal.stage !== 'adjudication') blockedBy.push('中央裁决阶段标记无效。');

@@ -10,6 +10,7 @@ export interface ModelProviderAdapter {
   providerModelId: string;
   modelVersion: string;
   estimatedCostUsdPerCall: number;
+  timeoutMs?: number;
   invoke(
     request: { stage: 'independent'; snapshotId: string; evidence: ModelEvidence[] },
     signal: AbortSignal,
@@ -47,18 +48,86 @@ export interface IndependentRoundResult {
  * reports when a provider fails and never treats aliases as independent models.
  * Secrets and network clients belong inside server-side adapters, not here.
  */
+class ProviderTimeoutError extends Error {
+  constructor() {
+    super('Provider call timed out.');
+    this.name = 'TimeoutError';
+  }
+}
+
+function createAbortError(): Error {
+  const error = new Error('Operation was aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+async function invokeWithTimeout<T>(
+  invoke: (signal: AbortSignal) => Promise<T>,
+  timeoutMs: number,
+  parentSignal?: AbortSignal,
+): Promise<T> {
+  if (parentSignal?.aborted) throw createAbortError();
+
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onParentAbort: (() => void) | undefined;
+
+  const aborted = new Promise<never>((_, reject) => {
+    if (!parentSignal) return;
+    onParentAbort = () => {
+      controller.abort();
+      reject(createAbortError());
+    };
+    parentSignal.addEventListener('abort', onParentAbort, { once: true });
+  });
+
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new ProviderTimeoutError());
+    }, timeoutMs);
+  });
+
+  try {
+    const call = Promise.resolve().then(() => {
+      if (parentSignal?.aborted) throw createAbortError();
+      return invoke(controller.signal);
+    });
+    return await Promise.race([call, timeout, aborted]);
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (parentSignal && onParentAbort) {
+      parentSignal.removeEventListener('abort', onParentAbort);
+    }
+  }
+}
+
 export async function runIndependentRound(input: {
   snapshotId: string;
   evidence: ModelEvidence[];
   providers: ModelProviderAdapter[];
   budget: ModelCallBudget;
+  signal?: AbortSignal;
 }): Promise<IndependentRoundResult> {
+  if (input.signal?.aborted) throw createAbortError();
   const { snapshotId, evidence, providers, budget } = input;
-  const maxCalls = Math.max(0, Math.floor(budget.maxCalls));
-  const concurrency = Math.max(1, Math.floor(budget.maxConcurrent));
+  {
+    const minimumIndependentModels = budget.minimumIndependentModels ?? 3;
+    const invalidBudget =
+      !Number.isFinite(budget.maxEstimatedCostUsd) || budget.maxEstimatedCostUsd < 0 ||
+      !Number.isInteger(budget.maxCalls) || budget.maxCalls < 0 ||
+      !Number.isInteger(budget.maxConcurrent) || budget.maxConcurrent < 1 ||
+      !Number.isFinite(budget.timeoutMs) || budget.timeoutMs < 1 ||
+      !Number.isInteger(minimumIndependentModels) || minimumIndependentModels < 2;
+    if (invalidBudget) {
+      return { snapshotId, reports: [], logs: [], errors: ['Budget configuration is invalid.'], sufficient: false, estimatedCostUsd: 0 };
+    }
+  }
+  const maxCalls = budget.maxCalls;
+  const concurrency = budget.maxConcurrent;
   const timeoutMs = Math.max(1, Math.floor(budget.timeoutMs));
-  const maxCost = Math.max(0, budget.maxEstimatedCostUsd);
-  const minimum = Math.max(2, Math.floor(budget.minimumIndependentModels ?? 3));
+  const maxCost = budget.maxEstimatedCostUsd;
+  const minimum = budget.minimumIndependentModels ?? 3;
   const logs: ModelCallLog[] = [];
   const reports: IndependentModelReport[] = [];
   const errors: string[] = [];
@@ -66,7 +135,7 @@ export async function runIndependentRound(input: {
   const eligible: ModelProviderAdapter[] = [];
 
   for (const provider of providers) {
-    const identity = [provider.providerId, provider.providerModelId, provider.modelVersion].join(':');
+    const identity = JSON.stringify([provider.providerId, provider.providerModelId, provider.modelVersion]);
     if (!provider.providerId.trim() || !provider.providerModelId.trim() || !provider.modelVersion.trim()
       || !Number.isFinite(provider.estimatedCostUsdPerCall) || provider.estimatedCostUsdPerCall < 0) {
       errors.push('Provider configuration is incomplete or has an invalid cost estimate.');
@@ -98,51 +167,91 @@ export async function runIndependentRound(input: {
   let cursor = 0;
   const worker = async () => {
     while (cursor < selected.length) {
+      if (input.signal?.aborted) throw createAbortError();
+
       const provider = selected[cursor++];
       const started = Date.now();
-      const controller = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
+
       try {
-        const timeout = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => {
-            controller.abort();
-            reject(new Error('Provider call timed out.'));
-          }, timeoutMs);
-        });
-        const result = await Promise.race([
-          provider.invoke({ stage: 'independent', snapshotId, evidence }, controller.signal),
-          timeout,
-        ]);
+        const providerTimeoutMs = Math.max(
+          1,
+          Math.floor(Math.min(timeoutMs, provider.timeoutMs ?? timeoutMs)),
+        );
+
+        const result = await invokeWithTimeout(
+          signal => provider.invoke(
+            { stage: 'independent', snapshotId, evidence },
+            signal,
+          ),
+          providerTimeoutMs,
+          input.signal,
+        );
+
         const latencyMs = Date.now() - started;
         const report = result.report;
-        const identityMatches = report.providerId === provider.providerId
-          && report.providerModelId === provider.providerModelId
-          && report.modelVersion === provider.modelVersion
-          && report.snapshotId === snapshotId
-          && report.stage === 'independent';
+        const identityMatches =
+          report.providerId === provider.providerId &&
+          report.providerModelId === provider.providerModelId &&
+          report.modelVersion === provider.modelVersion &&
+          report.snapshotId === snapshotId &&
+          report.stage === 'independent';
+
         if (!identityMatches) {
-          logs.push({ providerId: provider.providerId, providerModelId: provider.providerModelId, status: 'invalid', latencyMs, estimatedCostUsd: provider.estimatedCostUsdPerCall, actualCostUsd: result.actualCostUsd, error: 'Provider identity or snapshot mismatch.' });
-          errors.push(`Invalid provider identity or snapshot from ${provider.providerId}/${provider.providerModelId}.`);
+          logs.push({
+            providerId: provider.providerId,
+            providerModelId: provider.providerModelId,
+            status: 'invalid',
+            latencyMs,
+            estimatedCostUsd: provider.estimatedCostUsdPerCall,
+            actualCostUsd: result.actualCostUsd,
+            error: 'Provider identity or snapshot mismatch.',
+          });
+          errors.push(
+            `Invalid provider identity or snapshot from ${provider.providerId}/${provider.providerModelId}.`,
+          );
         } else {
           reports.push(report);
-          logs.push({ providerId: provider.providerId, providerModelId: provider.providerModelId, status: 'success', latencyMs, inputTokens: result.inputTokens, outputTokens: result.outputTokens, estimatedCostUsd: provider.estimatedCostUsdPerCall, actualCostUsd: result.actualCostUsd });
+          logs.push({
+            providerId: provider.providerId,
+            providerModelId: provider.providerModelId,
+            status: 'success',
+            latencyMs,
+            inputTokens: result.inputTokens,
+            outputTokens: result.outputTokens,
+            estimatedCostUsd: provider.estimatedCostUsdPerCall,
+            actualCostUsd: result.actualCostUsd,
+          });
         }
       } catch (error) {
-        const timedOut = controller.signal.aborted;
-        const message = error instanceof Error ? error.message.slice(0, 180) : 'Provider call failed.';
-        logs.push({ providerId: provider.providerId, providerModelId: provider.providerModelId, status: timedOut ? 'timeout' : 'error', latencyMs: Date.now() - started, estimatedCostUsd: provider.estimatedCostUsdPerCall, error: timedOut ? 'Provider call timed out.' : message });
-        errors.push(`Provider call failed: ${provider.providerId}/${provider.providerModelId}.`);
-      } finally {
-        if (timer) clearTimeout(timer);
+        if (input.signal?.aborted) throw createAbortError();
+
+        const timedOut = error instanceof ProviderTimeoutError;
+        const message = error instanceof Error
+          ? error.message.slice(0, 180)
+          : 'Provider call failed.';
+
+        logs.push({
+          providerId: provider.providerId,
+          providerModelId: provider.providerModelId,
+          status: timedOut ? 'timeout' : 'error',
+          latencyMs: Date.now() - started,
+          estimatedCostUsd: provider.estimatedCostUsdPerCall,
+          error: timedOut ? 'Provider call timed out.' : message,
+        });
+
+        errors.push(
+          `Provider call failed (${provider.providerId}/${provider.providerModelId}): ${timedOut ? 'Provider call timed out.' : message}`,
+        );
       }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, selected.length) }, worker));
-
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, selected.length) }, worker),
+  );
   const checked = validateIndependentReports(reports, evidence);
   if (checked.errors.length) errors.push(...checked.errors);
   const validReports = checked.valid;
-  const distinct = new Set(validReports.map(report => [report.providerId, report.providerModelId, report.modelVersion].join(':')));
+  const distinct = new Set(validReports.map(report => JSON.stringify([report.providerId, report.providerModelId, report.modelVersion])));
   const estimatedCostUsd = logs.reduce((sum, log) => sum + log.estimatedCostUsd, 0);
   return {
     snapshotId,

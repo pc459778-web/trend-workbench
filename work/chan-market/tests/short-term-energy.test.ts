@@ -58,6 +58,40 @@ test('uses exactly the previous 20 candles as the relative-volume baseline', () 
   assert.equal(result.relativeVolume, 2);
 });
 
+test('observation OI uses the latest samples at or before each boundary, never future samples', () => {
+  const candles = series({ flow: true });
+  const start = candles[20].time;
+  const end = candles[24].time + 300;
+  const result = analyzeShortTermEnergy({
+    candles,
+    alignmentToleranceSeconds: 60,
+    openInterest: [
+      { time: start - 30, openInterestUsd: 1_000_000, timestampBasis: 'observation' },
+      { time: start + 10, openInterestUsd: 9_000_000, timestampBasis: 'observation' },
+      { time: end - 30, openInterestUsd: 1_020_000, timestampBasis: 'observation' },
+      { time: end + 10, openInterestUsd: 9_000_000, timestampBasis: 'observation' },
+    ],
+  });
+  assert.equal(result.oiAligned, true);
+  assert.ok(Math.abs(result.oiChangePct! - 2) < 1e-9);
+});
+
+test('observation OI rejects future-only boundary samples', () => {
+  const candles = series({ flow: true });
+  const start = candles[20].time;
+  const end = candles[24].time + 300;
+  const result = analyzeShortTermEnergy({
+    candles,
+    alignmentToleranceSeconds: 60,
+    openInterest: [
+      { time: start + 1, openInterestUsd: 1_000_000, timestampBasis: 'observation' },
+      { time: end + 1, openInterestUsd: 1_020_000, timestampBasis: 'observation' },
+    ],
+  });
+  assert.equal(result.oiAligned, false);
+  assert.equal(result.oiChangePct, null);
+});
+
 test('unknown OI timestamps are excluded instead of being silently matched', () => {
   const candles = series({ flow: true });
   const result = analyzeShortTermEnergy({

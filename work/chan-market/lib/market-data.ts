@@ -1,12 +1,14 @@
 import type { Candle, Instrument, Interval, Market, MarketData } from './market-types';
 import { getCryptoCandles, getCryptoHistory, searchCrypto, CryptoDataError } from './crypto-sources.ts';
-import { getPerpetualMetrics } from './perpetual-metrics.ts';
-import { scanBinanceUsdtPerpetuals } from './perpetual-universe.ts';
+import { getPerpetualMetrics, configureOkxPerpetualHistoryCache } from './perpetual-metrics.ts';
+import { getOkxPerpetualTradeDiagnostics, prewarmOkxPerpetualTrades, stopOkxPerpetualTradeCollector } from './okx-perpetual-trades.ts';
+import { scanBinanceUsdtPerpetuals, scanOkxUsdtPerpetuals } from './perpetual-universe.ts';
 import { HistoryBoundary,loadYahooHistory,yahooHistoryWindow,type YahooHistoryWindow } from './history-window.ts';
 export { resetMarketNetworkFailures } from './crypto-sources.ts';
 export { getSpotFlow } from './spot-flow.ts';
-export { getPerpetualMetrics };
-export { scanBinanceUsdtPerpetuals };
+export { getPerpetualMetrics, configureOkxPerpetualHistoryCache, getOkxPerpetualTradeDiagnostics, prewarmOkxPerpetualTrades, stopOkxPerpetualTradeCollector };
+export { createOkxOpenInterestCollector } from './okx-open-interest-collector.ts';
+export { scanBinanceUsdtPerpetuals, scanOkxUsdtPerpetuals };
 export { getBattleTape } from './battle-tape.ts';
 export { latestHistoryGap } from './history-gaps.ts';
 export { getJournalMinutes } from './journal-minute-feed.ts';

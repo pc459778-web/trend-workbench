@@ -7,7 +7,7 @@ import TerminalChart, {priceText, type Layers} from '@/components/terminal-chart
 import LinkedTimeframes from '@/components/linked-timeframes';
 import MarketBattle from '@/components/market-battle';
 import AiConsensusPanel from '@/components/ai-consensus-panel';
-import type {BattleMode} from '@/components/battle-scenarios';
+import type {BattleMode} from '@/components/market-battle';
 import {analyze} from '@/lib/chan';
 import {planSessionKey,readPlanSession} from '@/lib/plan-session';
 import {LanguageProvider,useLanguage} from '@/lib/language';
@@ -346,7 +346,7 @@ function HomeContent(){
               currency={currentInstrument.currency}
               chartPrice={quote?{price:quote.price,kind:quote.quality==='realtime'?'realtime':'public'}:
                 data&&last?{price:last.close,kind:push.streaming?'realtime':'candle'}:null}
-              analysis={data&&battleMode!=='unavailable'?rawAnalysis:null} forecast={rawForecast} mode={battleMode}/>
+              analysis={data&&battleMode!=='unavailable'?rawAnalysis:null} mode={battleMode}/>
             <button className="global-search" aria-label={t('搜索标的','Search instruments')} onClick={()=>setSearchOpen(true)}><Search size={17}/><span>{t('搜索代码或名称','Search symbol or name')}</span><kbd>/</kbd></button>
           </div>
           <div className="chart-toolbar"><div className="interval-buttons">{INTERVALS.map(i=><button key={i} className={interval===i?'active':''} disabled={!available.includes(i)||imported} onClick={()=>chooseInterval(i)}>{t(TIME_LABEL[i],({'1d':'Day','1w':'Week','1M':'Month'} as Partial<Record<Interval,string>>)[i]||i)}</button>)}</div><div className="chart-tools-end">

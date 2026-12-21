@@ -120,7 +120,8 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
                   .sort((a,b)=>Math.abs(a.time-time)-Math.abs(b.time-time))[0];
                 return nearest?[nearest]:[];
               }).filter((point,index,all)=>all.findIndex(item=>item.time===point.time)===index);
-              energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:alignedOi,alignmentToleranceSeconds:30});
+              const energyOi=perpetualVenue==='okx'?value.openInterest:alignedOi;
+              energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:energyOi,alignmentToleranceSeconds:perpetualVenue==='okx'?60:30});
             }
           }
         }catch(error){

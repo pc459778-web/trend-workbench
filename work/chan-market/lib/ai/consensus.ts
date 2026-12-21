@@ -136,10 +136,22 @@ export async function analyzeConsensus(
   const minConfidence = clamp(options.minConfidence ?? 68, 1, 100);
   const fetcher = options.fetcher ?? fetch;
   const unique = agents.filter((a, i) => ROLES.includes(a.role) && agents.findIndex(x => x.id === a.id) === i).slice(0, 5);
-  const settled = await Promise.all(unique.map(async agent => {
-    try { return { opinion: await askAgent(agent, evidence, fetcher) }; }
-    catch (error) { return { error: { agentId: agent.id, message: error instanceof Error ? error.message : 'Model request failed.' } }; }
-  }));
+  const settled: Array<
+    { opinion: AnalystOpinion } |
+    { error: { agentId: string; message: string } }
+  > = [];
+  for (const agent of unique) {
+    try {
+      settled.push({ opinion: await askAgent(agent, evidence, fetcher) });
+    } catch (error) {
+      settled.push({
+        error: {
+          agentId: agent.id,
+          message: error instanceof Error ? error.message : 'Model request failed.',
+        },
+      });
+    }
+  }
   const opinions: AnalystOpinion[] = [];
   const errors: { agentId: string; message: string }[] = [];
   for (const item of settled) {

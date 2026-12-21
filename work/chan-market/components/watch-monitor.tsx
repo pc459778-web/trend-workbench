@@ -7,13 +7,15 @@ import { marketDisplayText } from '@/lib/market-i18n';
 import { priceText } from './terminal-chart';
 import { rankShortTermCandidates, type SignalCandidate } from '@/lib/short-term-candidate-scan';
 import { createShortTermSignalNotificationGate } from '@/lib/short-term-signal-notification';
+import { restoreQueue, persistQueue, mutateQueueAndPersist, type QueueStorage } from '@/lib/short-term-signal-queue';
 import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityReplay, summarizeShortTermReplays, groupShortTermReplays, type ShortTermReplaySummary, type ShortTermReplayGroup, MIN_SHORT_TERM_REPLAY_BARS } from '@/lib/short-term-replay';
 
 export interface WatchMonitorProps {
   watchlist:Instrument[];interval:Interval;enabled?:boolean;onAddInstrument?:(instrument:Instrument)=>void;
   onEnabledChange?:(enabled:boolean)=>void;onSnapshot?:(snapshot:WatchSnapshot)=>void;
 }
-function perpetualMarketScore(row:{quoteVolume24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number}):number {
+function perpetualMarketScore(row:{quoteVolume24h:number;tradeCount24h:number|null;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number}):number|null {
+  if(row.tradeCount24h===null)return null;
   const volume=Math.max(0,Math.min(1,Math.log10(Math.max(1,row.quoteVolume24h)/10_000_000)/2));
   const trades=Math.max(0,Math.min(1,Math.log10(Math.max(1,row.tradeCount24h)/500)/2));
   const spread=Math.max(0,Math.min(1,1-Math.max(0,row.spreadBps)/20));
@@ -21,28 +23,286 @@ function perpetualMarketScore(row:{quoteVolume24h:number;tradeCount24h:number;sp
   const depthBalance=1-Math.abs(row.bidNotionalUsdt-row.askNotionalUsdt)/depthTotal;
   return Math.round(volume*25+trades*25+spread*25+depthBalance*25);
 }
+type SignalRejectionEntry = {
+  candidate: SignalCandidate;
+  httpStatus: number;
+  reason: string;
+};
+
+function isSignalCandidate(value: unknown): value is SignalCandidate {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  const numericFields = [
+    'score', 'coveragePct', 'triggerPrice', 'invalidationPrice',
+    'targetPrice', 'riskReward', 'asOf',
+  ];
+  return typeof v.id === 'string' && v.id.length > 0 &&
+    typeof v.symbol === 'string' &&
+    typeof v.interval === 'string' &&
+    typeof v.family === 'string' &&
+    (v.side === 'long' || v.side === 'short') &&
+    numericFields.every(key => typeof v[key] === 'number' && Number.isFinite(v[key])) &&
+    Array.isArray(v.reasons) && v.reasons.every(x => typeof x === 'string') &&
+    Array.isArray(v.warnings) && v.warnings.every(x => typeof x === 'string') &&
+    v.status === 'watch' &&
+    (v.entryStatus === 'observe' || v.entryStatus === 'waiting' || v.entryStatus === 'ready');
+}
+
+function isSignalRejectionEntry(value: unknown): value is SignalRejectionEntry {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return isSignalCandidate(v.candidate) &&
+    typeof v.httpStatus === 'number' &&
+    Number.isInteger(v.httpStatus) && v.httpStatus >= 400 && v.httpStatus <= 599 &&
+    typeof v.reason === 'string' && v.reason.length <= 2000;
+}
+
 export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [notificationPermission,setNotificationPermission]=useState<'default'|'granted'|'denied'|'unsupported'>('default');
   const notificationGate=useRef(createShortTermSignalNotificationGate());
+  const signalPublishQueue=useRef(new Map<string,SignalCandidate>());
+  const signalPublishTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const signalPublishBusy=useRef(false);
+  const signalRejectionQueue=useRef(new Map<string,{candidate:SignalCandidate;httpStatus:number;reason:string}>());
+  const [signalRejectionPending,setSignalRejectionPending]=useState(0);
+  const [signalRejectionError,setSignalRejectionError]=useState('');
+  const rejectionStorageKey='chan-market:signal-rejection-queue:v1';
+  const publishStorageKey='chan-market:signal-publish-queue:v1';
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
-  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
+  const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number|null;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
   const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
-  useEffect(()=>{if(typeof window==='undefined')return;setNotificationPermission('Notification' in window?Notification.permission:'unsupported');},[]);
+
+  function scheduleSignalPublish(delay=350){
+    if(signalPublishTimer.current!==null)return;
+    signalPublishTimer.current=setTimeout(()=>{
+      signalPublishTimer.current=null;
+      void flushSignalPublish();
+    },delay);
+  }
+
+  function persistSignalRejectionQueue():boolean{
+    if(typeof window==='undefined')return false;
+    try{
+      window.localStorage.setItem(rejectionStorageKey,JSON.stringify([...signalRejectionQueue.current.values()]));
+      return true;
+    }catch(error){
+      setSignalRejectionError(error instanceof Error?error.message:'无法保存本地拒绝审计队列');
+      return false;
+    }
+  }
+  function persistSignalPublishQueue():boolean{
+    if(typeof window==='undefined')return false;
+    try{
+      window.localStorage.setItem(publishStorageKey,JSON.stringify([...signalPublishQueue.current.values()]));
+      return true;
+    }catch(error){
+      setSignalRejectionError(error instanceof Error?error.message:'无法保存本地信号发布队列');
+      return false;
+    }
+  }
+  async function flushSignalRejections(){
+    const batch=[...signalRejectionQueue.current.entries()].slice(0,20);
+    for(const [id,entry] of batch){
+      const response=await fetch('/api/short-term-signal-rejections',{
+        method:'POST',
+        credentials:'same-origin',
+        headers:{'Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({
+          signal:entry.candidate,
+          httpStatus:entry.httpStatus,
+          reason:entry.reason.slice(0,2000),
+        }),
+        signal:AbortSignal.timeout(12000),
+      });
+      if(!response.ok){
+        const detail=await response.text().catch(()=>'');
+        throw new Error(`拒绝信号审计保存失败 HTTP ${response.status}: ${detail}`);
+      }
+      const result=await response.json() as {saved?:boolean};
+      if(result.saved!==true)throw new Error('拒绝信号审计接口未确认保存。');
+      if(signalRejectionQueue.current.get(id)===entry){
+        signalRejectionQueue.current.delete(id);
+        persistSignalRejectionQueue();
+        setSignalRejectionPending(signalRejectionQueue.current.size);
+      }
+      setSignalRejectionError('');
+    }
+  }
+  async function submitSignalBatch(batch:SignalCandidate[]):Promise<void>{
+    const response=await fetch('/api/short-term-signals',{
+      method:'POST',
+      credentials:'same-origin',
+      headers:{'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({signals:batch}),
+      signal:AbortSignal.timeout(12000),
+    });
+    if(!response.ok){
+      const detail=await response.text().catch(()=>'');
+      if(response.status>=400&&response.status<500&&response.status!==408&&response.status!==429){
+        if(batch.length>1){
+          const middle=Math.ceil(batch.length/2);
+          await submitSignalBatch(batch.slice(0,middle));
+          await submitSignalBatch(batch.slice(middle));
+          return;
+        }
+        const candidate=batch[0];
+        signalRejectionQueue.current.set(candidate.id,{
+          candidate,
+          httpStatus:response.status,
+          reason:(detail||'服务端拒绝该信号，未返回详细原因。').slice(0,2000),
+        });
+        if(!persistSignalRejectionQueue())
+          throw new Error('拒绝审计队列未能持久化，保留原信号并稍后重试。');
+        if(signalPublishQueue.current.get(candidate.id)===candidate){
+          signalPublishQueue.current.delete(candidate.id);
+          persistSignalPublishQueue();
+        }
+        setSignalRejectionPending(signalRejectionQueue.current.size);
+        console.error('[Signal ledger] 单条信号已转入拒绝审计队列：',candidate.id,response.status,detail);
+        return;
+      }
+      throw new Error(`Signal ledger HTTP ${response.status}: ${detail}`);
+    }
+    const result=await response.json() as {accepted?:number};
+    if(result.accepted!==batch.length)
+      throw new Error('Signal ledger 返回数量与提交数量不一致。');
+    for(const candidate of batch){
+      if(signalPublishQueue.current.get(candidate.id)===candidate)
+        signalPublishQueue.current.delete(candidate.id);
+    }
+    persistSignalPublishQueue();
+  }
+  async function flushSignalPublish(){
+    if(signalPublishBusy.current)return;
+    const batch=[...signalPublishQueue.current.values()].slice(0,100);
+    if(!batch.length&&!signalRejectionQueue.current.size)return;
+    signalPublishBusy.current=true;
+    try{
+      if(batch.length)await submitSignalBatch(batch);
+      await flushSignalRejections();
+      if(signalPublishQueue.current.size||signalRejectionQueue.current.size)
+        scheduleSignalPublish(100);
+    }catch(error){
+      const message=error instanceof Error?error.message:'未知审计或账本错误';
+      if(signalRejectionQueue.current.size)setSignalRejectionError(message);
+      console.warn('[Signal ledger] 提交或拒绝审计暂时失败，保留队列并稍后重试：',error);
+      scheduleSignalPublish(5000);
+    }finally{
+      signalPublishBusy.current=false;
+    }
+  }
+  useEffect(()=>{
+    if(typeof window==='undefined')return;
+    setNotificationPermission('Notification' in window?Notification.permission:'unsupported');
+
+    // 拒绝审计队列独立恢复，损坏时不影响普通发布队列。
+    try{
+      const raw=window.localStorage.getItem(rejectionStorageKey);
+      if(raw){
+        const entries=JSON.parse(raw) as Array<{candidate:SignalCandidate;httpStatus:number;reason:string}>;
+        if(Array.isArray(entries)){
+          for(const entry of entries){
+            if(entry?.candidate&&typeof entry.candidate.id==='string'&&
+              Number.isInteger(entry.httpStatus)&&typeof entry.reason==='string'){
+              signalRejectionQueue.current.set(entry.candidate.id,entry);
+            }
+          }
+        }
+      }
+    }catch(error){
+      setSignalRejectionError(error instanceof Error?`拒绝审计队列恢复失败：${error.message}`:'拒绝审计队列恢复失败');
+    }
+
+    // 普通信号队列独立恢复，损坏时不影响拒绝审计队列。
+    try{
+      const publishRaw=window.localStorage.getItem(publishStorageKey);
+      if(publishRaw){
+        const entries=JSON.parse(publishRaw) as SignalCandidate[];
+        if(Array.isArray(entries)){
+          for(const entry of entries){
+            if(entry&&typeof entry.id==='string'&&entry.status==='watch')
+              signalPublishQueue.current.set(entry.id,entry);
+          }
+        }
+      }
+    }catch(error){
+      setSignalRejectionError(error instanceof Error?`信号发布队列恢复失败：${error.message}`:'信号发布队列恢复失败');
+    }
+
+    setSignalRejectionPending(signalRejectionQueue.current.size);
+    if(signalRejectionQueue.current.size||signalPublishQueue.current.size)
+      scheduleSignalPublish(0);
+  },[]);
   async function enableSignalNotifications(){
     if(typeof window==='undefined'||!('Notification' in window)){setNotificationPermission('unsupported');return;}
     try{setNotificationPermission(await Notification.requestPermission());}catch{setNotificationPermission('denied');}
   }
   useEffect(()=>{callback.current=onSnapshot;},[onSnapshot]);
+  useEffect(()=>{
+    let active=true;
+    let inFlight=false;
+    setUniverseRows([]);
+    setUniverseAsOf(0);
+    setUniverseError('');
+    const scan=async()=>{
+      if(!active||inFlight)return;
+      inFlight=true;
+      setUniverseLoading(true);
+      setUniverseError('');
+      try{
+        const response=await fetch(`/api/perpetual-universe?venue=${perpetualVenue}&limit=100&minQuoteVolume24h=10000000&minTrades24h=500&maxAbsPriceChangePct24h=50`,{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
+        const payload=await response.json() as {candidates?:typeof universeRows;asOf?:number;error?:string};
+        if(!response.ok||!Array.isArray(payload.candidates))throw new Error(payload.error||'合约扫描暂不可用，请检查本机行情服务。');
+        if(active){setUniverseRows(payload.candidates);setUniverseAsOf(payload.asOf??Date.now());}
+      }catch(error){
+        if(active){
+          const message=error instanceof Error?error.message:'合约扫描失败。';
+          setUniverseError(perpetualVenue==='binance'&&message.includes('HTTP 451')
+            ?t('Binance 上游返回 HTTP 451：当前网络或地区无法访问该行情接口。可以切换 OKX USDT-SWAP；系统不会绕过访问限制。','Binance upstream returned HTTP 451: this market-data endpoint is unavailable from the current network or region. You can switch to OKX USDT-SWAP; the system will not bypass access restrictions.')
+            :message);
+        }
+      }finally{
+        inFlight=false;
+        if(active)setUniverseLoading(false);
+      }
+    };
+    void scan();
+    const timer=window.setInterval(()=>{void scan();},300000);
+    return ()=>{active=false;window.clearInterval(timer);};
+  },[perpetualVenue]);
+
   const instruments=useMemo(()=>selectWatchInstruments(watchlist),[watchlist]);
   const derivativeInstruments=useMemo(()=>selectDerivativeInstruments(instruments),[instruments]);
   const derivativeKeys=useMemo(()=>new Set(derivativeInstruments.map(instrument=>instrument.market+':'+instrument.symbol)),[derivativeInstruments]);
   useEffect(()=>{
-    if(!enabled){setCandidateRows({});setSnapshotRows({});return;}
+    if(!enabled||perpetualVenue!=='okx')return;
+    const symbols=derivativeInstruments
+      .filter(instrument=>instrument.market==='crypto'&&/^[A-Z0-9]{2,26}USDT$/.test(instrument.symbol))
+      .slice(0,20).map(instrument=>instrument.symbol);
+    if(!symbols.length)return;
+    void fetch('/api/okx-trade-prewarm',{
+      method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json',Accept:'application/json'},
+      body:JSON.stringify({symbols}),signal:AbortSignal.timeout(12000)
+    }).catch(()=>{});
+  },[enabled,perpetualVenue,derivativeInstruments]);
+
+  useEffect(()=>{
+    if(!enabled){
+      setCandidateRows({});
+      setSnapshotRows({});
+      if(signalPublishTimer.current!==null){
+        clearTimeout(signalPublishTimer.current);
+        signalPublishTimer.current=null;
+      }
+      if(signalPublishQueue.current.size||signalRejectionQueue.current.size)scheduleSignalPublish(0);
+      return;
+    }
     setCandidateRows({});setSnapshotRows({});setReplayRows({});setBatchReplay(null);notificationGate.current.resetBaselines();
     const monitors:ReturnType<typeof createWatchMonitor>[]=[];
     const startMonitor=(scanInterval:Interval,primary=false)=>{
@@ -52,6 +312,14 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
             callback.current?.(snapshot);
             const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}`;
             setSnapshotRows(previous=>({...previous,[key]:snapshot}));
+          }
+          if(snapshot.candidates?.length){
+            for(const candidate of snapshot.candidates){
+              if(candidate.status==='watch')
+                signalPublishQueue.current.set(candidate.id,candidate);
+            }
+            persistSignalPublishQueue();
+            scheduleSignalPublish();
           }
           const key=`${snapshot.data.instrument.market}:${snapshot.data.instrument.symbol}:${scanInterval}`;
           const newSignals=snapshot.candidates===undefined?[]:notificationGate.current.observe(key,snapshot.candidates,Date.now());
@@ -73,9 +341,17 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     };
     startMonitor(interval,true);
     for(const scanInterval of ['5m','15m'] as const)if(scanInterval!==interval)startMonitor(scanInterval);
-    return()=>{for(const monitor of monitors)monitor.stop();};
+    if(signalPublishQueue.current.size||signalRejectionQueue.current.size)scheduleSignalPublish(0);
+    return()=>{
+      for(const monitor of monitors)monitor.stop();
+      if(signalPublishTimer.current!==null){
+        clearTimeout(signalPublishTimer.current);
+        signalPublishTimer.current=null;
+      }
+    };
   },[enabled,instruments,interval,perpetualVenue]);
   const candidates=rankShortTermCandidates(instruments.flatMap(instrument=>['5m','15m'].flatMap(scanInterval=>candidateRows[`${instrument.market}:${instrument.symbol}:${scanInterval}`]??[])),Date.now())
+    .filter(candidate=>candidate.status==='watch')
     .map(candidate=>({instrument:instruments.find(item=>item.market==='crypto'&&item.symbol===candidate.symbol)!,candidate}));
   const familyLabel=(family:SignalCandidate['family'])=>family==='momentum-burst'?t('动能脉冲','Momentum burst'):family==='trend-pullback'?t('趋势回踩','Trend pullback'):t('突破回踩','Breakout retest');
   function runReplay(instrument:Instrument){
@@ -116,23 +392,19 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       setBatchReplay({summary:summarizeShortTermReplays([]),groups:[],symbols:replayedSymbols,insufficientHistory,maxGroupDrawdownR:null,scenarios:[],errors:[...errors,error instanceof Error?error.message:'Cost sensitivity replay failed']});
     }
   }
-  async function scanPerpetualUniverse(){
-    setUniverseLoading(true);setUniverseError('');
-    try{
-      const response=await fetch('/api/perpetual-universe?limit=100&minQuoteVolume24h=10000000&minTrades24h=500&maxAbsPriceChangePct24h=50',{method:'GET',credentials:'same-origin',headers:{Accept:'application/json'},signal:AbortSignal.timeout(12000)});
-      const payload=await response.json() as {candidates?:typeof universeRows;asOf?:number;error?:string};
-      if(!response.ok||!Array.isArray(payload.candidates))throw new Error(payload.error||'合约扫描暂不可用，请检查本机行情服务。');
-      setUniverseRows(payload.candidates);setUniverseAsOf(payload.asOf??Date.now());
-    }catch(error){setUniverseError(error instanceof Error?error.message:'合约扫描失败。');}
-    finally{setUniverseLoading(false);}
-  }
   function addUniverseCandidate(symbol:string){
-    const instrument:Instrument={id:'crypto:'+symbol,symbol,name:symbol.replace(/USDT$/,' / USDT'),market:'crypto',exchange:'Binance USDⓈ-M',currency:'USDT'};
+    const instrument:Instrument={id:'crypto:'+symbol,symbol,name:symbol.replace(/USDT$/,' / USDT'),market:'crypto',exchange:perpetualVenue==='okx'?'OKX USDT-SWAP':'Binance USDⓈ-M',currency:'USDT'};
     onAddInstrument?.(instrument);
   }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
-    <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" onClick={()=>void enableSignalNotifications()} disabled={notificationPermission!=='default'}>{notificationPermission==='granted'?t('信号通知已开启','Notifications enabled'):notificationPermission==='denied'?t('浏览器已禁止通知','Notifications blocked'):notificationPermission==='unsupported'?t('设备不支持通知','Notifications unavailable'):t('开启新信号通知','Enable signal alerts')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
+    {(signalRejectionPending>0||signalRejectionError)&&
+        <p className="watch-monitor-note" role="status" aria-live="polite">
+          {signalRejectionError
+            ?t(`拒绝信号审计异常：${signalRejectionError}。记录仍保留在本地队列，系统将自动重试。`,`Signal rejection audit error: ${signalRejectionError}. Records remain queued locally and will be retried.`)
+            :t(`有 ${signalRejectionPending} 条信号等待拒绝审计保存。`,`${signalRejectionPending} rejected signal(s) awaiting audit persistence.`)}
+        </p>}
+      <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" onClick={()=>void enableSignalNotifications()} disabled={notificationPermission!=='default'}>{notificationPermission==='granted'?t('信号通知已开启','Notifications enabled'):notificationPermission==='denied'?t('浏览器已禁止通知','Notifications blocked'):notificationPermission==='unsupported'?t('设备不支持通知','Notifications unavailable'):t('开启新信号通知','Enable signal alerts')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
     <p className="watch-monitor-note">{t(`信号自动扫描5分钟与15分钟，不受图表周期影响；行情状态按当前图表周期显示。仅对监测启动后的新鲜有效候选发送浏览器通知；需手动开启通知并保持页面打开。监测前 ${instruments.length} 个自选（最多100个），前20个USDT合约币种增强合约数据。`,`Signals are scanned automatically on 5m and 15m, independent of the chart interval. Feed status follows the chart interval. Browser alerts are only for new fresh, qualified candidates after startup; enable alerts manually and keep this page open. Monitoring the first ${instruments.length} saved symbols (maximum 100); the first 20 USDT perpetuals receive derivatives enrichment.`)}</p>
     <div className="watch-monitor-overview" aria-label={t('监测概览','Monitoring overview')}>
       <article><span>{t('监测标的','监测标的')}</span><strong>{instruments.length}<small> / 100</small></strong><em>{t('自选币种与资产','Saved instruments')}</em></article>
@@ -148,14 +420,14 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
     })}</tbody></table></div>}
     <section className="watch-candidates perpetual-universe" aria-label={t('自动合约候选池','Automatic perpetual candidates')}>
       <header><h3>{t('USDT永续合约扫描池','USDT perpetual scan pool')}</h3><span>{t('只读行情 · 不自动加入自选','Read-only market data · never auto-adds to watchlist')}</span></header>
-      <div className="perpetual-universe-toolbar"><button type="button" onClick={scanPerpetualUniverse} disabled={universeLoading}>{universeLoading?t('扫描中…','Scanning…'):t('扫描合约市场','Scan perpetual market')}</button>{universeAsOf&&<small>{t('更新时间','Updated')} {new Date(universeAsOf).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</small>}</div>
+      <div className="perpetual-universe-toolbar"><small>{universeLoading?t('自动扫描中…','Auto scanning…'):t('每5分钟自动刷新','Auto-refresh every 5 minutes')}</small>{universeAsOf!==null&&universeAsOf>0&&<small>{t('更新时间','Updated')} {new Date(universeAsOf).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</small>}</div>
       {universeError&&<p role="alert">{universeError}</p>}
-      {!universeRows.length&&!universeLoading&&!universeError&&<p>{t('点击扫描，按成交额、成交笔数和盘口价差筛选USDT永续合约。','Scan USDT perpetuals by 24h volume, trade count and best bid/ask spread.')}</p>}
+      {!universeRows.length&&!universeLoading&&!universeError&&<p>{perpetualVenue==='okx'?t('自动扫描按24小时USDT成交额、价格变化和盘口价差筛选OKX线性永续合约；成交笔数不参与筛选。','Automatically scan OKX linear swaps by 24h USDT turnover, price change and spread; trade count is unavailable and not used.'):t('自动扫描按成交额、成交笔数和盘口价差筛选USDT永续合约。','Automatically scan USDT perpetuals by 24h volume, trade count and best bid/ask spread.')}</p>}
       {!!universeRows.length&&<div className="watch-candidate-list">{universeRows.map(row=>{
         const already=watchlist.some(item=>item.market==='crypto'&&item.symbol===row.symbol);
         return <article className="watch-candidate" key={row.symbol}>
           <div className="watch-candidate-top"><strong>#{row.rank} {row.symbol}</strong><span>{t('24h成交额','24h volume')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.quoteVolume24h)} USDT</span><span>{row.priceChangePct24h>=0?'+':''}{row.priceChangePct24h.toFixed(2)}%</span></div>
-          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{t('盘口价差','Spread')} {row.spreadBps.toFixed(1)} bps</span><span>{t('买一名义额','Top bid')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.bidNotionalUsdt)} USDT</span><span>{t('卖一名义额','Top ask')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.askNotionalUsdt)} USDT</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span><span>{t('市场活跃度评分','Market activity score')} <b>{perpetualMarketScore(row)}/100</b></span></div>
+          <div className="watch-candidate-metrics"><span>{t('成交笔数','Trades')} {row.tradeCount24h===null?'N/A':new Intl.NumberFormat(locale).format(row.tradeCount24h)}</span><span>{t('盘口价差','Spread')} {row.spreadBps.toFixed(1)} bps</span><span>{t('买一名义额','Top bid')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.bidNotionalUsdt)} USDT</span><span>{t('卖一名义额','Top ask')} {new Intl.NumberFormat(locale,{notation:'compact',maximumFractionDigits:2}).format(row.askNotionalUsdt)} USDT</span><span>{already?t('已在自选','In watchlist'):t('候选','Candidate')}</span><span>{t('市场活跃度评分','Market activity score')} <b>{perpetualMarketScore(row)===null?'N/A':perpetualMarketScore(row)+'/100'}</b></span></div>
           <button type="button" className="perpetual-universe-add" disabled={already||!onAddInstrument} onClick={()=>addUniverseCandidate(row.symbol)}>{already?t('已添加','Added'):t('加入自选','Add to watchlist')}</button>
         </article>;
       })}</div>}

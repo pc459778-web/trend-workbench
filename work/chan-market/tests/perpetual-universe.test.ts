@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createBinancePerpetualUniverseScanner,createCachedPerpetualUniverseScanner} from '../lib/perpetual-universe.ts';
+import {createBinancePerpetualUniverseScanner,createOkxPerpetualUniverseScanner,createCachedPerpetualUniverseScanner} from '../lib/perpetual-universe.ts';
 
 const response=(value:unknown)=>({ok:true,json:async()=>value}) as Response;
 const info=[
@@ -90,6 +90,56 @@ test('universe scan rejects invalid maximum spread threshold',async()=>{
 });
 
 
+
+
+const okxInstruments=[
+  {instId:'BTC-USDT-SWAP',state:'live',settleCcy:'USDT',ctType:'linear',ctVal:'0.01',ctValCcy:'BTC',ctMult:'1'},
+  {instId:'ETH-USDT-SWAP',state:'live',settleCcy:'USDT',ctType:'linear',ctVal:'0.1',ctValCcy:'ETH',ctMult:'1'},
+  {instId:'BAD-USDT-SWAP',state:'live',settleCcy:'USDC',ctType:'linear',ctVal:'1',ctValCcy:'BAD',ctMult:'1'},
+  {instId:'OLD-USDT-SWAP',state:'suspend',settleCcy:'USDT',ctType:'linear',ctVal:'1',ctValCcy:'OLD',ctMult:'1'}
+];
+const okxTickers=[
+  {instId:'BTC-USDT-SWAP',last:'100000',open24h:'95000',volCcy24h:'1000',bidPx:'99990',bidSz:'10',askPx:'100010',askSz:'20',ts:'123456'},
+  {instId:'ETH-USDT-SWAP',last:'3000',open24h:'3000',volCcy24h:'10000',bidPx:'2999',bidSz:'10',askPx:'3001',askSz:'10',ts:'123456'},
+  {instId:'BAD-USDT-SWAP',last:'1',open24h:'1',volCcy24h:'999999999',bidPx:'1',bidSz:'1',askPx:'1.01',askSz:'1',ts:'123456'},
+  {instId:'OLD-USDT-SWAP',last:'1',open24h:'1',volCcy24h:'999999999',bidPx:'1',bidSz:'1',askPx:'1.01',askSz:'1',ts:'123456'}
+];
+function okxScanner(tickers=okxTickers,instruments=okxInstruments,clock=123456){
+  const calls:string[]=[];
+  const scan=createOkxPerpetualUniverseScanner(async url=>{
+    calls.push(url);
+    return response({code:'0',data:url.includes('/public/instruments')?instruments:tickers});
+  },()=>clock);
+  return {scan,calls};
+}
+
+test('OKX US scanner admits only live linear USDT swaps and converts volume and contract depth',async()=>{
+  const {scan,calls}=okxScanner();
+  const rows=await scan();
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(url=>url.startsWith('https://us.okx.com/api/v5/')));
+  assert.deepEqual(rows.map(row=>row.symbol),['BTCUSDT','ETHUSDT']);
+  assert.equal(rows[0].quoteVolume24h,100_000_000);
+  assert.equal(rows[0].tradeCount24h,null);
+  assert.equal(rows[0].bidNotionalUsdt,9_999);
+  assert.equal(rows[0].askNotionalUsdt,20_002);
+  assert.ok(rows[0].warnings.some(value=>value.includes('成交笔数')));
+});
+
+test('OKX scanner applies turnover, spread and price-change thresholds without inventing trade counts',async()=>{
+  const {scan}=okxScanner();
+  const rows=await scan({minQuoteVolume24h:100_000_000,maxSpreadBps:3});
+  assert.deepEqual(rows.map(row=>row.symbol),['BTCUSDT']);
+  assert.equal(rows[0].tradeCount24h,null);
+});
+
+test('OKX scanner rejects stale quotes and malformed API envelopes',async()=>{
+  const stale=okxScanner(okxTickers.map(row=>({...row,ts:'1'})));
+  assert.deepEqual(await stale.scan(),[]);
+  const broken=createOkxPerpetualUniverseScanner(async()=>response({code:'500',data:[]}),()=>123456);
+  await assert.rejects(()=>broken(),/格式异常/);
+});
+
 test('cached universe scan reuses a fresh result for identical thresholds',async()=>{
  let calls=0,clock=1000;
  const base=createBinancePerpetualUniverseScanner(async url=>{calls++;return response(url.includes('exchangeInfo')?{symbols:info}:url.includes('bookTicker')?books:tickers)},()=>clock);
@@ -147,4 +197,39 @@ test('universe scan excludes extreme 24-hour price dislocations by default',asyn
  assert.deepEqual(rows.map(row=>row.symbol),['ETHUSDT','XRPUSDT']);
  const permissive=await scan({maxAbsPriceChangePct24h:80});
  assert.equal(permissive[0].symbol,'BTCUSDT');
+});
+
+
+test('OKX scanner preserves exact instrument IDs and scans beyond 100 eligible contracts',async()=>{
+  const instruments=Array.from({length:101},(_,i)=>{
+    const base=`ASSET${String(i).padStart(3,'0')}`;
+    return {
+      instId:`${base}-USDT-SWAP`,
+      state:'live',
+      settleCcy:'USDT',
+      ctType:'linear',
+      ctVal:'1',
+      ctValCcy:base,
+      ctMult:'1'
+    };
+  });
+  const tickers=instruments.map(row=>({
+    instId:row.instId,
+    last:'100',
+    open24h:'100',
+    volCcy24h:'200000',
+    bidPx:'99.99',
+    bidSz:'10',
+    askPx:'100.01',
+    askSz:'10',
+    ts:'123456'
+  }));
+  const {scan}=okxScanner(tickers,instruments);
+    assert.equal((await scan()).length,100);
+  const rows=await scan({limit:200});
+  assert.equal(rows.length,101);
+  assert.equal(rows[0].instId,'ASSET000-USDT-SWAP');
+  assert.equal(rows[0].settleCcy,'USDT');
+  assert.equal(rows[0].contractType,'linear');
+  assert.equal(new Set(rows.map(row=>row.instId)).size,101);
 });
