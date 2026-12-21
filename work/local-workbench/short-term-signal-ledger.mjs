@@ -290,7 +290,9 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
     const serialized = JSON.stringify(evidence);
     if (serialized.length > 4000) throw new TypeError('生命周期行情证据超过 4000 字符。');
-    const current = JSON.parse(row.evidence_json);
+    const current = row.evidence && typeof row.evidence === 'object'
+      ? row.evidence
+      : JSON.parse(row.evidence_json || '{}');
     const lifecycle = Array.isArray(current.lifecycle) ? current.lifecycle : [];
     return JSON.stringify({ ...current, lifecycle: [...lifecycle, JSON.parse(serialized)].slice(-100) });
   }
