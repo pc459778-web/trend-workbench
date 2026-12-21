@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Search, ChevronDown, ChevronRight, RefreshCw, Star, X, Activity, Globe2, Layers3, Radio, Download, Upload, StepBack, StepForward, Play, Pause, RotateCcw, AlertTriangle, Check, BarChart3, Crosshair, CheckCircle2, Send, Maximize2, Minimize2, Trash2 } from 'lucide-react';
+import { Search, ChevronDown, ChevronRight, RefreshCw, Star, X, Activity, Globe2, Layers3, Radio, Download, Upload, StepBack, StepForward, Play, Pause, RotateCcw, AlertTriangle, Check, Crosshair, CheckCircle2, Send, Maximize2, Minimize2, Trash2 } from 'lucide-react';
 import {parseCSV,serializeCSV} from '@/lib/csv';
 import TerminalChart, {priceText, type Layers} from '@/components/terminal-chart';
 import LinkedTimeframes from '@/components/linked-timeframes';
