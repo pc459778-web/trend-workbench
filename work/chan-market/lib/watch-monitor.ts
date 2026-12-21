@@ -1,6 +1,6 @@
 import type { Instrument, Interval, MarketData } from './market-types';
 import { readMarketResponse } from './market-response.ts';
-import { availableClosedCandles, marketSnapshotCutoff } from './market-candle-availability.ts';
+import { availableMarketCandles, marketSnapshotCutoff } from './market-candle-availability.ts';
 import { getFeedHealth, type FeedHealth } from './feed-health.ts';
 import { higherInterval } from './timeframe-context.ts';
 import { deriveHigherFromPrimary } from './higher-from-primary.ts';
