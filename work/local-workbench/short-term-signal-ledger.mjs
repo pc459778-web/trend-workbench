@@ -283,7 +283,19 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     return { record, inserted };
   }
 
-  function confirmEntry(id, { price, at }) {
+  function lifecycleEvidence(row, evidence) {
+    if (evidence === undefined) return row.evidence_json;
+    if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
+      throw new TypeError('生命周期行情证据格式无效。');
+    }
+    const serialized = JSON.stringify(evidence);
+    if (serialized.length > 4000) throw new TypeError('生命周期行情证据超过 4000 字符。');
+    const current = JSON.parse(row.evidence_json);
+    const lifecycle = Array.isArray(current.lifecycle) ? current.lifecycle : [];
+    return JSON.stringify({ ...current, lifecycle: [...lifecycle, JSON.parse(serialized)].slice(-100) });
+  }
+
+  function confirmEntry(id, { price, at, evidence }) {
     if (!finitePositive(price) || !Number.isSafeInteger(at) || at <= 0) {
       throw new TypeError('实际入场价格和毫秒时间戳必须有效。');
     }
@@ -301,10 +313,11 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
 
       if (!inZone) throw new Error('价格尚未满足信号触发价，不能确认入场。');
 
+      const evidenceJson = lifecycleEvidence(row, evidence);
       conn.prepare(`
-        UPDATE signals SET status='entered',entry_price=?,entry_at=?,updated_at=?
+        UPDATE signals SET status='entered',entry_price=?,entry_at=?,evidence_json=?,updated_at=?
         WHERE id=? AND status='waiting_entry'
-      `).run(price, at, Date.now(), id);
+      `).run(price, at, evidenceJson, Date.now(), id);
 
       conn.exec('COMMIT');
       return get(id);
@@ -314,7 +327,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
   }
 
-  function settle(id, { result, price, at, reason }) {
+  function settle(id, { result, price, at, reason, evidence }) {
     if (!['won', 'lost'].includes(result)) throw new TypeError('结算结果只能是 won 或 lost。');
     if (!finitePositive(price) || !Number.isSafeInteger(at) || at <= 0) {
       throw new TypeError('结算价格和毫秒整数时间戳必须有效。');
@@ -338,10 +351,11 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
       if (result === 'won' && !targetReached) throw new Error('价格未达到目标位，不能登记胜出。');
       if (result === 'lost' && !stopReached) throw new Error('价格未达到止损位，不能登记失败。');
 
+      const evidenceJson = lifecycleEvidence(row, evidence);
       conn.prepare(`
         UPDATE signals SET status=?,exit_price=?,settled_at=?,
-        result_reason=?,updated_at=? WHERE id=? AND status='entered'
-      `).run(result, price, at, String(reason || ''), Date.now(), id);
+        result_reason=?,evidence_json=?,updated_at=? WHERE id=? AND status='entered'
+      `).run(result, price, at, String(reason || ''), evidenceJson, Date.now(), id);
 
       conn.exec('COMMIT');
       return get(id);
@@ -351,7 +365,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
   }
 
-  function markAmbiguous(id, { at, reason } = {}) {
+  function markAmbiguous(id, { at, reason, evidence } = {}) {
     if (!Number.isSafeInteger(at) || at <= 0) {
       throw new TypeError('模糊结果时间必须是有效的毫秒整数时间戳。');
     }
@@ -368,10 +382,11 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
       const baseTime = row.status === 'entered' ? row.entry_at : row.generated_at;
       if (at <= baseTime) throw new Error('模糊结果时间必须晚于信号生成或入场时间。');
 
+      const evidenceJson = lifecycleEvidence(row, evidence);
       conn.prepare(`
         UPDATE signals SET status='ambiguous',settled_at=?,
-        result_reason=?,updated_at=? WHERE id=? AND status=?
-      `).run(at, String(reason || '行情结果无法可靠判定。'), Date.now(), id, row.status);
+        result_reason=?,evidence_json=?,updated_at=? WHERE id=? AND status=?
+      `).run(at, String(reason || '行情结果无法可靠判定。'), evidenceJson, Date.now(), id, row.status);
 
       conn.exec('COMMIT');
       return get(id);
