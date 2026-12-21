@@ -31,7 +31,6 @@ import {useMarketQuote} from '@/hooks/use-market-quote';
 import {useEarlierHistory} from '@/hooks/use-earlier-history';
 import {emptyBars} from '@/lib/earlier-history';
 import {endAtTime} from '@/lib/chart-viewport';
-import type {WatchSnapshot} from '@/lib/watch-monitor';
 import FeedStatus from '@/components/feed-status';
 import WorkbenchThemePicker from '@/components/workbench-theme-picker';
 import HistoryCoverage from '@/components/history-coverage';
@@ -222,7 +221,7 @@ function HomeContent(){
     if(candles.length<3||pendingContext)return null;
     try{return analyze(candles,{penMode,horizon:12,skipTradePlans:true,planSession:live&&planKey?readPlanSession(planKey):undefined,context:analysisContext});}catch{return null;}
   },[candles,penMode,live,planKey,analysisContext,pendingContext]);
-  // Legacy plan sessions are read-only archives; forward outlooks have a separate observation journal.
+  // Legacy forecast journal is read-only here; new signal outcomes are tracked in the short-term ledger.
   const analysis=useMemo(()=>rawAnalysis?translateAnalysis(rawAnalysis,language):null,[rawAnalysis,language]);
   const strokeCenters=useMemo(()=>rawAnalysis?buildStrokeCenters(rawAnalysis.strokes):[],[rawAnalysis]);
   const rawForecast=useMemo(()=>rawAnalysis&&data?buildForecast(candles,rawAnalysis,{market:data.instrument.market,symbol:data.instrument.symbol,interval:data.interval,source:data.source,adjustment:data.adjustment,...(live?{asOf:cutoff}:{})}):null,[rawAnalysis,data,candles,live,cutoff]);
