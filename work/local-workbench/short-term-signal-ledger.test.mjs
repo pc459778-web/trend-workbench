@@ -2,6 +2,7 @@ import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
@@ -37,6 +38,74 @@ test('publishes idempotently and persists records after reopening', async () => 
     assert.equal(ledger.list()[0].evidence.source, 'test');
   } finally {
     ledger.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('creates an integrity-checked backup and restores it to a separate file without overwriting the live ledger', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'short-ledger-backup-'));
+  const filename = join(dir, 'signals.sqlite');
+  const backupDirectory = join(dir, 'backups');
+  const recoveryDirectory = join(dir, 'recovered');
+  let ledger;
+  let recoveredLedger;
+  try {
+    ledger = createShortTermSignalLedger({ filename });
+    ledger.publish(signal());
+    ledger.recordRejection({
+      signal: {
+        id: 'BTCUSDT:5m:rejected:1000:long',
+        symbol: 'BTCUSDT',
+        interval: '5m',
+        side: 'long',
+        family: 'momentum-burst',
+        score: 40,
+        triggerPrice: 100,
+        invalidationPrice: 95,
+        targetPrice: 110,
+        asOf: 1000,
+        reasons: ['coverage insufficient'],
+        warnings: [],
+      },
+      httpStatus: 422,
+      reason: '覆盖不足',
+    });
+
+    const backup = ledger.backup({ directory: backupDirectory });
+    assert.equal(backup.integrity, 'ok');
+    assert.deepEqual(backup.counts, { signals: 1, rejections: 1 });
+    assert.match(backup.sha256, /^[a-f0-9]{64}$/);
+    assert.equal((statSync(backup.path).mode & 0o777) & 0o077, 0);
+
+    // A later live write must not alter the already-created snapshot.
+    ledger.publish(signal({
+      id: 'ETHUSDT:5m:momentum:2000:long',
+      symbol: 'ETHUSDT',
+      generatedAt: 2000,
+    }));
+    assert.equal(ledger.stats().published, 2);
+    assert.deepEqual(ledger.verifyBackup(backup.path).counts, {
+      signals: 1,
+      rejections: 1,
+    });
+
+    const restored = ledger.restoreBackup({
+      source: backup.path,
+      directory: recoveryDirectory,
+    });
+    assert.equal(restored.integrity, 'ok');
+    assert.equal(restored.sha256, backup.sha256);
+    assert.deepEqual(restored.counts, { signals: 1, rejections: 1 });
+    assert.notEqual(restored.path, filename);
+    assert.notEqual(restored.path, backup.path);
+
+    recoveredLedger = createShortTermSignalLedger({ filename: restored.path });
+    assert.equal(recoveredLedger.stats().published, 1);
+    assert.equal(recoveredLedger.rejectionStats().total, 1);
+    assert.equal(ledger.stats().published, 2);
+  } finally {
+    recoveredLedger?.close();
+    ledger?.close();
     await rm(dir, { recursive: true, force: true });
   }
 });
