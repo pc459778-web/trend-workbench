@@ -187,7 +187,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
             continue;
           }
           if (outcome.action === 'ambiguous') {
-            const updated = ledger.markAmbiguous(signal.id, {
+            ledger.markAmbiguous(signal.id, {
               at: outcome.at,
               reason: outcome.reason,
               evidence,
