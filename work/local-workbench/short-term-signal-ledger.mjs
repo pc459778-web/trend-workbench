@@ -185,9 +185,33 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
       now,
     );
 
-    return { record: get(signal.id), inserted: conn.prepare(
+    const inserted = conn.prepare(
       'SELECT changes() AS n'
-    ).get().n === 1 };
+    ).get().n === 1;
+    const record = get(signal.id);
+
+    if (!inserted) {
+      const identityMatches = record &&
+        record.symbol === signal.symbol &&
+        record.interval === signal.interval &&
+        record.side === signal.side &&
+        record.family === (signal.family || 'unknown') &&
+        record.score === (Number.isFinite(signal.score) ? signal.score : 0) &&
+        record.generated_at === signal.generatedAt &&
+        record.trigger_price === signal.triggerPrice &&
+        record.invalidation_price === signal.invalidationPrice &&
+        record.target_price === signal.targetPrice;
+
+      if (!identityMatches) {
+        const error = new Error(
+          `信号 ID 冲突：${signal.id} 已存在，但核心信号内容不同。`
+        );
+        error.code = 'SIGNAL_ID_CONFLICT';
+        throw error;
+      }
+    }
+
+    return { record, inserted };
   }
 
   function confirmEntry(id, { price, at }) {
@@ -339,16 +363,33 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     };
 
     const db = connection();
-  const signalId = payload.id || 'unknown';
-  const idempotencyKey = payload.id
-    ? `signal:${payload.id}`
-    : `request:${randomUUID()}`;
+    const signalId = payload.id || 'unknown';
+    const idempotencyKey = payload.id
+      ? `signal:${payload.id}`
+      : `request:${randomUUID()}`;
+    const rejectionReason = clip(reason) || '服务端拒绝，未提供具体原因。';
+    const payloadJson = JSON.stringify(payload);
 
-  let existing = db.prepare(`
-    SELECT * FROM rejected_signals WHERE idempotency_key = ?
-  `).get(idempotencyKey);
+    function returnIfIdentical(existing) {
+      if (
+        existing.http_status !== httpStatus ||
+        existing.reason !== rejectionReason ||
+        existing.payload_json !== payloadJson
+      ) {
+        const error = new Error(
+          `拒绝审计 ID 冲突：${signalId} 已存在，但信号内容或拒绝信息不同。`
+        );
+        error.code = 'REJECTION_ID_CONFLICT';
+        throw error;
+      }
+      return decodeRejection(existing);
+    }
 
-  if (existing) return decodeRejection(existing);
+    let existing = db.prepare(`
+      SELECT * FROM rejected_signals WHERE idempotency_key = ?
+    `).get(idempotencyKey);
+
+    if (existing) return returnIfIdentical(existing);
 
   // 兼容升级前已存在的同一信号拒绝记录。
   const legacy = payload.id
@@ -384,8 +425,8 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     score: payload.score,
     rejected_at: Date.now(),
     http_status: httpStatus,
-    reason: clip(reason) || '服务端拒绝，未提供具体原因。',
-    payload_json: JSON.stringify(payload),
+    reason: rejectionReason,
+    payload_json: payloadJson,
   };
 
   db.prepare(`
@@ -404,7 +445,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
   `).get(idempotencyKey);
 
   if (!saved) throw new Error('拒绝审计记录写入后无法读取。');
-  return decodeRejection(saved);
+  return returnIfIdentical(saved);
   }
 
   function decodeRejection(row) {

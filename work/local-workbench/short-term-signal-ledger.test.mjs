@@ -41,6 +41,26 @@ test('publishes idempotently and persists records after reopening', async () => 
   }
 });
 
+test('rejects reused signal IDs with conflicting core fields without changing the original record', () => {
+  const ledger = createShortTermSignalLedger({ filename: ':memory:' });
+  try {
+    const original = signal();
+    ledger.publish(original);
+
+    assert.throws(
+      () => ledger.publish(signal({ symbol: 'ETHUSDT' })),
+      (error) => error.code === 'SIGNAL_ID_CONFLICT' && /信号 ID 冲突/.test(error.message)
+    );
+
+    const stored = ledger.get(original.id);
+    assert.equal(stored.symbol, 'BTCUSDT');
+    assert.equal(stored.status, 'waiting_entry');
+    assert.equal(ledger.stats().published, 1);
+  } finally {
+    ledger.close();
+  }
+});
+
 test('requires actual trigger before entry and target or stop before settlement', () => {
   const ledger = createShortTermSignalLedger({ filename: ':memory:' });
   try {
@@ -263,6 +283,67 @@ test('deduplicates repeated rejection submissions by stable signal id', () => {
   }
 });
 
+
+test('rejects conflicting retries for an existing rejection ID without changing the original audit', () => {
+  const ledger = createShortTermSignalLedger({ filename: ':memory:' });
+  try {
+    const candidate = {
+      id: 'BTCUSDT:5m:rejection-conflict:1000:long',
+      symbol: 'BTCUSDT',
+      interval: '5m',
+      side: 'long',
+      family: 'momentum-burst',
+      score: 82,
+      triggerPrice: 100,
+      invalidationPrice: 95,
+      targetPrice: 110,
+      asOf: 1000,
+      reasons: ['conflict test'],
+      warnings: [],
+    };
+
+    const first = ledger.recordRejection({
+      signal: candidate,
+      httpStatus: 422,
+      reason: '实际盈亏比不足 2R。',
+    });
+
+    const conflictingRetries = [
+      {
+        signal: { ...candidate, triggerPrice: 101 },
+        httpStatus: 422,
+        reason: '实际盈亏比不足 2R。',
+      },
+      {
+        signal: candidate,
+        httpStatus: 400,
+        reason: '实际盈亏比不足 2R。',
+      },
+      {
+        signal: candidate,
+        httpStatus: 422,
+        reason: '信号数据无效。',
+      },
+    ];
+
+    for (const retry of conflictingRetries) {
+      assert.throws(
+        () => ledger.recordRejection(retry),
+        error => error.code === 'REJECTION_ID_CONFLICT'
+      );
+    }
+
+    const rows = ledger.listRejections();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].rejection_id, first.rejection_id);
+    assert.equal(rows[0].http_status, 422);
+    assert.equal(rows[0].reason, '实际盈亏比不足 2R。');
+    assert.equal(rows[0].payload.triggerPrice, 100);
+    assert.equal(ledger.rejectionStats().total, 1);
+  } finally {
+    ledger.close();
+  }
+});
 
 test('migrates legacy rejection audits without losing records', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'short-ledger-legacy-'));
