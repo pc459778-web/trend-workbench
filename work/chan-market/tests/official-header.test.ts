@@ -43,6 +43,8 @@ async function renderHeader(language: 'zh' | 'en') {
     'Exchange names should not appear in the top navigation.');
   assert.doesNotMatch(html, /AI STRUCTURE BIAS|Forward outlook|Similar historical outcomes|后续点位预判|相似样本结果|Entry evidence/i,
     'Retired forecast panels and scorecards must not return to the main workbench.');
+  assert.match(html, /data-testid="paper-trading-panel"/, 'The paper-only portfolio panel should be visible on the main workbench.');
+  assert.match(html, /仅模拟|Paper only/, 'The simulated account must clearly disclose that it never sends live orders.');
   return Array.from(header.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g), ([, attrs, contents]) => ({
     href: attrs.match(/\shref="([^"]*)"/)?.[1],
     text: contents.replace(/<(\w+)\b[^>]*\saria-hidden="true"[^>]*>[\s\S]*?<\/\1>/g, '')
