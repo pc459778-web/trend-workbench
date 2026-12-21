@@ -96,7 +96,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
       for (const candle of candidates) {
         const closeAt = (candle.time + interval) * 1000;
         const evidence = candleEvidence(candle, data.source, signal.interval, closeAt);
-        if (previousTime === null && candle.time > expectedFirstOpen + interval ||
+        if (previousTime === null && candle.time > expectedFirstOpen ||
             previousTime !== null && candle.time - previousTime > interval * 1.5) {
           const gapEvidence = {
             method: 'closed-candle-gap-check',
