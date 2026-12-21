@@ -391,7 +391,54 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
 
     if (existing) return returnIfIdentical(existing);
 
-  // 兼容升级前已存在的同一信号拒绝记录。
+    function returnIfLegacyCompatible(existing) {
+      if (existing.http_status !== httpStatus) {
+        const error = new Error(
+          `拒绝审计 ID 冲突：${signalId} 已存在，但信号内容或拒绝信息不同。`
+        );
+        error.code = 'REJECTION_ID_CONFLICT';
+        throw error;
+      }
+
+      let legacyPayload;
+      try {
+        legacyPayload = JSON.parse(existing.payload_json);
+      } catch {
+        const error = new Error(
+          `拒绝审计 ID 冲突：${signalId} 的历史审计内容无法验证。`
+        );
+        error.code = 'REJECTION_ID_CONFLICT';
+        throw error;
+      }
+
+      // Older payloads legitimately lack fields added by newer releases.
+      // Compare every identity field that the legacy row actually recorded;
+      // preserve its historical reason and payload instead of rewriting it.
+      const identityFields = [
+        'id', 'symbol', 'interval', 'side', 'family', 'score',
+        'coveragePct', 'triggerPrice', 'invalidationPrice', 'targetPrice',
+        'riskReward', 'asOf', 'reasons', 'warnings',
+      ];
+      const identityMatches = legacyPayload &&
+        typeof legacyPayload === 'object' &&
+        !Array.isArray(legacyPayload) &&
+        identityFields.every(field =>
+          !Object.hasOwn(legacyPayload, field) ||
+          JSON.stringify(legacyPayload[field]) === JSON.stringify(payload[field])
+        );
+
+      if (!identityMatches) {
+        const error = new Error(
+          `拒绝审计 ID 冲突：${signalId} 已存在，但信号内容或拒绝信息不同。`
+        );
+        error.code = 'REJECTION_ID_CONFLICT';
+        throw error;
+      }
+
+      return decodeRejection(existing);
+    }
+
+    // 兼容升级前已存在的同一信号拒绝记录。
   const legacy = payload.id
     ? db.prepare(`
         SELECT rejection_id FROM rejected_signals
@@ -411,7 +458,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
       SELECT * FROM rejected_signals WHERE idempotency_key = ?
     `).get(idempotencyKey);
 
-    if (existing) return decodeRejection(existing);
+    if (existing) return returnIfLegacyCompatible(existing);
   }
 
   const row = {
