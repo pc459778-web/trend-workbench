@@ -444,7 +444,7 @@ const server=http.createServer(async(req,res)=>{
         throw new MarketError('请求必须使用 application/json。',415);
       let id;
       try{id=decodeURIComponent(lifecycleMatch[1]);}catch{throw new MarketError('信号 ID 编码无效。',400);}
-      if(!id||id.length>240||/[\\0\\\\]/.test(id))throw new MarketError('信号 ID 无效。',400);
+      if(!id||id.length>240||id.includes('\0')||id.includes('\\'))throw new MarketError('信号 ID 无效。',400);
       const body=await readJsonBody(req,8192);
       const action=lifecycleMatch[2];
       let record;
