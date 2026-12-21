@@ -36,7 +36,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
   }
 
   const summary = { checked: active.length, entered: 0, won: 0, lost: 0, ambiguous: 0, dataGap: 0, expired: 0, errors: 0 };
-  if (paperLedger) Object.assign(summary, { paperOpened: 0, paperBlocked: 0, paperClosed: 0, paperReview: 0 });
+  if (paperLedger) Object.assign(summary, { paperOpened: 0, paperBlocked: 0, paperClosed: 0, paperReview: 0, paperMarked: 0 });
   function syncPaperOpen(signal) {
     if (!paperLedger || !signal?.entry_price || !signal?.entry_at) return;
     try {
@@ -56,6 +56,13 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
     if (!paperLedger) return;
     try { if (paperLedger.markReview(signalId, input)) summary.paperReview++; }
     catch (error) { summary.errors++; onError(error, { signalId, stage: 'paper-review' }); }
+  }
+  function syncPaperMark(signalId,candle,at) {
+    if (!paperLedger || !candle) return;
+    try {
+      const result=paperLedger.markPrice(signalId,{price:candle.close,at,candleTime:candle.time*1000});
+      if(result?.updated)summary.paperMarked++;
+    } catch(error) { summary.errors++; onError(error,{signalId,stage:'paper-mark'}); }
   }
   if (paperLedger) {
     // Reconcile after process restarts: a signal may have transitioned just
@@ -217,6 +224,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
       if (gapDetected) continue;
 
       const latest = closed.at(-1);
+      if (latest && signal.status === 'entered') syncPaperMark(signal.id,latest,nowMs);
       if (latest && signal.status === 'waiting_entry' &&
           (latest.time + interval) * 1000 >= signal.generated_at + interval * 12 * 1000 &&
           nowSec - (latest.time + interval) <= interval * 3) {
