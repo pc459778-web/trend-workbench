@@ -24,7 +24,7 @@ const proposal: AdjudicationProposal = {
 };
 const gates: DebateHardGates = {
   dataFresh: true, dataComplete: true, closedCandleTrigger: true, priceInsideEntryZone: true,
-  higherTimeframesAligned: true, energyConfirmed: true, riskRewardAtLeastMinimum: true, noInvalidation: true,
+  higherTimeframesAligned: true, energyConfirmed: true, riskRewardAtLeastMinimum: true, noInvalidation: true, marketRegimeConfirmed: true,
 };
 
 test('independent reports require distinct models and traceable evidence', () => {
