@@ -368,10 +368,11 @@ const server=http.createServer(async(req,res)=>{
             throw new MarketError(`第 ${index+1} 条信号对应的服务端辩论快照不存在或已过期，请重新研判。`,422);
           if(snapshot.evidence?.symbol!==symbol||snapshot.evidence?.timeframe!==interval)
             throw new MarketError(`第 ${index+1} 条信号与辩论快照的标的或周期不匹配。`,422);
-          debateEvidence={snapshotId:debateSnapshotId,generatedAt:snapshot.generatedAt,status:snapshot.status,direction:snapshot.direction,
-            consensus:snapshot.debate?.result?.consensus??'insufficient',approved:snapshot.debate?.result?.approved===true,
-            independent:snapshot.debate?.independent??[],challenges:snapshot.debate?.challenges??[],
-            proposal:snapshot.debate?.proposal??null,result:snapshot.debate?.result??null,gates:snapshot.debate?.gates??{}};
+          if(snapshot.strategy?.candidates?.some(candidate=>candidate.id===id))
+            debateEvidence={snapshotId:debateSnapshotId,generatedAt:snapshot.generatedAt,status:snapshot.status,direction:snapshot.direction,
+              consensus:snapshot.debate?.result?.consensus??'insufficient',approved:snapshot.debate?.result?.approved===true,
+              independent:snapshot.debate?.independent??[],challenges:snapshot.debate?.challenges??[],
+              proposal:snapshot.debate?.proposal??null,result:snapshot.debate?.result??null,gates:snapshot.debate?.gates??{}};
         }
 
         if(typeof symbol!=='string'||! /^[A-Z0-9]{2,30}USDT$/.test(symbol))
@@ -432,6 +433,7 @@ const server=http.createServer(async(req,res)=>{
           warnings:[
             ...warnings,
             ...(entryStatus==='ready'?['客户端 ready 状态未经服务端入场确认，不代表已入场。']:[]),
+            ...(debateSnapshotId&&!debateEvidence?['存在辩论快照引用，但该快照未包含此候选的精确 ID，未建立关联。']:[]),
           ],
         };
       });
