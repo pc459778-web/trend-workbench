@@ -6,6 +6,7 @@ import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJou
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
 import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
+import { trackPublishedSignals } from './short-term-signal-tracker.mjs';
 import { loadModelAgents } from './ai-config.mjs';
 import { evaluateRiskGate } from './ai-risk-gate.mjs';
 import { detectSupportResistance } from './support-resistance.mjs';
@@ -147,6 +148,27 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
 
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 const signalLedger=createShortTermSignalLedger();
+let signalTrackerBusy=false;
+async function runSignalTracker(){
+  if(signalTrackerBusy)return;
+  signalTrackerBusy=true;
+  try{
+    const result=await trackPublishedSignals({
+      ledger:signalLedger,
+      getCandles,
+      onError:(error,context)=>console.warn('[Signal tracker] 行情跟踪暂不可用，保留信号状态稍后重试：',context,error?.message||error),
+    });
+    if(result.entered||result.won||result.lost||result.ambiguous||result.dataGap)
+      console.log('[Signal tracker] 模拟生命周期更新：',result);
+  }catch(error){
+    console.warn('[Signal tracker] 本轮跟踪失败，稍后重试：',error?.message||error);
+  }finally{
+    signalTrackerBusy=false;
+  }
+}
+const signalTrackerTimer=setInterval(()=>{void runSignalTracker();},15000);
+signalTrackerTimer.unref?.();
+void runSignalTracker();
 const signalLedgerBackupTimer=setInterval(()=>{
   try{
     const backup=signalLedger.backup();
