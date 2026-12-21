@@ -287,6 +287,7 @@ test('marks an entered signal ambiguous without counting it as a win or loss', (
     assert.equal(record.status, 'ambiguous');
     assert.equal(record.settled_at, 3000);
     assert.equal(ledger.stats().ambiguous, 1);
+    assert.equal(ledger.stats().triggered, 1, 'an ambiguous signal with a confirmed entry was triggered');
     assert.equal(ledger.stats().wins, 0);
     assert.equal(ledger.stats().losses, 0);
     assert.equal(ledger.stats().winRateSampleSize, 0);
