@@ -60,6 +60,7 @@ export interface DebateHardGates {
   energyConfirmed: boolean;
   riskRewardAtLeastMinimum: boolean;
   noInvalidation: boolean;
+  marketRegimeConfirmed: boolean;
 }
 export interface DebateResult {
   side: DebateSide;
@@ -226,7 +227,7 @@ export function adjudicateDebate(input: {
   }
   const gateKeys: (keyof DebateHardGates)[] = [
     'dataFresh', 'dataComplete', 'closedCandleTrigger', 'priceInsideEntryZone',
-    'higherTimeframesAligned', 'energyConfirmed', 'riskRewardAtLeastMinimum', 'noInvalidation',
+    'higherTimeframesAligned', 'energyConfirmed', 'riskRewardAtLeastMinimum', 'noInvalidation', 'marketRegimeConfirmed',
   ];
   for (const key of gateKeys) {
     if (typeof input.gates?.[key] !== 'boolean') blockedBy.push(`硬门槛字段${key}缺失或格式无效。`);
@@ -240,6 +241,7 @@ export function adjudicateDebate(input: {
     ['energyConfirmed', '行情能量未确认'],
     ['riskRewardAtLeastMinimum', '风险回报未达到最低门槛'],
     ['noInvalidation', '策略失效条件已触发'],
+    ['marketRegimeConfirmed', '市场状态不是与候选方向一致的已确认趋势'],
   ];
   for (const [key, label] of gateLabels) if (!input.gates[key]) blockedBy.push(label);
   const side = input.proposal.side;
