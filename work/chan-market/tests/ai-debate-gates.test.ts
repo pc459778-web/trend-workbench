@@ -11,13 +11,14 @@ const base = {
     {interval:'4h',direction:'up' as const,fresh:true},
   ],
   candidate: {side:'long' as const,riskReward:2.1,status:'watch'},
-  entry: {triggerConfirmed:true,forecastStatus:'condition-met',currentPrice:100,zoneLow:99,zoneHigh:101},
+  marketRegime: {status:'ready' as const,state:'trend' as const,direction:'long' as const},
+  entry: {triggerConfirmed:true,currentPrice:100,zoneLow:99,zoneHigh:101},
 };
 
 test('all eight gates pass only with complete independent evidence',()=>{
   assert.deepEqual(buildDebateHardGates(base),{
     dataFresh:true,dataComplete:true,closedCandleTrigger:true,priceInsideEntryZone:true,
-    higherTimeframesAligned:true,energyConfirmed:true,riskRewardAtLeastMinimum:true,noInvalidation:true,
+    higherTimeframesAligned:true,energyConfirmed:true,riskRewardAtLeastMinimum:true,noInvalidation:true,marketRegimeConfirmed:true,
   });
 });
 
@@ -39,8 +40,23 @@ test('stale data, conflicting higher timeframes and filtered candidate fail clos
 
 test('invalid price zone and insufficient risk reward fail closed',()=>{
   const gates=buildDebateHardGates({...base,
-    entry:{triggerConfirmed:true,forecastStatus:'condition-met',currentPrice:105,zoneLow:101,zoneHigh:99},
+    entry:{triggerConfirmed:true,currentPrice:105,zoneLow:101,zoneHigh:99},
     candidate:{side:'long',riskReward:1.2,status:'watch'}});
   assert.equal(gates.priceInsideEntryZone,false);
   assert.equal(gates.riskRewardAtLeastMinimum,false);
+});
+
+
+test('range, volatile, insufficient and opposite-direction regimes block adjudication',()=>{
+  for (const marketRegime of [
+    {status:'ready' as const,state:'range' as const,direction:'neutral' as const},
+    {status:'ready' as const,state:'volatile' as const,direction:'neutral' as const},
+    {status:'insufficient' as const,state:'transition' as const,direction:'neutral' as const},
+    {status:'ready' as const,state:'trend' as const,direction:'short' as const},
+  ]) assert.equal(buildDebateHardGates({...base,marketRegime}).marketRegimeConfirmed,false);
+  assert.equal(buildDebateHardGates(base).marketRegimeConfirmed,true);
+});
+
+test('closed-candle trigger no longer reads legacy forecast journal status',()=>{
+  assert.equal(buildDebateHardGates({...base,entry:{triggerConfirmed:true,currentPrice:100,zoneLow:99,zoneHigh:101}}).closedCandleTrigger,true);
 });
