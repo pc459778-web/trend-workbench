@@ -439,32 +439,32 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
 
     // 兼容升级前已存在的同一信号拒绝记录。
-  const legacy = payload.id
-    ? db.prepare(`
-        SELECT * FROM rejected_signals
-        WHERE signal_id = ? AND idempotency_key LIKE 'legacy:%'
-        ORDER BY rejected_at DESC LIMIT 1
-      `).get(signalId)
-    : null;
+    const legacy = payload.id
+      ? db.prepare(`
+          SELECT * FROM rejected_signals
+          WHERE signal_id = ? AND idempotency_key LIKE 'legacy:%'
+          ORDER BY rejected_at DESC LIMIT 1
+        `).get(signalId)
+      : null;
 
-  if (legacy) {
-    // Validate before changing the legacy key so a conflicting retry cannot
-    // mutate or strand the original historical audit.
-    returnIfLegacyCompatible(legacy);
-    db.prepare(`
-      UPDATE rejected_signals
-      SET idempotency_key = ?
-      WHERE rejection_id = ?
-    `).run(idempotencyKey, legacy.rejection_id);
+    if (legacy) {
+      // Validate before changing the legacy key so a conflicting retry cannot
+      // mutate or strand the original historical audit.
+      returnIfLegacyCompatible(legacy);
+      db.prepare(`
+        UPDATE rejected_signals
+        SET idempotency_key = ?
+        WHERE rejection_id = ?
+      `).run(idempotencyKey, legacy.rejection_id);
 
-    existing = db.prepare(`
-      SELECT * FROM rejected_signals WHERE idempotency_key = ?
-    `).get(idempotencyKey);
+      existing = db.prepare(`
+        SELECT * FROM rejected_signals WHERE idempotency_key = ?
+      `).get(idempotencyKey);
 
-    if (existing) return decodeRejection(existing);
-  }
+      if (existing) return decodeRejection(existing);
+    }
 
-  const row = {
+    const row = {
     rejection_id: randomUUID(),
     signal_id: signalId,
     idempotency_key: idempotencyKey,
