@@ -62,5 +62,6 @@ jobs:
           test -s "$BUILD_DIR/short-term-signal-ledger.mjs"
           test -s "$BUILD_DIR/short-term-signal-candle-evaluator.mjs"
           test -s "$BUILD_DIR/short-term-signal-tracker.mjs"
+          test -s "$BUILD_DIR/market-regime.mjs"
           test -s "$BUILD_DIR/public/app.js"
           test -s "$BUILD_DIR/public/index.html"
