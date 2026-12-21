@@ -436,6 +436,19 @@ test('migrates legacy rejection audits without losing records', async () => {
     assert.equal(retried.rejection_id, 'legacy-rejection-001');
     assert.equal(ledger.listRejections().length, 1);
     assert.equal(ledger.rejectionStats().total, 1);
+
+    // Legacy records retain their original reason, but a reused ID with a
+    // different known identity must never inherit that historical audit.
+    assert.throws(
+      () => ledger.recordRejection({
+        signal: { ...candidate, symbol: 'ETHUSDT' },
+        httpStatus: 422,
+        reason: '新请求重复提交',
+      }),
+      error => error.code === 'REJECTION_ID_CONFLICT'
+    );
+    assert.equal(ledger.listRejections().length, 1);
+    assert.equal(ledger.listRejections()[0].payload.symbol, 'BTCUSDT');
   } finally {
     if (legacyDb) legacyDb.close();
     if (ledger) ledger.close();
