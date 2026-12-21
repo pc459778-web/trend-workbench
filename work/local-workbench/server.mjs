@@ -184,7 +184,9 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&['/api/ai-consensus','/api/okx-trade-prewarm','/api/short-term-signals','/api/short-term-signal-rejections'].includes(urlPath(req))))return json(res,405,{error:'Method not allowed'});
+  const requestPath=urlPath(req);
+  const signalLifecyclePost=req.method==='POST'&&/^\/api\/short-term-signals\/[^/]+\/(entry|settlement|ambiguous|unentered)$/.test(requestPath);
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!(req.method==='POST'&&(signalLifecyclePost||['/api/ai-consensus','/api/okx-trade-prewarm','/api/short-term-signals','/api/short-term-signal-rejections'].includes(requestPath))))return json(res,405,{error:'Method not allowed'});
   try{
     const url=new URL(req.url||'/',origin);
     if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:false});
@@ -402,6 +404,36 @@ const server=http.createServer(async(req,res)=>{
       return json(res,200,{asOf:Date.now(),signals,stats});
     }
 
+    const lifecycleMatch=url.pathname.match(/^\/api\/short-term-signals\/([^/]+)\/(entry|settlement|ambiguous|unentered)$/);
+    if(lifecycleMatch&&req.method==='POST'){
+      if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))
+        throw new MarketError('请求必须使用 application/json。',415);
+      const id=decodeURIComponent(lifecycleMatch[1]);
+      if(!id||id.length>240)throw new MarketError('信号 ID 无效。',400);
+      const body=await readJsonBody(req,8192);
+      const action=lifecycleMatch[2];
+      let record;
+      if(action==='entry'){
+        if(!Number.isFinite(body.price)||body.price<=0)
+          throw new MarketError('模拟入场价格必须是有效正数。',400);
+        record=signalLedger.confirmEntry(id,{price:body.price,at:Date.now()});
+      }else if(action==='settlement'){
+        if(!['won','lost'].includes(body.result)||!Number.isFinite(body.price)||body.price<=0)
+          throw new MarketError('结算结果或模拟退出价格无效。',400);
+        if(body.reason!==undefined&&(typeof body.reason!=='string'||body.reason.length>1000))
+          throw new MarketError('结算原因最多 1000 个字符。',400);
+        record=signalLedger.settle(id,{result:body.result,price:body.price,at:Date.now(),reason:body.reason||''});
+      }else if(action==='ambiguous'){
+        if(body.reason!==undefined&&(typeof body.reason!=='string'||body.reason.length>1000))
+          throw new MarketError('原因最多 1000 个字符。',400);
+        record=signalLedger.markAmbiguous(id,{at:Date.now(),reason:body.reason||'行情结果无法可靠判定。'});
+      }else{
+        if(!['expired','untriggered','data_gap','ambiguous'].includes(body.status))
+          throw new MarketError('未入场结束状态无效。',400);
+        record=signalLedger.markUnentered(id,body.status);
+      }
+      return json(res,200,{saved:true,simulationOnly:true,record,stats:signalLedger.stats()});
+    }
     if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='POST'){
       if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json'))
         throw new MarketError('请求必须使用 application/json。',415);
