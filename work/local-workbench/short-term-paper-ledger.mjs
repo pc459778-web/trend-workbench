@@ -66,6 +66,7 @@ export function createShortTermPaperLedger({
         mark_price REAL,
         mark_time INTEGER,
         unrealized_pnl REAL,
+        daily_mark_pnl REAL NOT NULL DEFAULT 0,
         exit_price REAL,
         exit_fee REAL,
         realized_pnl REAL,
@@ -89,6 +90,7 @@ export function createShortTermPaperLedger({
     if(!positionColumns.has('mark_price'))db.exec('ALTER TABLE paper_positions ADD COLUMN mark_price REAL');
     if(!positionColumns.has('mark_time'))db.exec('ALTER TABLE paper_positions ADD COLUMN mark_time INTEGER');
     if(!positionColumns.has('unrealized_pnl'))db.exec('ALTER TABLE paper_positions ADD COLUMN unrealized_pnl REAL');
+    if(!positionColumns.has('daily_mark_pnl'))db.exec('ALTER TABLE paper_positions ADD COLUMN daily_mark_pnl REAL NOT NULL DEFAULT 0');
     const existing = db.prepare('SELECT id FROM paper_account WHERE id=1').get();
     if (!existing) {
       const stamp = now(), day = new Date(stamp).toISOString().slice(0,10);
@@ -106,6 +108,7 @@ export function createShortTermPaperLedger({
     const day = new Date(at).toISOString().slice(0,10);
     if (row.daily_date !== day) {
       const openUnrealized=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      conn.prepare("UPDATE paper_positions SET daily_mark_pnl=COALESCE(unrealized_pnl,0) WHERE status IN ('open','review')").run();
       conn.prepare(`UPDATE paper_account SET daily_start_equity=equity+?,daily_realized_pnl=0,daily_date=?,updated_at=? WHERE id=1`)
         .run(openUnrealized,day,at);
       row = conn.prepare('SELECT * FROM paper_account WHERE id=1').get();
@@ -142,7 +145,7 @@ export function createShortTermPaperLedger({
       const account=accountRow(now());
       const openRisk=conn.prepare("SELECT COALESCE(SUM(risk_amount),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const openPositions=conn.prepare("SELECT COUNT(*) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
-      const unrealizedPnlToday=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      const unrealizedPnlToday=conn.prepare("SELECT COALESCE(SUM(COALESCE(unrealized_pnl,0)-COALESCE(daily_mark_pnl,0)),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const risk=evaluatePaperRisk({
         equity:account.equity,peakEquity:account.peak_equity,dailyStartEquity:account.daily_start_equity,
         realizedPnlToday:account.daily_realized_pnl,unrealizedPnlToday,openRiskUsd:openRisk,openPositions,
@@ -188,19 +191,20 @@ export function createShortTermPaperLedger({
     const conn=connection();
     conn.exec('BEGIN IMMEDIATE');
     try {
+      const account=accountRow(now());
       const row=conn.prepare("SELECT * FROM paper_positions WHERE signal_id=? AND status IN ('open','review')").get(signalId);
       if(!row){conn.exec('COMMIT');return null;}
       if(at<row.opened_at)throw new TypeError('模拟平仓时间不能早于入场时间。');
-      const settings=JSON.parse(accountRow(now()).settings_json);
+      const settings=JSON.parse(account.settings_json);
       const slip=settings.slippageBps/10_000;
       const exitPrice=row.side==='long'?price*(1-slip):price*(1+slip);
       const exitFee=row.quantity*exitPrice*settings.feeBps/10_000;
       const gross=row.side==='long'?(exitPrice-row.entry_price)*row.quantity:(row.entry_price-exitPrice)*row.quantity;
       const realizedPnl=gross-row.entry_fee-exitFee;
-      const account=accountRow(now());
       const equity=account.equity+realizedPnl;
+      const dailyContribution=realizedPnl-(row.daily_mark_pnl??0);
       conn.prepare(`UPDATE paper_account SET equity=?,daily_realized_pnl=daily_realized_pnl+?,updated_at=? WHERE id=1`)
-        .run(equity,realizedPnl,now());
+        .run(equity,dailyContribution,now());
       conn.prepare(`UPDATE paper_positions SET status='closed',signal_result=?,exit_price=?,exit_fee=?,realized_pnl=?,unrealized_pnl=0,
         closed_at=?,reason=?,evidence_json=?,updated_at=? WHERE signal_id=?`).run(
           result,exitPrice,exitFee,realizedPnl,at,String(reason),JSON.stringify(evidence??{}),now(),signalId);
@@ -277,7 +281,7 @@ export function createShortTermPaperLedger({
       initialEquity:account.initial_equity,realizedEquity:account.equity,unrealizedPnl,equity,peakEquity:account.peak_equity,
       dailyStartEquity:account.daily_start_equity,dailyRealizedPnl:account.daily_realized_pnl,dailyDate:account.daily_date,
       openRiskUsd,openPositions:open.length,
-      dailyLossPct:Math.max(0,-(account.daily_realized_pnl+unrealizedPnl))/account.daily_start_equity*100,
+      dailyLossPct:Math.max(0,-(account.daily_realized_pnl+open.reduce((sum,p)=>sum+(p.unrealized_pnl??0)-(p.daily_mark_pnl??0),0)))/account.daily_start_equity*100,
       drawdownPct:Math.max(0,account.peak_equity-equity)/account.peak_equity*100,
       trades:row.trades??0,closed:row.closed??0,profitable:row.profitable??0,unprofitable:row.unprofitable??0,
       realizedPnl:row.realized??0,open,
