@@ -53,6 +53,13 @@ test('marks entry candle ambiguous when it also touches either exit level', () =
 test('settles only from a candle strictly after the recorded entry candle', () => {
   const entered = signal({ status: 'entered', entry_at: 600_000 });
   assert.equal(evaluateSignalCandle(entered, candle({ time: 300_000, high: 111 })).action, 'no_change');
+  assert.equal(
+    evaluateSignalCandle(
+      signal({ status: 'entered', entry_at: 301_000 }),
+      candle({ time: 300_000, high: 111 }),
+    ).action,
+    'no_change',
+  );
   assert.equal(evaluateSignalCandle(entered, candle({ time: 600_000, high: 111 })).action, 'won');
   assert.equal(evaluateSignalCandle(entered, candle({ time: 600_000, low: 94 })).action, 'lost');
 });
