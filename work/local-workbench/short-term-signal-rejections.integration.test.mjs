@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
+import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +20,7 @@ async function startServer(cacheDir) {
       ...process.env,
       TREND_WORKBENCH_TEST_MODE: '1',
       XDG_CACHE_HOME: cacheDir,
+      XDG_STATE_HOME: cacheDir,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -279,6 +281,40 @@ test('published signal lifecycle endpoints enforce and persist simulation transi
     assert.equal(listedBody.signals[0].exit_price, 110);
     assert.equal(listedBody.stats.wins, 1);
     assert.equal(listedBody.stats.losses, 0);
+  } finally {
+    if (running) await stopServer(running.child);
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
+
+test('SIGTERM creates a verified backup inside the isolated test state directory', async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'signal-shutdown-backup-'));
+  await mkdir(join(cacheDir, 'TrendWorkbench'), { recursive: true });
+  let running;
+
+  try {
+    running = await startServer(cacheDir);
+    const health = await fetch(`${running.origin}/health`);
+    assert.equal(health.status, 200);
+
+    await stopServer(running.child);
+    running = null;
+
+    const backupDirectory = join(cacheDir, 'TrendWorkbench', 'backups');
+    const backups = (await readdir(backupDirectory)).filter(name => name.endsWith('.sqlite'));
+    assert.equal(backups.length, 1, 'graceful shutdown should create exactly one backup');
+
+    const verifier = createShortTermSignalLedger({
+      filename: join(cacheDir, 'TrendWorkbench', 'short-term-signals-v1.sqlite'),
+    });
+    try {
+      const verified = verifier.verifyBackup(join(backupDirectory, backups[0]));
+      assert.equal(verified.integrity, 'ok');
+      assert.deepEqual(verified.counts, { signals: 0, rejections: 0 });
+    } finally {
+      verifier.close();
+    }
   } finally {
     if (running) await stopServer(running.child);
     await rm(cacheDir, { recursive: true, force: true });
