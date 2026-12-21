@@ -8,7 +8,7 @@ import type {ShortTermEnergyResult} from '../lib/short-term-energy.ts';
 function bars(count=80,trend=1):Candle[]{
   return Array.from({length:count},(_,i)=>{
     const close=100+i*trend*0.25;
-    return {time:1_800_000_000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>count-6?180:100,closed:true};
+    return {time:1_700_000_000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>count-6?180:100,closed:true};
   });
 }
 test('market regime gate permits only a confirmed trend in the candidate direction',()=>{
@@ -16,11 +16,11 @@ test('market regime gate permits only a confirmed trend in the candidate directi
   assert.equal(trend.state,'trend');
   assert.equal(marketRegimeAllowsSide(trend,'long'),true);
   assert.equal(marketRegimeAllowsSide(trend,'short'),false);
-  const rangeBars=Array.from({length:100},(_,i)=>({time:1_800_000_000+i*300,open:100,high:100.2,low:99.8,close:100+(i%2)*0.01,volume:100,closed:true}));
+  const rangeBars=Array.from({length:100},(_,i)=>({time:1_700_000_000+i*300,open:100,high:100.2,low:99.8,close:100+(i%2)*0.01,volume:100,closed:true}));
   const range=evaluateMarketRegime(rangeBars);
   assert.equal(range.state,'range');
   assert.equal(marketRegimeAllowsSide(range,'long'),false);
-  const volatileBars=Array.from({length:100},(_,i)=>({time:1_800_000_000+i*300,open:100,high:103,low:97,close:100,volume:100,closed:true}));
+  const volatileBars=Array.from({length:100},(_,i)=>({time:1_700_000_000+i*300,open:100,high:103,low:97,close:100,volume:100,closed:true}));
   const volatile=evaluateMarketRegime(volatileBars);
   assert.equal(volatile.state,'volatile');
   assert.equal(marketRegimeAllowsSide(volatile,'long'),false);
@@ -67,7 +67,7 @@ test('uses confirmed higher-timeframe resistance when local resistance is unavai
     let high=126,low=124;
     if([10,20,30,40].includes(i))low=120;
     if([15,25,35,45].includes(i))high=130;
-    return {time:1_800_000_000+i*3600,open:125,high,low,close:125,volume:100,closed:true};
+    return {time:1_700_000_000+i*3600,open:125,high,low,close:125,volume:100,closed:true};
   });
   const result=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[{interval:'1h',candles:higher}]});
   const signal=result.find(x=>x.family==='momentum-burst'&&x.side==='long');
@@ -135,10 +135,10 @@ test('adds aligned OI as a participation dimension and exposes funding context',
 
 test('candidate triage ranks fresh, covered watch observations first without calling the score a probability',()=>{
   const base=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]}).find(x=>x.status==='watch')!;
-  const fresh={...base,id:'fresh',symbol:'BTCUSDT',asOf:1_800_000_000,score:70,coveragePct:80};
+  const fresh={...base,id:'fresh',symbol:'BTCUSDT',asOf:1_700_000_000,score:70,coveragePct:80};
   const strongerButStale={...base,id:'stale',symbol:'ETHUSDT',asOf:1_799_998_000,score:99,coveragePct:100};
-  const filtered={...base,id:'filtered',symbol:'SOLUSDT',status:'filtered' as const,score:95,asOf:1_800_000_000};
-  const ranked=rankShortTermCandidates([strongerButStale,filtered,fresh],1_800_000_000_000);
+  const filtered={...base,id:'filtered',symbol:'SOLUSDT',status:'filtered' as const,score:95,asOf:1_700_000_000};
+  const ranked=rankShortTermCandidates([strongerButStale,filtered,fresh],1_700_000_000_000);
   assert.equal(ranked[0].id,'fresh');
   assert.equal(ranked[0].freshness,'fresh');
   assert.equal(ranked.find(item=>item.id==='stale')?.freshness,'stale');
