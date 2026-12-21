@@ -65,36 +65,20 @@ test('empty watchlist creates neither a timer nor a request',()=>{
   monitor.start();assert.equal(calls,0);assert.equal(schedule.tasks.size,0);monitor.stop();
 });
 
-test('watch price, MACD, confluence and forecast share the provider snapshot cutoff',async()=>{
+test('watch snapshot and displayed price share the provider availability cutoff',async()=>{
   const schedule=clock(),states:WatchRow[]=[],snapshots:WatchSnapshot[]=[];
   const feed=await response('T0USDT').json() as MarketData;
   const last=feed.candles.at(-1)!;
-  // Captured halfway through a minute. A finalized bar that closes later,
-  // and a quote from a minute that has not begun, are both unavailable.
+  // Captured halfway through a minute. A later finalized bar and a quote
+  // from a minute that has not begun are both unavailable.
   last.closed=true;
   feed.candles.push({...last,time:last.time+60,close:999,high:1000,closed:false});
   const monitor=createWatchMonitor({watchlist:[instrument(0)],interval:'1m',now:()=>now+300000,...schedule,onStatus:r=>states.push(r),onSnapshot:s=>snapshots.push(s),fetcher:async()=>new Response(JSON.stringify(feed))});
   monitor.start();await flush();monitor.stop();
   assert.equal(snapshots.length,1);
-  const {data,analysis,forecast}=snapshots[0],eligible=feed.candles.at(-3)!;
+  const {data}=snapshots[0],eligible=feed.candles.at(-3)!;
   assert.equal(data.candles.at(-1)?.time,eligible.time);
-  assert.equal(analysis.macd.at(-1)?.time,eligible.time);
-  assert.equal(forecast.asOf,now/1000);assert.equal(forecast.referencePrice,eligible.close);
-  assert.equal(analysis.confluence?.asOf,forecast.structureAsOf);
   assert.equal(states.at(-1)?.price,eligible.close);
-});
-test('complete 800-bar watch history supplies real same-source higher evidence without an extra fetch or old plan simulation',async()=>{
-  const schedule=clock(),snapshots:WatchSnapshot[]=[];let calls=0;
-  const monitor=createWatchMonitor({watchlist:[instrument(0)],interval:'1m',now:()=>now,...schedule,onSnapshot:s=>snapshots.push(s),fetcher:async()=>{
-    calls++;const data=await response('T0USDT').json() as MarketData;
-    data.adjustment='原始成交价格，不复权';
-    data.candles=Array.from({length:800},(_,i)=>({time:(now-30000-(799-i)*60000)/1000,open:100+i,high:102+i,low:99+i,close:101+i,volume:100,closed:i<799}));
-    return new Response(JSON.stringify(data));
-  }});
-  monitor.start();await flush();monitor.stop();
-  assert.equal(calls,1);assert.equal(snapshots.length,1);
-  assert.equal(snapshots[0].analysis.confluence?.higher.interval,'5m');
-  assert.equal(snapshots[0].analysis.confluence?.higher.status,'ready');
-  assert.ok((snapshots[0].analysis.confluence?.higher.bars??0)>=35);
-  assert.deepEqual(snapshots[0].analysis.tradePlans,[]);
+  assert.equal('analysis' in snapshots[0],false);
+  assert.equal('forecast' in snapshots[0],false);
 });
