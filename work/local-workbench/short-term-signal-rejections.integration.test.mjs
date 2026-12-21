@@ -206,3 +206,81 @@ test('HTTP rejection audit survives retries and server restarts', async () => {
     await rm(cacheDir, { recursive: true, force: true });
   }
 });
+
+
+test('published signal lifecycle endpoints enforce and persist simulation transitions', async () => {
+  const cacheDir = await mkdtemp(join(tmpdir(), 'signal-lifecycle-http-'));
+  await mkdir(join(cacheDir, 'TrendWorkbench'), { recursive: true });
+  let running;
+  const asOf = Math.floor(Date.now() / 1000);
+  const signal = {
+    id: ['BTCUSDT', '5m', 'momentum-burst', asOf, 'long'].join(':'),
+    symbol: 'BTCUSDT',
+    interval: '5m',
+    side: 'long',
+    family: 'momentum-burst',
+    score: 84,
+    coveragePct: 92,
+    triggerPrice: 100,
+    invalidationPrice: 95,
+    targetPrice: 110,
+    riskReward: 2,
+    asOf,
+    reasons: ['Lifecycle integration test'],
+    warnings: [],
+    status: 'watch',
+    entryStatus: 'waiting',
+  };
+
+  try {
+    running = await startServer(cacheDir);
+    const published = await fetch(`${running.origin}/api/short-term-signals`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ signals: [signal] }),
+    });
+    assert.equal(published.status, 200);
+    const publishedBody = await published.json();
+    assert.equal(publishedBody.inserted, 1);
+    assert.equal(publishedBody.signals[0].status, 'waiting_entry');
+
+    const entry = await fetch(
+      `${running.origin}/api/short-term-signals/${encodeURIComponent(signal.id)}/entry`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ price: 100 }),
+      }
+    );
+    assert.equal(entry.status, 200);
+    const entryBody = await entry.json();
+    assert.equal(entryBody.simulationOnly, true);
+    assert.equal(entryBody.record.status, 'entered');
+
+    await new Promise(resolve => setTimeout(resolve, 5));
+    const settlement = await fetch(
+      `${running.origin}/api/short-term-signals/${encodeURIComponent(signal.id)}/settlement`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ result: 'won', price: 110, reason: 'integration target' }),
+      }
+    );
+    assert.equal(settlement.status, 200);
+    const settlementBody = await settlement.json();
+    assert.equal(settlementBody.record.status, 'won');
+    assert.equal(settlementBody.stats.winRateSampleSize, 1);
+    assert.equal(settlementBody.stats.winRatePct, 100);
+
+    const listed = await fetch(`${running.origin}/api/short-term-signals?limit=10`);
+    assert.equal(listed.status, 200);
+    const listedBody = await listed.json();
+    assert.equal(listedBody.signals.length, 1);
+    assert.equal(listedBody.signals[0].exit_price, 110);
+    assert.equal(listedBody.stats.wins, 1);
+    assert.equal(listedBody.stats.losses, 0);
+  } finally {
+    if (running) await stopServer(running.child);
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
