@@ -133,6 +133,7 @@ test('paper portfolio opens and settles in sync with confirmed signal lifecycle'
   const paperLedger={
     openFromSignal(record){paperCalls.push({action:'open',id:record.id,entry:record.entry_price});return {allowed:true,inserted:true};},
     closeFromSignal(id,input){paperCalls.push({action:'close',id,input});return {id,status:'closed'};},
+    markPrice(id,input){paperCalls.push({action:'mark',id,input});return null;},
     markReview(id,input){paperCalls.push({action:'review',id,input});return null;},
   };
   const result=await trackPublishedSignals({
@@ -154,6 +155,7 @@ test('paper risk rejection is audited without suppressing signal outcome trackin
   const paperLedger={
     openFromSignal(){return {allowed:false,inserted:true,reasons:['paper risk cap']};},
     closeFromSignal(){return null;},
+    markPrice(){return null;},
     markReview(){return null;},
   };
   const result=await trackPublishedSignals({
@@ -177,6 +179,7 @@ test('reconciles a paper position after a signal settled before a process restar
   const paperLedger={
     openFromSignal(record){paperCalls.push({action:'open',record});return {allowed:true,inserted:true};},
     closeFromSignal(id,input){paperCalls.push({action:'close',id,input});return {id,status:'closed'};},
+    markPrice(){return null;},
     markReview(){return null;},
   };
   const result=await trackPublishedSignals({
