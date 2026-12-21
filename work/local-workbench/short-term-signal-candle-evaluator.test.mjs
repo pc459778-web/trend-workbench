@@ -26,7 +26,7 @@ const candle = (patch = {}) => ({
 });
 
 test('does not enter before trigger or on an unfinished candle', () => {
-  assert.equal(evaluateSignalCandle(signal(), candle({ high: 99.9 })).action, 'no_change');
+  assert.equal(evaluateSignalCandle(signal(), candle({ open: 99, high: 99.9, low: 98, close: 99.5 })).action, 'no_change');
   assert.throws(() => evaluateSignalCandle(signal(), candle({ closed: false })), /已收盘/);
 });
 
