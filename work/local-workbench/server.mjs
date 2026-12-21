@@ -323,7 +323,7 @@ const server=http.createServer(async(req,res)=>{
         debate.result.approved&&riskGate.status==='PASS'?'AGREED':'CONFLICT';
       const confidence=debate.independent.length?Math.round(debate.independent.reduce((sum,item)=>sum+item.confidence,0)/debate.independent.length*100):0;
       const agreement=debate.independent.length&&debate.result.consensus==='aligned'?100:0;
-      const opinions=debate.independent.map(item=>({agentId:item.modelId,role:item.role,direction:item.side==='long'?'LONG':item.side==='short'?'SHORT':'NEUTRAL',confidence:Math.round(item.confidence*100),reasons:[item.thesis],risks:item.risks,invalidation:[]}));
+      const opinions=debate.independent.map(item=>({agentId:item.modelId,providerModelId:item.providerModelId,role:item.role,direction:item.side==='long'?'LONG':item.side==='short'?'SHORT':'NEUTRAL',confidence:Math.round(item.confidence*100),reasons:[item.thesis],risks:item.risks,invalidation:[]}));
       const summary=debate.result.approved&&riskGate.status==='PASS'?'多模型辩论通过且独立风险规则通过。':
         [...debate.result.blockedBy,...(riskGate.status==='PASS'?[]:riskGate.reasons)].join('；')||'模型辩论未达到可执行门槛，保持观望。';
       return json(res,200,{status,direction,confidence,agreement,opinions,summary,errors:debate.errors.map(message=>({agentId:'debate',message})),
