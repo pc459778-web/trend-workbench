@@ -9,7 +9,8 @@ export interface DebateGateInput {
   energy: { status: string; score: number; coveragePct: number; oiAligned: boolean }|null;
   higherTimeframes: Array<{ interval:string; direction:'up'|'down'|'mixed'|null; fresh:boolean }>;
   candidate: { side:'long'|'short'; riskReward:number; status:string; invalidated?:boolean }|null;
-  entry: { triggerConfirmed:boolean; forecastStatus:string; currentPrice:number; zoneLow:number; zoneHigh:number }|null;
+  marketRegime: { status:'ready'|'insufficient'; state:'trend'|'range'|'transition'|'volatile'; direction:'long'|'short'|'neutral' };
+  entry: { triggerConfirmed:boolean; currentPrice:number; zoneLow:number; zoneHigh:number }|null;
 }
 
 /**
@@ -29,7 +30,8 @@ export function buildDebateHardGates(input: DebateGateInput): DebateHardGates {
     && Number.isFinite(entry.zoneLow) && Number.isFinite(entry.zoneHigh)
     && entry.zoneLow > 0 && entry.zoneLow <= entry.zoneHigh
     && entry.currentPrice >= entry.zoneLow && entry.currentPrice <= entry.zoneHigh);
-  const closedCandleTrigger = Boolean(entry?.triggerConfirmed === true && entry.forecastStatus === 'condition-met');
+  // The server must never depend on a browser-local legacy forecast journal.
+  const closedCandleTrigger = Boolean(entry?.triggerConfirmed === true);
   const higher = input.higherTimeframes;
   const candidate = input.candidate;
   const higherTimeframesAligned = Boolean(candidate && higher.length >= 2
@@ -40,5 +42,7 @@ export function buildDebateHardGates(input: DebateGateInput): DebateHardGates {
     && input.energy.oiAligned === true);
   const riskRewardAtLeastMinimum = Boolean(candidate && Number.isFinite(candidate.riskReward) && candidate.riskReward >= 1.5);
   const noInvalidation = Boolean(candidate && candidate.status !== 'filtered' && candidate.invalidated !== true);
-  return {dataFresh,dataComplete,closedCandleTrigger,priceInsideEntryZone,higherTimeframesAligned,energyConfirmed,riskRewardAtLeastMinimum,noInvalidation};
+  const marketRegimeConfirmed = Boolean(candidate && input.marketRegime.status === 'ready'
+    && input.marketRegime.state === 'trend' && input.marketRegime.direction === candidate.side);
+  return {dataFresh,dataComplete,closedCandleTrigger,priceInsideEntryZone,higherTimeframesAligned,energyConfirmed,riskRewardAtLeastMinimum,noInvalidation,marketRegimeConfirmed};
 }
