@@ -43,13 +43,13 @@ export function evaluatePaperRisk(input, overrides = {}) {
   if (!input || typeof input !== 'object') throw new TypeError('模拟风控输入必须是对象。');
   const {
     equity, peakEquity = equity, dailyStartEquity = equity,
-    realizedPnlToday = 0, openRiskUsd = 0, openPositions = 0,
+    realizedPnlToday = 0, unrealizedPnlToday = 0, openRiskUsd = 0, openPositions = 0,
     side, entryPrice, stopPrice,
   } = input;
   if (!positive(equity) || !positive(peakEquity) || !positive(dailyStartEquity)) {
     throw new TypeError('模拟账户权益、峰值权益和当日初始权益必须为正数。');
   }
-  if (!Number.isFinite(realizedPnlToday) || !finiteNonNegative(openRiskUsd) ||
+  if (!Number.isFinite(realizedPnlToday) || !Number.isFinite(unrealizedPnlToday) || !finiteNonNegative(openRiskUsd) ||
       !Number.isSafeInteger(openPositions) || openPositions < 0) {
     throw new TypeError('模拟账户当日盈亏、未平仓风险或持仓数无效。');
   }
@@ -75,7 +75,7 @@ export function evaluatePaperRisk(input, overrides = {}) {
   const totalRiskUsd = stopRiskUsd + estimatedRoundTripCostsUsd;
   const maxOpenRiskUsd = equity * settings.maxOpenRiskPct / 100;
   const projectedOpenRiskUsd = openRiskUsd + totalRiskUsd;
-  const dailyLossPct = Math.max(0, -realizedPnlToday) / dailyStartEquity * 100;
+  const dailyLossPct = Math.max(0, -(realizedPnlToday + unrealizedPnlToday)) / dailyStartEquity * 100;
   const drawdownPct = Math.max(0, peakEquity - equity) / peakEquity * 100;
 
   const reasons = [];
