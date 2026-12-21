@@ -693,7 +693,11 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
   }
 
-  return {\n    publish, get, confirmEntry, settle, markAmbiguous, markUnentered, list, stats,\n    recordRejection, listRejections, rejectionStats,\n    backup, verifyBackup, restoreBackup,\n    close() {
+  return {
+    publish, get, confirmEntry, settle, markAmbiguous, markUnentered, list, stats,
+    recordRejection, listRejections, rejectionStats,
+    backup, verifyBackup, restoreBackup,
+    close() {
       if (closed) return;
       closed = true;
       db?.close();
