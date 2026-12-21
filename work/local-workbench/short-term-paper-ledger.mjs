@@ -188,7 +188,7 @@ export function createShortTermPaperLedger({
 
   function closeFromSignal(signalId,{price,at,result,reason='',evidence={}}={}) {
     if(typeof signalId!=='string'||!signalId||!positive(price)||!Number.isSafeInteger(at)||at<=0||
-      !['won','lost'].includes(result)) throw new TypeError('模拟平仓参数无效。');
+      !['won','lost','manual'].includes(result)) throw new TypeError('模拟平仓参数无效。');
     const conn=connection();
     conn.exec('BEGIN IMMEDIATE');
     try {
@@ -264,6 +264,18 @@ export function createShortTermPaperLedger({
     return decodePosition(conn.prepare('SELECT * FROM paper_positions WHERE signal_id=?').get(signalId));
   }
 
+  function resolveReview(signalId,{price,at=now(),reason,confirmed}={}) {
+    if(confirmed!==true)throw new TypeError('人工模拟平仓必须由用户明确确认。');
+    if(typeof reason!=='string'||reason.trim().length<2||reason.length>500)
+      throw new TypeError('人工模拟平仓需要填写有效原因。');
+    const row=connection().prepare("SELECT * FROM paper_positions WHERE signal_id=? AND status='review'").get(signalId);
+    if(!row)return null;
+    return closeFromSignal(signalId,{
+      price,at,result:'manual',reason:reason.trim(),
+      evidence:{manualResolution:true,previousStatus:'review',markPrice:row.mark_price,markTime:row.mark_time},
+    });
+  }
+
   function summary(at=now()) {
     const account=accountRow(at);
     const conn=connection();
@@ -331,7 +343,7 @@ export function createShortTermPaperLedger({
   }
 
   return {
-    openFromSignal,closeFromSignal,markPrice,markReview,summary,list,events,backup,
+    openFromSignal,closeFromSignal,markPrice,markReview,resolveReview,summary,list,events,backup,
     close(){if(closed)return;closed=true;db?.close();db=undefined;},
   };
 }
