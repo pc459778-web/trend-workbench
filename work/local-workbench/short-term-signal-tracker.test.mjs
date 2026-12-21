@@ -10,7 +10,7 @@ function fixture(overrides = {}) {
     side: 'long',
     family: 'momentum-burst',
     status: 'waiting_entry',
-    generated_at: 301_000,
+    generated_at: 300_000,
     entry_at: null,
     trigger_price: 100,
     invalidation_price: 95,
