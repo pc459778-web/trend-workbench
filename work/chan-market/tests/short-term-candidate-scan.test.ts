@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scanShortTermCandidates,rankShortTermCandidates} from '../lib/short-term-candidate-scan.ts';
+import {scanShortTermCandidates,rankShortTermCandidates,marketRegimeAllowsSide} from '../lib/short-term-candidate-scan.ts';
+import {evaluateMarketRegime} from '../lib/market-regime.ts';
 import type {Candle} from '../lib/market-types.ts';
 import type {ShortTermEnergyResult} from '../lib/short-term-energy.ts';
 
@@ -10,6 +11,22 @@ function bars(count=80,trend=1):Candle[]{
     return {time:1_800_000_000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>count-6?180:100,closed:true};
   });
 }
+test('market regime gate permits only a confirmed trend in the candidate direction',()=>{
+  const trend=evaluateMarketRegime(bars(80,1));
+  assert.equal(trend.state,'trend');
+  assert.equal(marketRegimeAllowsSide(trend,'long'),true);
+  assert.equal(marketRegimeAllowsSide(trend,'short'),false);
+  const rangeBars=Array.from({length:100},(_,i)=>({time:1_800_000_000+i*300,open:100,high:100.2,low:99.8,close:100+(i%2)*0.01,volume:100,closed:true}));
+  const range=evaluateMarketRegime(rangeBars);
+  assert.equal(range.state,'range');
+  assert.equal(marketRegimeAllowsSide(range,'long'),false);
+  const volatileBars=Array.from({length:100},(_,i)=>({time:1_800_000_000+i*300,open:100,high:103,low:97,close:100,volume:100,closed:true}));
+  const volatile=evaluateMarketRegime(volatileBars);
+  assert.equal(volatile.state,'volatile');
+  assert.equal(marketRegimeAllowsSide(volatile,'long'),false);
+  assert.equal(marketRegimeAllowsSide(evaluateMarketRegime(bars(27)),'long'),false);
+});
+
 test('returns no candidate when the closed-bar sample is insufficient',()=>{
   assert.deepEqual(scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(29),higher:[]}),[]);
 });
@@ -39,6 +56,8 @@ test('discovers an upward momentum candidate with explicit reduced coverage when
   assert.ok(signal.warnings.some(x=>x.includes('主动买卖流')));
   assert.equal(signal.status,'watch');
   assert.equal(signal.entryStatus,'observe');
+  assert.equal(signal.marketRegime.state,'trend');
+  assert.equal(signal.marketRegime.direction,'long');
   assert.ok(signal.warnings.some(x=>x.includes('技术指标评分已纳入')));
   assert.ok(signal.warnings.some(x=>x.includes('未识别到当前及高周期上方多次确认的压力区域')));
 });
