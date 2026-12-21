@@ -139,7 +139,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
     interval:item.interval,direction:emaDirection(item.data.candles),
     fresh:Number.isFinite(Date.parse(item.data.asOf))&&Date.now()-Date.parse(item.data.asOf)<=({ '1h':7200000,'4h':28800000 }[item.interval]??0),
   }));
-  const entry=null; // Forecast journal is browser-local; never fabricate an entry confirmation on the server.
+  const entry=null; // No independent server-side entry-trigger confirmation source is wired yet; fail closed.
   return buildDebateHardGates({
     asOf:evidence.asOf,interval:marketData.interval,closedCandleCount:closed.length,
     latestClosedCandleTime:closed.length?closed.at(-1).time*1000:null,
@@ -278,6 +278,7 @@ const server=http.createServer(async(req,res)=>{
       }
       const strategy=buildStrategyContext(marketData,perpetual,higher);
       evidence.technicalEvidence.push(
+        `市场状态：版本=${strategy.marketRegime.version}；状态=${strategy.marketRegime.state}；方向=${strategy.marketRegime.direction}；ADX=${strategy.marketRegime.adx ?? '不可用'}；ATR%=${strategy.marketRegime.atrPct ?? '不可用'}；波动分位=${strategy.marketRegime.volatilityPercentile ?? '样本不足'}；有效K线=${strategy.marketRegime.samples}；状态=${strategy.marketRegime.status}`,
         `能量总览：状态=${strategy.energy.status}；方向=${strategy.energy.direction}；一致性评分=${strategy.energy.score ?? '不可用'}；评分含义=证据方向一致性，不是胜率；覆盖率=${strategy.energy.coveragePct}%`,
         `价格能量：价格变化=${strategy.energy.priceChangePct ?? '不可用'}%；`,
         `成交量能量：相对成交量=${strategy.energy.relativeVolume ?? '不可用'}；不可用不代表中性`,
@@ -294,7 +295,7 @@ const server=http.createServer(async(req,res)=>{
         ...strategy.candidates.map(item =>
           `策略候选：ID=${item.id}；类型=${item.family}；方向=${item.side}；评分=${item.score}；覆盖率=${item.coveragePct}%；触发价=${item.triggerPrice ?? '不可用'}；失效价=${item.invalidationPrice ?? '不可用'}；目标价=${item.targetPrice ?? '不可用'}；风险收益比=${item.riskReward ?? '不可用'}；入场状态=${item.entryStatus}；过滤状态=${item.status}；理由=${(item.reasons ?? []).join('、') || '无'}；警告=${(item.warnings ?? []).join('、') || '无'}`
         ),
-        `入场限制：候选扫描仅供研究；没有已验证的预测日志入场触发，不得自动成为可执行信号。`,
+        `入场限制：候选扫描仅表示条件齐备；尚无独立的已收盘K线触发确认，不得视为已入场或自动下单。`,
       );
       const pricedAgents=agents.filter(agent=>agent.isLocal===true&&Number.isFinite(agent.estimatedCostUsdPerCall)&&agent.estimatedCostUsdPerCall>=0);
       const independentModels=new Set(pricedAgents.map(agent=>`${new URL(agent.endpoint).origin}/${agent.model}`)).size;
