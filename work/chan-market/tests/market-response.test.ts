@@ -67,7 +67,7 @@ test('chart refresh rejects corrupt candles, retains the last good snapshot and 
   assert.match(errors[0], /缺少完整K线/);
 });
 
-test('malformed watch responses produce an error row and never emit a forecast', async () => {
+test('malformed watch responses produce an error row and never emit a snapshot', async () => {
   let snapshots = 0;
   const states: WatchRow[] = [];
   const monitor = createWatchMonitor({ watchlist: [feed.instrument], interval: '1M',
