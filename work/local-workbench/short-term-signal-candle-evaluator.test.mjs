@@ -25,8 +25,12 @@ const candle = (patch = {}) => ({
   ...patch,
 });
 
-test('does not enter before trigger or on an unfinished candle', () => {
+test('does not enter before trigger, from a partial pre-publication candle, or on an unfinished candle', () => {
   assert.equal(evaluateSignalCandle(signal(), candle({ open: 99, high: 99.9, low: 98, close: 99.5 })).action, 'no_change');
+  assert.equal(
+    evaluateSignalCandle(signal({ generated_at: 301_000 }), candle()).action,
+    'no_change',
+  );
   assert.throws(() => evaluateSignalCandle(signal(), candle({ closed: false })), /已收盘/);
 });
 
