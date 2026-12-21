@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify signal ledger and rejection audit
         working-directory: work/chan-market
-        run: node --test ../local-workbench/short-term-signal-ledger.test.mjs ../local-workbench/short-term-signal-rejections.integration.test.mjs ../local-workbench/short-term-signal-candle-evaluator.test.mjs ../local-workbench/short-term-signal-tracker.test.mjs ../local-workbench/market-regime.test.mjs
+        run: node --test ../local-workbench/short-term-signal-ledger.test.mjs ../local-workbench/short-term-signal-rejections.integration.test.mjs ../local-workbench/short-term-signal-candle-evaluator.test.mjs ../local-workbench/short-term-signal-tracker.test.mjs ../local-workbench/market-regime.test.mjs ../local-workbench/short-term-paper-risk.test.mjs
 
       - name: Build isolated desktop artifacts
         working-directory: work/chan-market
@@ -63,5 +63,6 @@ jobs:
           test -s "$BUILD_DIR/short-term-signal-candle-evaluator.mjs"
           test -s "$BUILD_DIR/short-term-signal-tracker.mjs"
           test -s "$BUILD_DIR/market-regime.mjs"
+          test -s "$BUILD_DIR/short-term-paper-risk.mjs"
           test -s "$BUILD_DIR/public/app.js"
           test -s "$BUILD_DIR/public/index.html"
