@@ -6,11 +6,16 @@ import type {Candle,MarketData} from '../lib/market-types.ts';
 
 const start=1_700_000_000;
 const seconds=300;
-const candidate=(overrides:Partial<SignalCandidate>={}):SignalCandidate=>({
-  id:'BTCUSDT:5m:momentum:signal:long',symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',
-  side:'long',score:85,coveragePct:100,triggerPrice:100,invalidationPrice:95,targetPrice:110,
-  riskReward:2,asOf:start,reasons:[],warnings:[],status:'watch',entryStatus:'waiting',...overrides,
-});
+const candidate=(overrides:Partial<SignalCandidate>={}):SignalCandidate=>{
+  const side=overrides.side??'long';
+  return {
+    id:'BTCUSDT:5m:momentum:signal:long',symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',
+    side,score:85,coveragePct:100,triggerPrice:100,invalidationPrice:95,targetPrice:110,
+    riskReward:2,asOf:start,reasons:[],warnings:[],status:'watch',entryStatus:'waiting',
+    marketRegime:{version:'wilder-adx14-v1',status:'ready',state:'trend',direction:side,adx:35,plusDI:30,minusDI:10,atrPct:1,volatilityPercentile:50,volatilitySamples:60,samples:80,asOf:start},
+    ...overrides,
+  };
+};
 const candle=(i:number,open=100,high=102,low=99,close=101,closed=true):Candle=>({
   time:start+i*seconds,open,high,low,close,volume:100,closed,
 });
