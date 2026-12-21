@@ -50,12 +50,13 @@ await copyFile(path.join(here,'short-term-signal-ledger.mjs'),path.join(app,'sho
 await copyFile(path.join(here,'short-term-signal-candle-evaluator.mjs'),path.join(app,'short-term-signal-candle-evaluator.mjs'));
 await copyFile(path.join(here,'short-term-signal-tracker.mjs'),path.join(app,'short-term-signal-tracker.mjs'));
 await copyFile(path.join(here,'market-regime.mjs'),path.join(app,'market-regime.mjs'));
+await copyFile(path.join(here,'short-term-paper-risk.mjs'),path.join(app,'short-term-paper-risk.mjs'));
 await writeFile(path.join(app,'public/index.html'),`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="theme-color" content="#ffffff"><script>${themeInitScript}</script><title>趋势判断工作台</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/style.css"></head><body><div id="root"></div><noscript>请在此独立窗口中启用 JavaScript。</noscript><script type="module" src="/app.js"></script></body></html>`);
 const serverSource=(await readFile(path.join(here,'server.mjs'),'utf8')).replace('VERSION_FROM_PACKAGE', version);
 const placeholder="const buildId='unpackaged';";
 if(!serverSource.includes(placeholder))throw new Error('Missing desktop release identifier');
 const identity=createHash('sha256').update(serverSource);
-for(const file of ['market-data.mjs','ai-consensus.mjs','ai-config.mjs','ai-risk-gate.mjs','support-resistance.mjs','short-term-energy.mjs','short-term-candidate-scan.mjs','ai-debate-gates.mjs','multi-model-debate.mjs','multi-model-provider-adapter.mjs','network-bootstrap.mjs','history-cache.mjs','short-term-signal-ledger.mjs','short-term-signal-candle-evaluator.mjs','short-term-signal-tracker.mjs','market-regime.mjs','public/app.js','public/style.css','public/index.html',...audioFiles]){
+for(const file of ['market-data.mjs','ai-consensus.mjs','ai-config.mjs','ai-risk-gate.mjs','support-resistance.mjs','short-term-energy.mjs','short-term-candidate-scan.mjs','ai-debate-gates.mjs','multi-model-debate.mjs','multi-model-provider-adapter.mjs','network-bootstrap.mjs','history-cache.mjs','short-term-signal-ledger.mjs','short-term-signal-candle-evaluator.mjs','short-term-signal-tracker.mjs','market-regime.mjs','short-term-paper-risk.mjs','public/app.js','public/style.css','public/index.html',...audioFiles]){
   identity.update(createHash('sha256').update(await readFile(path.join(app,file))).digest());
 }
 const buildId=identity.digest('hex');
