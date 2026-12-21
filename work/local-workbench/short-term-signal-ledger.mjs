@@ -396,15 +396,20 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     }
   }
 
-  function markUnentered(id, status) {
+  function markUnentered(id, status, { evidence } = {}) {
     if (!['expired', 'untriggered', 'data_gap', 'ambiguous'].includes(status)) {
       throw new TypeError('无效的未入场结束状态。');
     }
+    const row = get(id);
+    if (!row || row.status !== 'waiting_entry') {
+      throw new Error('信号不存在或已经离开等待入场状态。');
+    }
+    const evidenceJson = lifecycleEvidence(row, evidence);
     const result = connection().prepare(`
-      UPDATE signals SET status=?,updated_at=?
+      UPDATE signals SET status=?,evidence_json=?,updated_at=?
       WHERE id=? AND status='waiting_entry'
-    `).run(status, Date.now(), id);
-    if (!result.changes) throw new Error('信号不存在或已经离开等待入场状态。');
+    `).run(status, evidenceJson, Date.now(), id);
+    if (!result.changes) throw new Error('信号状态已被其他操作更新。');
     return get(id);
   }
 
