@@ -9,7 +9,7 @@ type AiStatus={configuredModels:number;roles:string[];ready:boolean;warnings:str
 type Result={status:'AGREED'|'CONFLICT'|'INSUFFICIENT'|'ERROR'|'RISK_BLOCKED';direction:'LONG'|'SHORT'|'NEUTRAL';confidence:number;agreement:number;summary:string;opinions:Opinion[];errors:{agentId:string;message:string}[];evidence?:{source:string;technicalEvidence:string[];perpetualStatus:string};configWarnings?:string[];disclaimer?:string;engineMode?:string;debate?:{challenges:{modelId:string;targetModelId:string;agrees:boolean;objection:string;counterEvidenceIds:string[]}[];proposal:{side:string;decision:string;rationale:string;unresolvedConflicts:string[]}|null;result:{approved:boolean;blockedBy:string[]};gates:Record<string,boolean>;estimatedCostUsd:number};riskGate?:{status:'PASS'|'BLOCKED'|'NOT_APPLICABLE';riskReward:number|null;stopDistanceAtr:number|null;reasons:string[];disclaimer:string}};
 const roleNames:Record<string,string>={trend:'趋势分析',momentum:'动能分析',levels:'支撑阻力',risk:'风险分析',challenger:'反方质疑'};
 const gateNames:Record<string,string>={dataFresh:'行情新鲜',dataComplete:'数据完整',closedCandleTrigger:'收盘K线触发',priceInsideEntryZone:'价格位于入场区',higherTimeframesAligned:'高周期一致',energyConfirmed:'能量确认',riskRewardAtLeastMinimum:'风险回报达标',noInvalidation:'策略未失效',marketRegimeConfirmed:'趋势环境与方向一致'};
-export default function AiConsensusPanel({market,symbol,interval,enabled}:{market:Market;symbol:string;interval:Interval;enabled:boolean}){
+export default function AiConsensusPanel({market,symbol,interval,enabled,onDebateSnapshot}:{market:Market;symbol:string;interval:Interval;enabled:boolean;onDebateSnapshot?:(snapshot:{snapshotId:string;symbol:string;interval:string})=>void}){
   const [result,setResult]=useState<Result|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[expanded,setExpanded]=useState(true),[status,setStatus]=useState<AiStatus|null>(null),[statusError,setStatusError]=useState('');
   const supported=market==='crypto'&&symbol.endsWith('USDT')&&['5m','15m','1h','4h'].includes(interval);
   useEffect(()=>{if(!enabled||!supported){setStatus(null);return;}const controller=new AbortController();fetch('/api/ai-status',{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||'模型配置状态暂不可用');setStatus(data as AiStatus);setStatusError('');}).catch(error=>{if(!controller.signal.aborted)setStatusError(error instanceof Error?error.message:'模型状态读取失败');});return()=>controller.abort();},[enabled,supported,symbol,interval]);
@@ -20,7 +20,7 @@ export default function AiConsensusPanel({market,symbol,interval,enabled}:{marke
       const response=await fetch('/api/ai-consensus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval})});
       const payload=await response.json();
       if(!response.ok)throw new Error(payload.error||'大模型研判暂不可用。');
-      setResult(payload as Result);
+      setResult(payload as Result);\n      if(typeof payload?.debate?.snapshotId==='string')onDebateSnapshot?.({snapshotId:payload.debate.snapshotId,symbol,interval});
     }catch(e){setError(e instanceof Error?e.message:'研判请求失败，请稍后重试。');}
     finally{setBusy(false);}
   }
