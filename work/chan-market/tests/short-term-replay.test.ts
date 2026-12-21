@@ -4,7 +4,7 @@ import {replayShortTermCandidate,summarizeShortTermReplays,groupShortTermReplays
 import type {SignalCandidate} from '../lib/short-term-candidate-scan.ts';
 import type {Candle,MarketData} from '../lib/market-types.ts';
 
-const start=1_800_000_000;
+const start=1_700_000_000;
 const seconds=300;
 const candidate=(overrides:Partial<SignalCandidate>={}):SignalCandidate=>({
   id:'BTCUSDT:5m:momentum:signal:long',symbol:'BTCUSDT',interval:'5m',family:'momentum-burst',
