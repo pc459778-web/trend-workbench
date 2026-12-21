@@ -147,12 +147,28 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
 
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
 const signalLedger=createShortTermSignalLedger();
+const signalLedgerBackupTimer=setInterval(()=>{
+  try{
+    const backup=signalLedger.backup();
+    console.log(`[信号账本] 自动备份完成：${backup.path} · signals=${backup.counts.signals} · rejections=${backup.counts.rejections}`);
+  }catch(error){
+    console.warn('[信号账本] 自动备份失败，原账本保持不变：',error?.message||error);
+  }
+},6*60*60*1000);
+signalLedgerBackupTimer.unref();
 let exitTimer;
 function shutdown(){
   console.log('No workbench windows remain. Stopping local service.');
   for(const window of windows)window.end();
   stopOkxPerpetualTradeCollector();
   if(!testMode)okxOpenInterestCollector.stop();
+  clearInterval(signalLedgerBackupTimer);
+  try{
+    const backup=signalLedger.backup();
+    console.log(`[信号账本] 退出前备份完成：${backup.path} · signals=${backup.counts.signals} · rejections=${backup.counts.rejections}`);
+  }catch(error){
+    console.warn('[信号账本] 退出前备份失败，原账本保持不变：',error?.message||error);
+  }
   signalLedger.close();
   server.closeAllConnections();
   server.close(()=>process.exit(0));
