@@ -6,9 +6,6 @@ import type { Analysis, Candle, Interval, Market } from '@/lib/market-types';
 import {breakoutVwap,type VwapResult} from '@/lib/breakout-vwap';
 import { useLanguage } from '@/lib/language';
 import { isDirectionUnclear } from '@/lib/plan-presentation';
-import type { MarketForecast } from '@/lib/forecast-types';
-import { forecastCondition, forecastTargetLabel, forecastTitle } from './forecast-copy';
-import ForecastTitleText from './forecast-title-text';
 import { centerGeometry } from '@/lib/center-geometry';
 import { placePriceTags } from '@/lib/chart-level-layout';
 import { chartWindow, endAtTime } from '@/lib/chart-viewport';
@@ -23,7 +20,7 @@ export interface ChartHistoryPaging {
   status:'ready'|'loading'|'end'|'unsupported'|'error';
   onLoad:()=>void;
 }
-interface Props { candles: Candle[]; liveBar?:Candle; snapshotCandles?:Candle[]; analysis: Analysis | null; layers: Layers; symbol: string; interval: Interval; market?:Market; source?:string; loading?: boolean; forecast?:MarketForecast; dataFresh?:boolean; strokeCenters?:StrokeCenter[]; centerLayer?:CenterLayerMode; historyPaging?:ChartHistoryPaging; analysisStart?:number; penMode?:'new'|'old' }
+interface Props { candles: Candle[]; liveBar?:Candle; snapshotCandles?:Candle[]; analysis: Analysis | null; layers: Layers; symbol: string; interval: Interval; market?:Market; source?:string; loading?: boolean; strokeCenters?:StrokeCenter[]; centerLayer?:CenterLayerMode; historyPaging?:ChartHistoryPaging; analysisStart?:number; penMode?:'new'|'old' }
 export function priceText(n: number) { const decimals=n===0?2:Math.min(12,Math.max(2,4-Math.floor(Math.log10(Math.abs(n)))));return Number.isFinite(n) ? n.toLocaleString('en-US', {minimumFractionDigits: Math.min(decimals,n<1?4:2),maximumFractionDigits:decimals}) : '—'; }
 function priceTicks(low:number,high:number,height:number) {
   const rough=(high-low)/Math.max(3,Math.round(height/58));
@@ -62,7 +59,7 @@ function useBreakoutVwap(enabled:boolean,candles:Candle[],end:number,market:Mark
   return completed&&completed.request===request?completed.result:null;
 }
 
-export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=loaded, analysis:currentAnalysis, layers, symbol, interval, market='crypto',source='',loading,forecast,dataFresh=true,strokeCenters:currentCenters=[],centerLayer='all',analysisStart=0,historyPaging,penMode='new'}: Props) {
+export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=loaded, analysis:currentAnalysis, layers, symbol, interval, market='crypto',source='',loading,strokeCenters:currentCenters=[],centerLayer='all',analysisStart=0,historyPaging,penMode='new'}: Props) {
   const {t,locale,language}=useLanguage();
   const centerClipId=useId(),priceClipId=useId();
   const [planSelection,setPlanSelection]=useState<{context:string;side:'long'|'short'}|null>(null);
@@ -112,11 +109,10 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
     svg.addEventListener('wheel',zoomChart,{passive:false});
     return ()=>svg.removeEventListener('wheel',zoomChart);
   },[]);
-  const unclear=forecast?forecast.direction==='neutral'||forecast.status!=='ready'||!dataFresh:isDirectionUnclear(currentAnalysis?.decision);
-  const availablePlans=!forecast&&layers.setups&&!unclear?currentAnalysis?.tradePlans??[]:[];
+  const unclear=isDirectionUnclear(currentAnalysis?.decision);
+  const availablePlans=layers.setups&&!unclear?currentAnalysis?.tradePlans??[]:[];
   const selectedPlan=availablePlans.find(p=>p.side===planSide)||availablePlans.find(p=>p.priority==='primary')||availablePlans[0];
-  const selectedForecast=forecast&&!unclear?forecast[planSide??(forecast.direction==='neutral'?'long':forecast.direction)]:null;
-  const hasPlan=layers.setups&&(selectedForecast?.status==='ready'||!!selectedPlan);
+  const hasPlan=layers.setups&&!!selectedPlan;
   const laneWidth=hasPlan?Math.min(208,Math.round(usable*(W<640?.44:.30))):0;
   const count=Math.max(14,Math.round((usable-laneWidth)/(10*zoom))-4);
   const lastSnapshot=loaded.at(-1);
@@ -169,10 +165,8 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const visible = candles.slice(start,end);
   const vwap=useBreakoutVwap(!!layers.anchoredVwap,snapshots,Math.min(snapshots.length,end),market,interval,source);
   const visibleVwap=vwap?.status==='ready'?vwap.points.filter(p=>p.index>=start&&p.index<end):[];
-  const showScenarios=!forecast&&layers.scenarios&&back===0&&!unclear;
+  const showScenarios=layers.scenarios&&back===0&&!unclear;
   const plan=back===0?selectedPlan:undefined;
-  const forecastSide=layers.setups&&back===0&&selectedForecast?.status==='ready'?selectedForecast:null;
-  const neutralForecast=forecast&&dataFresh&&forecast.status==='ready'&&forecast.direction==='neutral'&&layers.setups&&back===0?forecast:null;
   const future = showScenarios ? 18 : Math.min(6,Math.floor(count/8));
   const calloutLane=back===0?laneWidth:0;
   const plotEnd=W-RIGHT-calloutLane;
@@ -182,8 +176,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const x = (index:number) => LEFT+(index-start+.5)*step;
   const scenarioPrices = showScenarios ? analysis?.scenarios.flatMap(s=>s.points.map(p=>p.price))||[] : [];
   const vwapPrices=visibleVwap.map(p=>p.value);
-  const planPrices=forecastSide?[forecastSide.zoneLow,forecastSide.zoneHigh,forecastSide.triggerPrice,forecastSide.invalidationPrice,...forecastSide.targets.map(item=>item.price)]
-    :plan?[plan.entryLow,plan.entryHigh,plan.triggerPrice,plan.stopLoss,plan.target1,plan.target2]:[];
+  const planPrices=plan?[plan.entryLow,plan.entryHigh,plan.triggerPrice,plan.stopLoss,plan.target1,plan.target2]:[];
   const visibleTimes=new Set(visible.map(bar=>bar.time));
   const technicalPriceValues=technical.status==='ready'?technical.points.filter(point=>visibleTimes.has(point.time)).flatMap(point=>[point.ema9,point.ema21,point.ema55,point.bollinger?.upper,point.bollinger?.lower].filter((value):value is number=>typeof value==='number'&&Number.isFinite(value))):[];
   let lo = Math.min(...visible.map(c=>c.low),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues), hi=Math.max(...visible.map(c=>c.high),...scenarioPrices,...vwapPrices,...planPrices,...technicalPriceValues);
@@ -250,14 +243,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
   const selectedMacd=analysis?.macd.find(m=>m.time===candles[selectedIndex]?.time);
   const conditionIndex=candles.findLastIndex(c=>c.closed!==false);
   const zoneStartX=Math.max(LEFT,x(end-Math.min(20,visible.length)));
-  const levels=forecastSide?[
-    {id:'entry',label:t('入场区间','Entry zone'),price:forecastSide.triggerPrice,text:`${priceText(forecastSide.zoneLow)} – ${priceText(forecastSide.zoneHigh)}`,color:forecastSide.side==='long'?'var(--chart-long)':'var(--chart-short)'},
-    {id:'stop',label:t('止损价','Stop loss'),price:forecastSide.invalidationPrice,text:priceText(forecastSide.invalidationPrice),color:'var(--chart-stop)'},
-    ...forecastSide.targets.map((target,i)=>({id:`t${i+1}`,label:forecastTargetLabel(i,target.estimated,language),price:target.price,text:priceText(target.price),color:'var(--chart-target)'})),
-  ]:neutralForecast?[
-    ...(neutralForecast.support?[{id:'support',label:neutralForecast.support.estimated?t('参考支撑（估算）','Support (estimated)'):t('参考支撑','Reference support'),price:neutralForecast.support.price,text:priceText(neutralForecast.support.price),color:'var(--chart-support)'}]:[]),
-    ...(neutralForecast.resistance?[{id:'resistance',label:neutralForecast.resistance.estimated?t('参考阻力（估算）','Resistance (estimated)'):t('参考阻力','Reference resistance'),price:neutralForecast.resistance.price,text:priceText(neutralForecast.resistance.price),color:'var(--chart-segment)'}]:[]),
-  ]:plan?[
+  const levels=plan?[
     {id:'entry',label:t('入场区间','Entry zone'),price:plan.triggerPrice,text:`${priceText(plan.entryLow)} – ${priceText(plan.entryHigh)}`,color:plan.side==='long'?'var(--chart-long)':'var(--chart-short)'},
     {id:'stop',label:t('止损价','Stop loss'),price:plan.stopLoss,text:priceText(plan.stopLoss),color:'var(--chart-stop)'},
     {id:'t1',label:t('第一止盈','Take profit 1'),price:plan.target1,text:priceText(plan.target1),color:'var(--chart-target)'},
@@ -310,12 +296,12 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
         </>:<span>{t('等待行情数据','Waiting for market data')}</span>}
       </div>
       <div className="trading-zoom">
-        {layers.setups&&!unclear&&(analysis||forecast)&&<div className="plan-direction-toggle" role="group" aria-label={t('查看预判方向','View forecast direction')}>
+        {layers.setups&&!unclear&&analysis&&<div className="plan-direction-toggle" role="group" aria-label={t('查看交易计划方向','View trade plan direction')}>
           {(['long','short'] as const).map(side=>{
-            const active=(selectedForecast?.side??selectedPlan?.side)===side;
+            const active=selectedPlan?.side===side;
             return <button type="button" key={side} title={side==='long'?t('查看做多方案','View long setup'):t('查看做空方案','View short setup')}
               className={active?`active ${side}`:''} aria-pressed={active} onClick={()=>{setPlanSelection({context:planContext,side});setAnchor(null);}}
-              disabled={forecast?forecast[side].status!=='ready':!availablePlans.some(p=>p.side===side)}>{side==='long'?t('做多','Long'):t('做空','Short')}</button>;
+              disabled={!availablePlans.some(p=>p.side===side)}>{side==='long'?t('做多','Long'):t('做空','Short')}</button>;
           })}
         </div>}
         <button type="button" className={`indicator-toggle ${indicatorPanel==='rsi'?'active':''}`} aria-pressed={indicatorPanel==='rsi'} title={t('显示RSI副图','Show RSI panel')} onClick={()=>setIndicatorPanel('rsi')}>RSI</button>
@@ -377,14 +363,14 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       {last&&back===0&&<line x1={LEFT} x2={W-RIGHT} y1={y(last.close)} y2={y(last.close)} stroke={last.close>=last.open?'var(--chart-long)':'var(--chart-short)'} strokeDasharray="2 5" opacity=".5"/>}
       </g>
       {levels.length>0&&<g clipPath={`url(#${priceClipId})`} data-testid="chart-level-lines">
-        {(plan||forecastSide)&&<rect x={zoneStartX} y={y(forecastSide?.zoneHigh??plan!.entryHigh)}
-          width={Math.max(1,plotEnd-zoneStartX)} height={Math.max(1,y(forecastSide?.zoneLow??plan!.entryLow)-y(forecastSide?.zoneHigh??plan!.entryHigh))}
-          fill={colors[forecastSide?.side??plan!.side]} fillOpacity=".07"/>}
+        {plan&&<rect x={zoneStartX} y={y(plan.entryHigh)}
+          width={Math.max(1,plotEnd-zoneStartX)} height={Math.max(1,y(plan.entryLow)-y(plan.entryHigh))}
+          fill={colors[plan.side]} fillOpacity=".07"/>}
         {levels.map(level=><line key={level.id} x1={zoneStartX} x2={plotEnd} y1={y(level.price)} y2={y(level.price)}
           stroke={level.color} strokeWidth="1" strokeDasharray={level.id==='entry'?'5 4':'2 4'} opacity=".65">
           <title>{level.label} · {level.text}</title></line>)}
       </g>}
-      {priceTags.length>0&&<g data-testid="chart-level-callouts" data-side={forecastSide?.side??plan?.side} pointerEvents="none">
+      {priceTags.length>0&&<g data-testid="chart-level-callouts" data-side={plan?.side} pointerEvents="none">
         {priceTags.map(tag=>{
           const centerY=tag.boxY+tag.height/2;
           return <g key={tag.id} data-testid={`chart-level-callout-${tag.id}`} role="group" aria-label={`${tag.label} ${tag.text}`}>
@@ -428,16 +414,11 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       {!candles.length&&!loading&&<text x={W/2} y={TOP+PH/2} textAnchor="middle" fill="var(--chart-muted)" fontSize="14">{t('行情载入后，将在这里绘制真实走势','Real price history will appear when data loads')}</text>}
     </svg>
     </div>
-    {layers.setups&&(analysis||forecast)&&<section className="trading-levels" aria-label={t('后续预判参考价位','Forward reference levels')} data-testid={levels.length?(forecast?`chart-forecast-${forecastSide?.side??'neutral'}`:`chart-plan-${plan!.side}`):undefined}>
+    {layers.setups&&plan&&<section className="trading-levels" aria-label={t('交易计划参考价位','Trade plan reference levels')} data-testid="chart-plan-${plan.side}">
       <div className="trading-levels-head">
-        {forecast&&!unclear&&<b><ForecastTitleText forecast={forecast} language={language} dataFresh={dataFresh}/></b>}
-        {unclear&&<span className="chart-neutral-note" data-testid="chart-no-direction">{forecast?forecastTitle(forecast,language,dataFresh):t('暂不提示新方向','No new direction')}</span>}
-        {forecastSide&&forecastSide.side!==forecast?.direction&&<small>{t('反向备选','Alternative setup')}</small>}
-        {neutralForecast?.referencePrice!=null&&<small>{t('基准价格','Reference')} {priceText(neutralForecast.referencePrice)}</small>}
-        {forecast?.structureAsOf!=null&&<time>{t('结构时间','Structure time')} {stamp(forecast.structureAsOf,true,interval,locale)}</time>}
-        {plan&&<span>{plan.status==='triggered'?t('跟踪中','Tracking'):plan.statusLabel}</span>}
+        <span>{plan.status==='triggered'?t('跟踪中','Tracking'):plan.statusLabel}</span>
       </div>
-      {levels.length>0&&<dl className="trading-level-list">{levels.map(level=><div key={level.id} data-testid={`chart-level-${level.id}`} title={forecastSide&&level.id==='entry'?forecastCondition(forecastSide,language,priceText):undefined}>
+      {levels.length>0&&<dl className="trading-level-list">{levels.map(level=><div key={level.id} data-testid={`chart-level-${level.id}`}>
         <dt><i style={{background:level.color}}/>{level.label}</dt><dd>{level.text}</dd>
       </div>)}</dl>}
     </section>}
@@ -445,7 +426,7 @@ export default function TerminalChart({candles:loaded, liveBar, snapshotCandles=
       {priceText(vwap.points[vwap.points.length-1].value)} · {vwap.crossing.level==='segment'?t('线段中枢','Segment center'):t('笔中枢','Stroke center')} {vwap.crossing.direction==='up'?t('上破','break above'):t('下破','break below')} {priceText(vwap.crossing.boundary)} · {t('起点','Anchor')} {stamp(candles[vwap.anchor].time,true,interval,locale)}
     </>:!vwap?t('正在查找最近一次中枢突破','Finding the latest center breakout'):vwap.status==='no-volume'?t('成交量不足，无法计算','Insufficient trading volume'):vwap.status==='incomplete'?t('连续行情不足，无法核对均价','Insufficient continuous history'):t('这段历史未出现已确认突破','No confirmed breakout in this history')}</span></div>}
     {loading&&<div className="chart-loading"><span className="spinner"/><span>{t('正在连接行情源','Connecting to market data')}</span></div>}
-    <div className="chart-bottom"><span style={{flexWrap:'wrap',whiteSpace:'normal'}}><i className="legend-dot blue"/>{t('笔','Strokes')} <i className="legend-dot gold"/>{t('线段','Segments')} <i className="legend-line" style={{borderTopColor:'var(--chart-long)'}}/>EMA9 <i className="legend-line" style={{borderTopColor:'var(--chart-vwap)'}}/>EMA21 <i className="legend-line" style={{borderTopColor:'var(--chart-pen)'}}/>EMA55 <i className="legend-line" style={{borderTopColor:'var(--chart-segment)'}}/>BB {layers.centers&&<><i style={{width:9,height:9,border:'1px solid var(--chart-pen)',background:'var(--chart-pen-tint)',marginLeft:7}}/>{t('笔中枢（局部）','Stroke centers (local)')}<i style={{width:9,height:9,border:'1px solid var(--chart-segment)',background:'var(--chart-segment-tint)',marginLeft:7}}/>{t('线段中枢','Segment centers')}</>}{!unclear&&<><i className="legend-line"/>{forecast?t('预判参考位','Outlook reference levels'):t('推演路径','Projected path')}</>}</span><span>{technical.status!=='ready'?t('技术指标需至少55根有效已完成K线','Technical indicators need at least 55 valid closed candles'):back>0&&layers.setups&&!unclear?forecast?t('查看历史中 · 回到最新显示预判','Viewing history · return to latest for outlook'):t('查看历史中 · 回到最新显示交易计划','Viewing history · return to latest for trade plans'):t('本地时间','Local time')}</span><span data-testid="technical-summary">{technical.status==='ready'?<>EMA排列 {technical.trend==='bullish'?'多头':technical.trend==='bearish'?'空头':technical.trend==='mixed'?'混合':'未知'} · RSI {technical.latest?.rsi14?.toFixed(1)??'—'} · 相对量 {technical.latest?.relativeVolume==null?'—':`${technical.latest.relativeVolume.toFixed(2)}x`}</>:''}</span></div>
+    <div className="chart-bottom"><span style={{flexWrap:'wrap',whiteSpace:'normal'}}><i className="legend-dot blue"/>{t('笔','Strokes')} <i className="legend-dot gold"/>{t('线段','Segments')} <i className="legend-line" style={{borderTopColor:'var(--chart-long)'}}/>EMA9 <i className="legend-line" style={{borderTopColor:'var(--chart-vwap)'}}/>EMA21 <i className="legend-line" style={{borderTopColor:'var(--chart-pen)'}}/>EMA55 <i className="legend-line" style={{borderTopColor:'var(--chart-segment)'}}/>BB {layers.centers&&<><i style={{width:9,height:9,border:'1px solid var(--chart-pen)',background:'var(--chart-pen-tint)',marginLeft:7}}/>{t('笔中枢（局部）','Stroke centers (local)')}<i style={{width:9,height:9,border:'1px solid var(--chart-segment)',background:'var(--chart-segment-tint)',marginLeft:7}}/>{t('线段中枢','Segment centers')}</>}{showScenarios&&<><i className="legend-line"/>{t('情景路径','Scenario paths')}</>}</span><span>{technical.status!=='ready'?t('技术指标需至少55根有效已完成K线','Technical indicators need at least 55 valid closed candles'):back>0&&layers.setups&&!unclear?t('查看历史中 · 回到最新显示交易计划','Viewing history · return to latest for trade plans'):t('本地时间','Local time')}</span><span data-testid="technical-summary">{technical.status==='ready'?<>EMA排列 {technical.trend==='bullish'?'多头':technical.trend==='bearish'?'空头':technical.trend==='mixed'?'混合':'未知'} · RSI {technical.latest?.rsi14?.toFixed(1)??'—'} · 相对量 {technical.latest?.relativeVolume==null?'—':`${technical.latest.relativeVolume.toFixed(2)}x`}</>:''}</span></div>
     {total>0&&<div className="chart-history-nav">
       {historyPaging&&<button type="button" onClick={()=>loadOlder(true)} disabled={historyStatus!=='ready'&&historyStatus!=='error'}>
         {historyStatus==='loading'?t('正在加载…','Loading…'):historyStatus==='end'?t('已到行情源的历史起点','Start of available history'):
