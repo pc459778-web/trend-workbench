@@ -163,6 +163,32 @@ test('requires actual trigger before entry and target or stop before settlement'
   }
 });
 
+test('persists source candle evidence for automated lifecycle transitions', () => {
+  const ledger = createShortTermSignalLedger({ filename: ':memory:' });
+  try {
+    ledger.publish(signal());
+    ledger.confirmEntry(signal().id, {
+      price: 100,
+      at: 2000,
+      evidence: { source: 'test-feed', candleTime: 1500, open: 99, high: 102, low: 98, close: 101 },
+    });
+    ledger.settle(signal().id, {
+      result: 'won',
+      price: 110,
+      at: 3000,
+      reason: 'target touched',
+      evidence: { source: 'test-feed', candleTime: 2000, open: 101, high: 111, low: 100, close: 109 },
+    });
+    const record = ledger.get(signal().id);
+    assert.equal(record.evidence.lifecycle.length, 2);
+    assert.equal(record.evidence.lifecycle[0].source, 'test-feed');
+    assert.equal(record.evidence.lifecycle[1].candleTime, 2000);
+    assert.equal(ledger.stats().winRateSampleSize, 1);
+  } finally {
+    ledger.close();
+  }
+});
+
 test('calculates trigger rate and win rate without counting pending or expired signals', () => {
   const ledger = createShortTermSignalLedger({ filename: ':memory:' });
   try {
