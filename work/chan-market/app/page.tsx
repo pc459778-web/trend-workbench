@@ -20,7 +20,7 @@ import BreakoutFlow from '@/components/breakout-flow';
 import {createChartFeedController,type ChartSnapshot} from '@/lib/market-context-loader';
 import {candleAvailableAt,higherInterval} from '@/lib/timeframe-context';
 import {useReplayHigher} from '@/hooks/use-replay-higher';
-import {availableForecastCandles,buildForecast,marketSnapshotCutoff} from '@/lib/forecast';
+import {availableForecastCandles,marketSnapshotCutoff} from '@/lib/forecast';
 import {getFeedHealth} from '@/lib/feed-health';
 import {useLiveCandles} from '@/hooks/use-live-candles';
 import {useMarketQuote} from '@/hooks/use-market-quote';
@@ -59,7 +59,7 @@ const PRESETS: Instrument[]=[
 const MARKETS: {id:Market;title:string;en:string}[]=[{id:'crypto',title:'加密货币',en:'CRYPTO'},{id:'us',title:'美股',en:'US EQUITIES'},{id:'cn',title:'A股',en:'CHINA A'},{id:'commodity',title:'大宗商品',en:'COMMODITIES'}];
 const INTERVALS:Interval[]=['1m','5m','15m','30m','1h','4h','1d','1w','1M'];
 const TIME_LABEL:Record<Interval,string>={'1m':'1分','5m':'5分','15m':'15分','30m':'30分','1h':'1小时','4h':'4小时','1d':'日线','1w':'周线','1M':'月线'};
-const initialLayers:Layers={anchoredVwap:false,strokes:true,segments:true,centers:true,signals:true,scenarios:false,fractals:false,setups:true};
+const initialLayers:Layers={anchoredVwap:false,strokes:true,segments:true,centers:true,signals:true,scenarios:false,fractals:false,setups:false};
 function displaySymbol(s:string){return s.endsWith('USDT')?s.slice(0,-4)+'/USDT':s;}
 function readableTime(t:number,locale:string){return new Date(t*1000).toLocaleString(locale,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});}
 function download(name:string,body:string,type:string){const url=URL.createObjectURL(new Blob([body],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -215,9 +215,7 @@ function HomeContent(){
   },[candles,penMode,live,planKey,analysisContext,pendingContext]);
   const analysis=useMemo(()=>rawAnalysis?translateAnalysis(rawAnalysis,language):null,[rawAnalysis,language]);
   const strokeCenters=useMemo(()=>rawAnalysis?buildStrokeCenters(rawAnalysis.strokes):[],[rawAnalysis]);
-  const rawForecast=useMemo(()=>rawAnalysis&&data?buildForecast(candles,rawAnalysis,{market:data.instrument.market,symbol:data.instrument.symbol,interval:data.interval,source:data.source,adjustment:data.adjustment,...(live?{asOf:cutoff}:{})}):null,[rawAnalysis,data,candles,live,cutoff]);
   const health=useMemo(()=>getFeedHealth(data,{nowMs:healthClock,lastSuccessAtMs:feedSuccess?.key===selectionKey?feedSuccess.at:undefined,error}),[data,healthClock,feedSuccess,selectionKey,error]);
-  const displayForecast=imported||replay!==null||!cached&&(health.allowSignals||health.state==='closed');
   let battleMode:BattleMode='live';
   if(replayActive) battleMode='replay';
   else if(imported) battleMode='imported';
@@ -233,7 +231,7 @@ function HomeContent(){
     name:data.instrument.market==='cn'&&/^\d{6}(?:\.(?:SH|SZ|BJ))?$/i.test(data.instrument.name.trim())?selected.name:data.instrument.name,
   }:selected;
   const available=data?.availableIntervals||INTERVALS;
-  const center=analysis?.centers.at(-1),cal=analysis?.calibration;
+  const center=analysis?.centers.at(-1);
   const watchRows=watchTab==='favorites'?watchlist:PRESETS.filter(i=>i.market===market);
   function choose(i:Instrument){
     cancelPendingImport();
@@ -249,7 +247,7 @@ function HomeContent(){
   function star(i:Instrument){setWatchlist(prev=>{const next=prev.some(w=>w.id===i.id)?prev.filter(w=>w.id!==i.id):[...prev,i];localStorage.setItem('chan-watchlist-v1',JSON.stringify(next));return next;});}
   function addWatchInstrument(i:Instrument){setWatchlist(prev=>{if(prev.some(w=>w.id===i.id))return prev;if(prev.length>=100){notify(t('自选列表最多保存100个标的。','Watchlist limit is 100 instruments.'));return prev;}const next=[...prev,i];localStorage.setItem('chan-watchlist-v1',JSON.stringify(next));notify(t(`${i.symbol} 已加入自选列表。`,`${i.symbol} added to watchlist.`));return next;});}
   function exportCSV(){if(!chartSnapshot.length)return;download(`${selected.symbol}-${interval}${replay!==null?'_replay':''}.csv`,serializeCSV(chartSnapshot),'text/csv;charset=utf-8');notify(t(`已导出 ${chartSnapshot.length} 根K线。`,`Exported ${chartSnapshot.length} bars.`));}
-  function exportAnalysis(){if(!analysis||!data)return;download(`${selected.symbol}-${interval}-analysis.json`,JSON.stringify({instrument:data.instrument,interval,source:data.source,adjustment:data.adjustment,asOf:data.asOf,delayNotice:data.delayNotice,lastCandle:candles.at(-1)?.time,ruleVersion:analysis.ruleVersion,penMode,replay:replay!==null,candles,analysis,forecast:rawForecast,feedHealth:health},null,2),'application/json');}
+  function exportAnalysis(){if(!analysis||!data)return;download(`${selected.symbol}-${interval}-analysis.json`,JSON.stringify({instrument:data.instrument,interval,source:data.source,adjustment:data.adjustment,asOf:data.asOf,delayNotice:data.delayNotice,lastCandle:candles.at(-1)?.time,ruleVersion:analysis.ruleVersion,penMode,replay:replay!==null,candles,analysis,feedHealth:health},null,2),'application/json');}
   async function importFile(file:File){
     const generation=++importGeneration.current;
     try {
@@ -305,7 +303,6 @@ function HomeContent(){
         </div>
         <div className="command-deck-metrics">
           <article><span>{t('当前市场','MARKET')}</span><strong>{t(MARKETS.find(m=>m.id===market)?.title||'加密货币',MARKETS.find(m=>m.id===market)?.en||'Crypto')}</strong><small>{marketVenueSuffix(currentInstrument.exchange,language)||'—'}</small></article>
-          <article><span>{t('AI 结构倾向','AI STRUCTURE BIAS')}</span><strong className={rawForecast?.direction==='long'?'deck-positive':rawForecast?.direction==='short'?'deck-negative':''}>{rawForecast?.status==='ready'?(rawForecast.direction==='long'?t('偏多','Bullish'):rawForecast.direction==='short'?t('偏空','Bearish'):t('中性','Neutral')):t('等待证据','Awaiting data')}</strong><small>{rawForecast?.status==='ready'?t('基于当前已收盘数据','Based on completed bars'):t('不生成虚假信号','No synthetic signals')}</small></article>
           <article><span>{t('我的自选','WATCHLIST')}</span><strong>{watchlist.length}<i> / 100</i></strong><small>{t('已保存标的','Saved instruments')}</small></article>
           <article><span>{t('行情连接','FEED STATUS')}</span><strong className={health.state==='error'||health.state==='stale'?'deck-negative':health.state==='fresh'?'deck-positive':health.state==='delayed'?'deck-delayed':''}>{health.state==='fresh'?t('新鲜','Fresh'):health.state==='delayed'?t('延时','Delayed'):health.state==='stale'?t('过期','Stale'):health.state==='error'?t('异常','Error'):health.state==='closed'?t('休市','Closed'):t('待确认','Checking')}</strong><small>{connectionLabel}</small></article>
         </div>
@@ -324,14 +321,14 @@ function HomeContent(){
             <button type="button" className="layer-menu-toggle" aria-expanded={layerMenu} aria-controls="chart-layers" onClick={()=>setLayerMenu(open=>!open)}><Layers3 size={15}/>{t('图层','Layers')}</button>
             <button type="button" className="chart-focus-toggle" ref={focusButton} aria-pressed={focused} onClick={toggleFocus}>{focused?<Minimize2 size={15}/>:<Maximize2 size={15}/>} {focused?t('退出专注','Exit focus'):t('专注看盘','Focus chart')}</button>
             <div className="chart-actions"><button className="icon-button" disabled={loading||imported} onClick={()=>void fetchData()} title={t("刷新行情","Refresh market data")} aria-label={t("刷新行情","Refresh market data")}><RefreshCw size={14} className={loading?'spin':''}/></button><button className="icon-button" disabled={!data} onClick={exportCSV} title={t("导出历史K线CSV","Export candle history as CSV")} aria-label={t("导出CSV","Export CSV")}><Download size={14}/></button><button className="icon-button" onClick={()=>fileInput.current?.click()} title={t("导入CSV","Import CSV")} aria-label={t("导入CSV","Import CSV")}><Upload size={14}/></button></div></div></div>
-          {layerMenu&&<div id="chart-layers" className="layer-toolbar"><span><Layers3 size={12}/>{t('结构图层','Layers')}</span>{([['setups','点位预判','Outlook'],['strokes','笔','Strokes'],['segments','线段','Segments'],['centers','中枢','Centers'],['signals','历史信号','Signals'],['fractals','分型','Fractals'],['anchoredVwap','突破均价线','Breakout VWAP']] as const).map(([key,zh,en])=><button type="button" key={key} aria-pressed={layers[key]} className={layers[key]?'active':''} onClick={()=>setLayers(l=>({...l,[key]:!l[key]}))}><span className="layer-state-indicator" aria-hidden="true">{layers[key]&&<Check size={13} strokeWidth={3}/>}</span>{t(zh,en)}</button>)}{layers.centers&&<CenterLayerSelector value={centerLayer} onChange={setCenterLayer}/>}</div>}
+          {layerMenu&&<div id="chart-layers" className="layer-toolbar"><span><Layers3 size={12}/>{t('结构图层','Layers')}</span>{([['strokes','笔','Strokes'],['segments','线段','Segments'],['centers','中枢','Centers'],['signals','历史信号','Signals'],['fractals','分型','Fractals'],['anchoredVwap','突破均价线','Breakout VWAP']] as const).map(([key,zh,en])=><button type="button" key={key} aria-pressed={layers[key]} className={layers[key]?'active':''} onClick={()=>setLayers(l=>({...l,[key]:!l[key]}))}><span className="layer-state-indicator" aria-hidden="true">{layers[key]&&<Check size={13} strokeWidth={3}/>}</span>{t(zh,en)}</button>)}{layers.centers&&<CenterLayerSelector value={centerLayer} onChange={setCenterLayer}/>}</div>}
           {error&&<div className="data-error" role="alert"><AlertTriangle size={20}/><div>
             <b>{displaySymbol(selected.symbol)} · {t(TIME_LABEL[interval],interval)} · {data?t('行情更新失败','Refresh failed'):t('暂无行情','Data unavailable')}</b>
             <p>{marketLoadErrorText(error,language)} {data&&receivedAt&&t(`图中保留 ${readableTime(receivedAt/1000,locale)} 获取的K线，新信号已暂停。`,`Showing candles fetched at ${readableTime(receivedAt/1000,locale)}. New signals are paused.`)}</p>
             <button disabled={loading} onClick={()=>void fetchData()}>{loading?t('正在重试','Retrying'):t('重新加载','Retry')}</button><button onClick={()=>fileInput.current?.click()}>{t('导入CSV','Import CSV')}</button>
           </div></div>}
           {data&&cached&&!replayActive&&!error&&<div className="source-quote-line" role="status">{t('正在显示本机保存的已完成K线，等待最新行情。','Showing completed candles saved on this computer while updating.')}</div>}
-          {data&&(!cached||replayActive)&&(!error||replayActive)&&<FeedStatus data={data} displayBar={last} forecast={rawForecast} health={health} replay={replayActive} imported={imported}/>}
+          {data&&(!cached||replayActive)&&(!error||replayActive)&&<FeedStatus data={data} displayBar={last} health={health} replay={replayActive} imported={imported}/>}
           {quote&&<div className="source-quote-line">
             <strong>{quote.venue}{quote.contract&&' · '+quote.contract}</strong>
             <span>{quote.quality==='realtime'?t('最新成交','Last trade'):t('最新报价','Latest quote')} {priceText(quote.price)}</span>
@@ -339,7 +336,7 @@ function HomeContent(){
             {quote.nativeCandle&&!quote.candle&&<span>{interval} · {t('开','O')} {priceText(quote.nativeCandle.open)}　{t('高','H')} {priceText(quote.nativeCandle.high)}　{t('低','L')} {priceText(quote.nativeCandle.low)}　{t('收','C')} {priceText(quote.nativeCandle.close)}</span>}
           </div>}
           {(data||!error)&&<>
-          <TerminalChart key={history.key||`${selected.id}-${interval}-${imported}`} candles={chartSnapshot} liveBar={liveBar} analysisStart={analysisStart} historyPaging={history.paging} penMode={penMode} analysis={analysis} layers={layers} market={market} source={data?.source} symbol={selected.symbol} interval={interval} loading={loading&&!data} forecast={rawForecast??undefined} dataFresh={displayForecast} strokeCenters={strokeCenters} centerLayer={centerLayer}/>
+          <TerminalChart key={history.key||`${selected.id}-${interval}-${imported}`} candles={chartSnapshot} liveBar={liveBar} analysisStart={analysisStart} historyPaging={history.paging} penMode={penMode} analysis={analysis} layers={layers} market={market} source={data?.source} symbol={selected.symbol} interval={interval} loading={loading&&!data}  strokeCenters={strokeCenters} centerLayer={centerLayer}/>
           <LinkedTimeframes data={linkedData} higher={cached&&!replayActive?undefined:higherFeed} replayBar={last} replaying={replayActive} asOf={cutoff} imported={imported}/>
           <div className="replay-toolbar"><span><RotateCcw size={13}/>{replay===null?t('历史回放','Replay'):t('正在回放','Replaying')}</span>
             <button aria-label={t("回退一根K线","Previous bar")} disabled={timeline.length<2} onClick={()=>{setPlaying(false);seekReplay(Math.max(1,(replay??timeline.length)-1));}}><StepBack size={14}/></button>
@@ -355,13 +352,11 @@ function HomeContent(){
         </section>
         <aside className="analysis-rail">
           <AiConsensusPanel market={market} symbol={selected.symbol} interval={interval} enabled={live&&!imported&&!replayActive&&!cached&&!loading&&!!data&&health.allowSignals} onDebateSnapshot={setDebateSnapshot}/>
-          <ConfluencePanel analysis={analysis} loading={loading||pendingContext} interval={interval} market={market} forecast={rawForecast??undefined} dataFresh={displayForecast}
+          <ConfluencePanel analysis={analysis} loading={loading||pendingContext} interval={interval} market={market} 
             breakoutFlow={data&&!cached&&!imported&&market==='crypto'&&['BTCUSDT','ETHUSDT'].includes(data.instrument.symbol)&&<BreakoutFlow candles={candles} interval={interval} symbol={data.instrument.symbol} venue={data.instrument.exchange}/>}/>
           <section className="bias-card panel"><div className="card-top"><span><Crosshair size={15}/>{t('多空结构倾向','Long / short bias')}</span></div><div className="bias-label"><span className={`status-dot ${analysis&&analysis.bias.long<50?'bear':''}`}/>{analysis?.bias.label||t('等待结构识别','Waiting for structure')}<small>{replay!==null?t('历史截面','Historical snapshot'):last?.closed===false?t('以已完成K线分析','Closed bars only'):t('当前截面','Current snapshot')}</small></div><div className="bias-numbers"><div><span>{t("多方","Long")}</span><strong className="positive">{analysis?Math.round(analysis.bias.long):'—'}<small>%</small></strong></div><div><span>{market==='cn'?t('看空','Bearish'):t('空方','Short')}</span><strong className="negative">{analysis?Math.round(analysis.bias.short):'—'}<small>%</small></strong></div></div><div className="bias-bar"><span style={{width:`${analysis?.bias.long??50}%`}}/><span style={{width:`${analysis?.bias.short??50}%`}}/></div><p className="bias-note">{rawAnalysis?.bias.label==='样本不足'?t('样本不足，暂按中性显示。','Limited history; showing a neutral bias.'):t('结构倾向 · 非胜率','Structural bias · not win probability')}</p><div className="factor-list">{analysis?.bias.factors.map((f,i)=><div className="factor" key={i} title={f.detail}><span>{f.name}</span><div className="factor-track"><i style={{width:`${Math.min(100,Math.abs(f.value)*4)}%`,background:f.value>=0?'var(--green)':'var(--red)'}}/></div><b className={f.value>=0?'positive':'negative'}>{f.value>0?'+':''}{f.value}</b></div>)||<div className="empty-mini">{t('加载行情后计算结构因子','Factors appear after data loads')}</div>}</div>{market==='cn'&&<p className="market-note">{t('空方表示看空倾向，A股普通账户不能直接裸卖空。','Short expresses bearish bias; ordinary A-share accounts cannot sell naked short.')}</p>}</section>
           <section className="center-card panel"><div className="card-top"><span><Layers3 size={15}/>{t('最近线段中枢','Latest segment center')}</span><span className="mini-tag">{center?`${t('段','S')}${analysis!.centers.length}`:t('待识别','No center yet')}</span></div><div className="structure-stats"><div><small>{t("有效笔","Valid strokes")}</small><b>{analysis?.strokes.filter(s=>s.confirmed).length??'—'}</b></div><div><small>{t("线段","Segments")}</small><b>{analysis?.segments.filter(s=>s.confirmed).length??'—'}</b></div><div><small>{t("线段中枢","Segment centers")}</small><b>{analysis?.centers.length??'—'}</b></div></div><div className="boundary"><span>{t("中枢上沿 ","Center upper ")}<b>ZG</b></span><strong>{center?priceText(center.high):t('尚未形成','Not formed')}</strong></div><div className="boundary"><span>{t("中枢下沿 ","Center lower ")}<b>ZD</b></span><strong>{center?priceText(center.low):t('尚未形成','Not formed')}</strong></div><p className="micro-copy">{center?center.status==='active'?t('观察中枢震荡与次级别离开后的回试。','Track center consolidation and retests after lower-level departures.'):t('最近中枢已被突破，跟踪后续结构。','The latest center has broken; track subsequent structure.'):t('当前区间尚未形成中枢。','No center has formed in this range.')}</p><CenterHistory centers={analysis?.centers??[]} strokeCenters={strokeCenters} candles={candles} interval={interval}/></section>
-          <section className="sample-card panel"><div className="card-top"><span><BarChart3 size={15}/>{t('相似样本结果','Similar historical outcomes')}</span><span className="sample-n">n = {cal?.samples??0}</span></div><p className="micro-copy">{t(`相似走势之后 ${cal?.horizon??12} 根K线`,`Next ${cal?.horizon??12} bars after similar structures`)}</p><div className="sample-bar">{cal&&cal.samples>0?<><i style={{width:`${cal.up}%`}}/><i style={{width:`${cal.flat}%`}}/><i style={{width:`${cal.down}%`}}/></>:<i className="no-samples"/>}</div><div className="sample-values"><span><i className="green"/>{t("上涨 ","Up ")}<b>{cal&&cal.samples?`${cal.up.toFixed(0)}%`:'—'}</b></span><span><i className="gray"/>{t("横盘 ","Flat ")}<b>{cal&&cal.samples?`${cal.flat.toFixed(0)}%`:'—'}</b></span><span><i className="red"/>{t("下跌 ","Down ")}<b>{cal&&cal.samples?`${cal.down.toFixed(0)}%`:'—'}</b></span></div><div className="sample-confidence">{cal&&cal.samples>=20?<><CheckCircle2 size={12}/><span>{t('上涨比例95%区间','95% interval for up frequency')} {cal.wilsonLow.toFixed(0)}–{cal.wilsonHigh.toFixed(0)}%</span></>:<><AlertTriangle size={12}/><span>{t("样本不足20个，比例仅供观察","Fewer than 20 samples; descriptive only")}</span></>}</div><p className="micro-copy">{t('历史涨跌分布','Historical price outcomes')}</p></section>
         </aside>
-        <section className="outlook-panel panel">
           <div className="outlook-heading">
             <div className="outlook-tabs"><strong>{t('缠论结构信号历史','Chan structure signal history')}</strong></div>
             <button className="text-button" onClick={exportAnalysis} disabled={!analysis}>{t('导出分析','Export analysis')} <Download size={12}/></button>
