@@ -35,7 +35,13 @@ type LedgerSignalRow = {
   generated_at:number;trigger_price:number;invalidation_price:number;target_price:number;
   status:string;entry_price?:number|null;entry_at?:number|null;exit_price?:number|null;
   settled_at?:number|null;result_reason?:string|null;
-  evidence?:{lifecycle?:Array<{source?:string;candleTime?:number;priceBasis?:string}>};
+  evidence?:{
+    lifecycle?:Array<{source?:string;candleTime?:number;priceBasis?:string}>;
+    debate?:{
+      snapshotId:string;status:string;direction:string;consensus:string;approved:boolean;
+      independent:Array<{modelId:string;providerModelId:string;role:string;side:string;confidence:number;thesis:string;risks:string[]}>;
+    };
+  };
 };
 type LedgerSignalStats = {
   published:number;triggered:number;wins:number;losses:number;waitingEntry:number;
@@ -532,6 +538,14 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
             </div>
             <small>{new Date(signal.generated_at).toLocaleString(locale)} · {signal.family} · {t('评分','Score')} {signal.score}</small>
             {signal.result_reason&&<small>{signal.result_reason}</small>}
+            {signal.evidence?.debate&&<details className="watch-signal-debate">
+              <summary>{t('关联三模型辩论','Linked three-model debate')} · {signal.evidence.debate.consensus} · {signal.evidence.debate.approved?t('通过','Approved'):t('未通过','Not approved')}</summary>
+              <small>Snapshot: {signal.evidence.debate.snapshotId}</small>
+              {signal.evidence.debate.independent.map(report=><p key={report.providerModelId}>
+                <b>{report.providerModelId||report.modelId}</b> · {report.side} · {Math.round(report.confidence*100)}% · {report.thesis}
+                {report.risks.length>0&&<small> · {t('风险','Risks')}: {report.risks.join('；')}</small>}
+              </p>)}
+            </details>}
             {latestEvidence&&<small>{t('行情证据','Candle evidence')}: {latestEvidence.source??'—'} · {latestEvidence.candleTime?new Date(latestEvidence.candleTime*1000).toLocaleString(locale):'—'}</small>}
           </article>;
         })}
