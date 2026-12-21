@@ -5,7 +5,6 @@ import type {FeedHealth} from '@/lib/feed-health';
 import {candleAvailableAt} from '@/lib/timeframe-context';
 import {useLanguage} from '@/lib/language';
 import {marketDisplayText} from '@/lib/market-i18n';
-import {priceText} from './terminal-chart';
 
 export default function FeedStatus({data,displayBar,health,replay=false,imported=false}:{data:MarketData|null;displayBar?:Candle;health:FeedHealth;replay?:boolean;imported?:boolean}) {
   const {t,language,locale}=useLanguage(),[now,setNow]=useState(()=>Date.now());
