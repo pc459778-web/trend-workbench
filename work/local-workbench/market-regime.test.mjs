@@ -46,7 +46,7 @@ test('runtime trigger gate is independent of legacy forecast journal fields',()=
 test('runtime candidate scanner no longer depends on a legacy forecast journal',()=>{
   const candles=Array.from({length:80},(_,i)=>{
     const close=100+i*0.25;
-    return {time:1800000000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>74?180:100,closed:true};
+    return {time:1700000000+i*300,open:close-0.08,high:close+0.2,low:close-0.2,close,volume:i>74?180:100,closed:true};
   });
   const candidates=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles,higher:[]});
   const candidate=candidates.find(item=>item.family==='momentum-burst'&&item.side==='long');
