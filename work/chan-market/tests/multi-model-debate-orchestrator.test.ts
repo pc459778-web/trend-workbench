@@ -136,6 +136,23 @@ test('runs independent, cross-challenge and central adjudication against one sna
  assert.equal(result.result.decision,'ready');
  assert.ok(result.logs.length>=7);
 });
+test('mixed independent directions remain visible in the full debate result',async()=>{
+ const sides=['long','short','neutral'] as const;
+ const providers=[provider('a'),provider('b'),provider('c')].map((base,index)=>({
+  ...base,
+  async invoke(request:Parameters<typeof base.invoke>[0],signal:AbortSignal){
+   const response=await base.invoke(request,signal);
+   return {...response,report:{...response.report,side:sides[index]}};
+  },
+ }));
+ const result=await runFullDebate({snapshotId:'s1',evidence,providers,adjudicator,gates,budget});
+ assert.equal(result.independent.length,3);
+ assert.deepEqual(result.independent.map(report=>report.side),['long','short','neutral']);
+ assert.equal(result.result.consensus,'mixed');
+ assert.equal(result.result.approved,false);
+ assert.equal(result.result.decision,'waiting');
+});
+
 test('model proposal cannot pass deterministic hard gates',async()=>{
  const result=await runFullDebate({snapshotId:'s1',evidence,providers:[provider('a'),provider('b'),provider('c')],adjudicator,gates:{...gates,closedCandleTrigger:false},budget});
  assert.equal(result.result.approved,false);
