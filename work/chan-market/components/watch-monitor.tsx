@@ -29,6 +29,19 @@ type SignalRejectionEntry = {
   reason: string;
 };
 
+type LedgerSignalRow = {
+  id:string;symbol:string;interval:string;side:'long'|'short';family:string;score:number;
+  generated_at:number;trigger_price:number;invalidation_price:number;target_price:number;
+  status:string;entry_price?:number|null;entry_at?:number|null;exit_price?:number|null;
+  settled_at?:number|null;result_reason?:string|null;
+  evidence?:{lifecycle?:Array<{source?:string;candleTime?:number;priceBasis?:string}>};
+};
+type LedgerSignalStats = {
+  published:number;triggered:number;wins:number;losses:number;waitingEntry:number;
+  pendingSettlement:number;expired:number;untriggered:number;dataGap:number;
+  ambiguous:number;triggerRatePct:number|null;winRatePct:number|null;winRateSampleSize:number;
+};
+
 function isSignalCandidate(value: unknown): value is SignalCandidate {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
@@ -72,8 +85,39 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const [universeRows,setUniverseRows]=useState<Array<{symbol:string;quoteVolume24h:number;priceChangePct24h:number;tradeCount24h:number|null;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number;rank:number;asOf:number;warnings:string[]}>>([]);
   const [universeLoading,setUniverseLoading]=useState(false),[universeError,setUniverseError]=useState(''),[universeAsOf,setUniverseAsOf]=useState<number|null>(null);
   const [batchReplay,setBatchReplay]=useState<{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];symbols:number;insufficientHistory:string[];maxGroupDrawdownR:number|null;scenarios:ReturnType<typeof runShortTermHistoricalCostSensitivityReplay>;errors:string[]}|null>(null);
+  const [ledgerSignals,setLedgerSignals]=useState<LedgerSignalRow[]>([]);
+  const [ledgerStats,setLedgerStats]=useState<LedgerSignalStats|null>(null);
+  const [ledgerAsOf,setLedgerAsOf]=useState<number|null>(null);
+  const [ledgerError,setLedgerError]=useState('');
   const enabled=controlledEnabled??localEnabled;
   const callback=useRef(onSnapshot);
+  useEffect(()=>{
+    let active=true;
+    let busy=false;
+    const loadLedger=async()=>{
+      if(busy)return;
+      busy=true;
+      try{
+        const response=await fetch('/api/short-term-signals?limit=100',{
+          credentials:'same-origin',
+          headers:{Accept:'application/json'},
+          signal:AbortSignal.timeout(10000),
+        });
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const payload=await response.json() as {asOf?:number;signals?:LedgerSignalRow[];stats?:LedgerSignalStats};
+        if(!active)return;
+        setLedgerSignals(Array.isArray(payload.signals)?payload.signals:[]);
+        setLedgerStats(payload.stats??null);
+        setLedgerAsOf(typeof payload.asOf==='number'?payload.asOf:Date.now());
+        setLedgerError('');
+      }catch(error){
+        if(active)setLedgerError(error instanceof Error?error.message:'信号账本读取失败');
+      }finally{busy=false;}
+    };
+    void loadLedger();
+    const timer=setInterval(()=>{void loadLedger();},15000);
+    return()=>{active=false;clearInterval(timer);};
+  },[]);
 
   function scheduleSignalPublish(delay=350){
     if(signalPublishTimer.current!==null)return;
@@ -445,6 +489,50 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         <div className="watch-candidate-metrics">{candidate.derivativeVenue&&<span>{candidate.derivativeVenue}</span>}<span>{t('短线评分','Signal score')} {candidate.score} / 100 · {t('证据覆盖','Coverage')} {candidate.coveragePct}%</span><span>{t('优先级指数','Priority index')} {candidate.priorityScore}/100 · {candidate.freshness==='fresh'?t('新鲜','Fresh'):t('过期','Stale')}</span><span>{t('风险回报','R:R')} 1:{candidate.riskReward.toFixed(2)}</span><span>{t('触发参考','Trigger')} {priceText(candidate.triggerPrice)}</span><span>{t('失效参考','Invalidation')} {priceText(candidate.invalidationPrice)}</span><span>{t('目标参考','Target')} {priceText(candidate.targetPrice)}</span>{candidate.takerImbalance!==undefined&&candidate.takerImbalance!==null&&<span>{t('主动买卖差','Taker imbalance')} {(candidate.takerImbalance*100).toFixed(1)}%</span>}{candidate.oiChangePct!==undefined&&candidate.oiChangePct!==null&&<span>OI {candidate.oiChangePct.toFixed(2)}%</span>}{candidate.fundingRate!==undefined&&candidate.fundingRate!==null&&<span>{t('最近结算费率','Last settled funding')} {(candidate.fundingRate*100).toFixed(3)}%</span>}{candidate.nearestSupport&&<span>{t('最近支撑区','Nearest support')} {priceText(candidate.nearestSupport.low)} – {priceText(candidate.nearestSupport.high)} · {candidate.nearestSupport.touches}{t('次触碰',' touches')} · {candidate.nearestSupport.timeframe}</span>}{candidate.nearestResistance&&<span>{t('最近压力区','Nearest resistance')} {priceText(candidate.nearestResistance.low)} – {priceText(candidate.nearestResistance.high)} · {candidate.nearestResistance.touches}{t('次触碰',' touches')} · {candidate.nearestResistance.timeframe}</span>}{candidate.roomToOpposingZoneR!==undefined&&candidate.roomToOpposingZoneR!==null&&<span>{t('到前方关键区域','Room to opposing zone')} {candidate.roomToOpposingZoneR.toFixed(2)}R</span>}</div>
         <p>{candidate.reasons.join(' ')}</p>{candidate.warnings.length>0&&<small>{candidate.warnings.join(' ')}</small>}
       </article>)}</div>}
+    </section>
+
+    <section className="watch-signal-ledger" aria-label={t('短线信号记录','Short-term signal ledger')}>
+      <header><h3>{t('短线信号记录','Short-term signal ledger')}</h3><span>{t('已发布信号 · 每15秒刷新 · 模拟行情触价统计','Published signals · refreshes every 15s · simulated candle-touch accounting')}</span></header>
+      {ledgerError&&<small role="status">{t('信号账本暂时无法读取','Signal ledger temporarily unavailable')}: {ledgerError}</small>}
+      {ledgerStats&&<div className="watch-signal-ledger-stats">
+        <span>{t('已发布','Published')} <b>{ledgerStats.published}</b></span>
+        <span>{t('已触发','Triggered')} <b>{ledgerStats.triggered}</b></span>
+        <span>{t('胜率','Win rate')} <b>{ledgerStats.winRatePct===null?'—':`${ledgerStats.winRatePct.toFixed(1)}%`}</b> <small>n={ledgerStats.winRateSampleSize}</small></span>
+        <span>{t('等待入场','Waiting')} <b>{ledgerStats.waitingEntry}</b></span>
+        <span>{t('待结算','Open')} <b>{ledgerStats.pendingSettlement}</b></span>
+        <span>{t('模糊','Ambiguous')} <b>{ledgerStats.ambiguous}</b></span>
+        <span>{t('数据缺口','Data gaps')} <b>{ledgerStats.dataGap}</b></span>
+        <span>{t('未触发/过期','Untriggered/expired')} <b>{ledgerStats.untriggered+ledgerStats.expired}</b></span>
+      </div>}
+      {!ledgerSignals.length?<p>{t('暂无已发布信号记录。过滤候选不会进入此表。','No published signal records yet. Filtered candidates are excluded.')}</p>:<div className="watch-signal-ledger-list">
+        {ledgerSignals.map(signal=>{
+          const statusLabel:Record<string,string>={
+            waiting_entry:t('等待入场','Waiting entry'),entered:t('已模拟入场','Simulated entry'),
+            won:t('止盈','Target hit'),lost:t('止损','Stop hit'),ambiguous:t('结果模糊','Ambiguous'),
+            data_gap:t('行情缺口','Data gap'),expired:t('已过期','Expired'),untriggered:t('未触发','Untriggered'),
+          };
+          const latestEvidence=signal.evidence?.lifecycle?.at(-1);
+          return <article className="watch-signal-ledger-item" key={signal.id}>
+            <div className="watch-signal-ledger-heading">
+              <strong>{signal.symbol}</strong><span>{signal.interval}</span>
+              <span className={signal.side==='long'?'long':'short'}>{signal.side==='long'?t('看多','Long'):t('看空','Short')}</span>
+              <b>{statusLabel[signal.status]??signal.status}</b>
+            </div>
+            <div className="watch-signal-ledger-prices">
+              <span>{t('触发','Trigger')} {priceText(signal.trigger_price)}</span>
+              <span>{t('止损','Stop')} {priceText(signal.invalidation_price)}</span>
+              <span>{t('目标','Target')} {priceText(signal.target_price)}</span>
+              {signal.entry_price!=null&&<span>{t('模拟入场','Entry')} {priceText(signal.entry_price)}</span>}
+              {signal.exit_price!=null&&<span>{t('模拟退出','Exit')} {priceText(signal.exit_price)}</span>}
+            </div>
+            <small>{new Date(signal.generated_at).toLocaleString(locale)} · {signal.family} · {t('评分','Score')} {signal.score}</small>
+            {signal.result_reason&&<small>{signal.result_reason}</small>}
+            {latestEvidence&&<small>{t('行情证据','Candle evidence')}: {latestEvidence.source??'—'} · {latestEvidence.candleTime?new Date(latestEvidence.candleTime*1000).toLocaleString(locale):'—'}</small>}
+          </article>;
+        })}
+      </div>}
+      {ledgerAsOf&&<small>{t('账本更新时间','Ledger updated')}: {new Date(ledgerAsOf).toLocaleTimeString(locale)}</small>}
+      <small>{t('胜率只计算已结算的止盈与止损；模糊、数据缺口、未触发和待结算记录不计入分母。OHLC触价不代表真实成交。','Win rate includes only settled target/stop outcomes; ambiguous, data-gap, untriggered and pending records are excluded. OHLC touches are not real fills.')}</small>
     </section>
 
     {(interval==='5m'||interval==='15m')&&<section className="watch-replay" aria-label={t('历史策略回放','Historical strategy replay')}>
