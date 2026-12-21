@@ -4,7 +4,7 @@ import { runFullDebate, type ChallengeProviderAdapter, type AdjudicatorAdapter, 
 import type { IndependentModelReport, ModelEvidence, DebateHardGates, AdjudicationProposal } from '../lib/multi-model-debate.ts';
 
 const evidence:ModelEvidence[]=[{id:'e1',source:'market-data',observedAt:100,value:'closed bar'}];
-const gates:DebateHardGates={dataFresh:true,dataComplete:true,closedCandleTrigger:true,priceInsideEntryZone:true,higherTimeframesAligned:true,energyConfirmed:true,riskRewardAtLeastMinimum:true,noInvalidation:true marketRegimeConfirmed: true,};
+const gates:DebateHardGates={dataFresh:true,dataComplete:true,closedCandleTrigger:true,priceInsideEntryZone:true,higherTimeframesAligned:true,energyConfirmed:true,riskRewardAtLeastMinimum:true,noInvalidation:true, marketRegimeConfirmed:true,};
 const budget:DebateBudget={maxCalls:3,maxConcurrent:3,timeoutMs:100,maxEstimatedCostUsd:3,minimumIndependentModels:3,maxChallengeCalls:3,maxChallengeCostUsd:1,adjudicationCostUsd:1};
 function waitWithSignal(ms:number,signal:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{
