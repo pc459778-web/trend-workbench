@@ -197,6 +197,12 @@ const signalLedgerBackupTimer=setInterval(()=>{
   }catch(error){
     console.warn('[信号账本] 自动备份失败，原账本保持不变：',error?.message||error);
   }
+  try{
+    const backup=paperLedger.backup();
+    if(!backup.skipped)console.log(`[模拟账户] 自动备份完成：${backup.path} · positions=${backup.counts.positions} · events=${backup.counts.events}`);
+  }catch(error){
+    console.warn('[模拟账户] 自动备份失败，原账本保持不变：',error?.message||error);
+  }
 },6*60*60*1000);
 signalLedgerBackupTimer.unref();
 let exitTimer;
@@ -212,6 +218,12 @@ function shutdown(){
     console.log(`[信号账本] 退出前备份完成：${backup.path} · signals=${backup.counts.signals} · rejections=${backup.counts.rejections}`);
   }catch(error){
     console.warn('[信号账本] 退出前备份失败，原账本保持不变：',error?.message||error);
+  }
+  try{
+    const backup=paperLedger.backup();
+    if(!backup.skipped)console.log(`[模拟账户] 退出前备份完成：${backup.path} · positions=${backup.counts.positions} · events=${backup.counts.events}`);
+  }catch(error){
+    console.warn('[模拟账户] 退出前备份失败，原账本保持不变：',error?.message||error);
   }
   signalLedger.close();
   paperLedger.close();
