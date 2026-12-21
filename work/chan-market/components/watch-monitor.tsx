@@ -13,6 +13,7 @@ import { runShortTermHistoricalReplay, runShortTermHistoricalCostSensitivityRepl
 export interface WatchMonitorProps {
   watchlist:Instrument[];interval:Interval;enabled?:boolean;onAddInstrument?:(instrument:Instrument)=>void;
   onEnabledChange?:(enabled:boolean)=>void;onSnapshot?:(snapshot:WatchSnapshot)=>void;
+  debateSnapshot?:{snapshotId:string;symbol:string;interval:string}|null;
 }
 function perpetualMarketScore(row:{quoteVolume24h:number;tradeCount24h:number|null;spreadBps:number;bidNotionalUsdt:number;askNotionalUsdt:number}):number|null {
   if(row.tradeCount24h===null)return null;
@@ -70,7 +71,7 @@ function isSignalRejectionEntry(value: unknown): value is SignalRejectionEntry {
     typeof v.reason === 'string' && v.reason.length <= 2000;
 }
 
-export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument}:WatchMonitorProps) {
+export default function WatchMonitor({watchlist,interval,enabled:controlledEnabled,onEnabledChange,onSnapshot,onAddInstrument,debateSnapshot}:WatchMonitorProps) {
   const {t,language,locale}=useLanguage();
   const [localEnabled,setLocalEnabled]=useState(false),[rows,setRows]=useState<Record<string,WatchRow>>({}),[candidateRows,setCandidateRows]=useState<Record<string,SignalCandidate[]>>({}),[snapshotRows,setSnapshotRows]=useState<Record<string,WatchSnapshot>>({}),[replayRows,setReplayRows]=useState<Record<string,{summary:ShortTermReplaySummary;groups:ShortTermReplayGroup[];error?:string}>>({});
   const [notificationPermission,setNotificationPermission]=useState<'default'|'granted'|'denied'|'unsupported'>('default');
@@ -178,7 +179,11 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       method:'POST',
       credentials:'same-origin',
       headers:{'Content-Type':'application/json',Accept:'application/json'},
-      body:JSON.stringify({signals:batch}),
+      body:JSON.stringify({signals:batch.map(candidate=>
+        debateSnapshot&&debateSnapshot.symbol===candidate.symbol&&debateSnapshot.interval===candidate.interval
+          ?{...candidate,debateSnapshotId:debateSnapshot.snapshotId}
+          :candidate
+      )}),
       signal:AbortSignal.timeout(12000),
     });
     if(!response.ok){
