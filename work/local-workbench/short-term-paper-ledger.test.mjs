@@ -88,3 +88,20 @@ test('rejects malformed signals and keeps the simulation mode explicitly isolate
   assert.throws(()=>ledger.openFromSignal({...signal(),side:'neutral'}),/模拟开仓/);
   assert.equal(ledger.summary().mode,'paper-only');
 });
+
+test('creates an integrity-checked paper account backup without replacing the live database',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'paper-ledger-backup-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const filename=join(dir,'paper.sqlite');
+  const ledger=createShortTermPaperLedger({filename,now:()=>2_000});
+  ledger.openFromSignal(signal());
+  const backup=ledger.backup();
+  assert.equal(backup.integrity,'ok');
+  assert.deepEqual(backup.counts,{positions:1,events:1});
+  assert.ok(backup.sizeBytes>0);
+  const restored=createShortTermPaperLedger({filename:backup.path,now:()=>3_000});
+  assert.equal(restored.summary().openPositions,1);
+  restored.close();
+  assert.equal(ledger.summary().openPositions,1);
+  ledger.close();
+});
