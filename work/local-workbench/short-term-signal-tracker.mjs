@@ -62,7 +62,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
     for (const original of signals) {
       let signal = original;
       const baselineMs = signal.status === 'entered' ? signal.entry_at : signal.generated_at;
-      const expectedFirstOpen = Math.floor(baselineMs / 1000 / interval) * interval;
+      const expectedFirstOpen = Math.ceil(baselineMs / 1000 / interval) * interval;
       const candidates = closed.filter(c => (c.time + interval) * 1000 > baselineMs);
       if (!candidates.length) {
         const latest = closed.at(-1);
