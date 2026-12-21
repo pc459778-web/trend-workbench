@@ -49,6 +49,14 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const windows=new Set();
 let lastAiRequestAt=0;
+// Server-owned short-lived snapshots prevent clients from fabricating debate provenance.
+const recentDebateSnapshots=new Map();
+function rememberDebateSnapshot(snapshotId,snapshot){
+  const now=Date.now();
+  for(const [key,value] of recentDebateSnapshots)if(now-value.generatedAt>30*60*1000)recentDebateSnapshots.delete(key);
+  recentDebateSnapshots.set(snapshotId,snapshot);
+  while(recentDebateSnapshots.size>100)recentDebateSnapshots.delete(recentDebateSnapshots.keys().next().value);
+}
 async function readJsonBody(req,maxBytes=8192){
   let body='',size=0;
   for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new MarketError('请求内容过大。',413);body+=chunk.toString('utf8');}
@@ -326,10 +334,13 @@ const server=http.createServer(async(req,res)=>{
       const opinions=debate.independent.map(item=>({agentId:item.modelId,providerModelId:item.providerModelId,role:item.role,direction:item.side==='long'?'LONG':item.side==='short'?'SHORT':'NEUTRAL',confidence:Math.round(item.confidence*100),reasons:[item.thesis],risks:item.risks,invalidation:[]}));
       const summary=debate.result.approved&&riskGate.status==='PASS'?'多模型辩论通过且独立风险规则通过。':
         [...debate.result.blockedBy,...(riskGate.status==='PASS'?[]:riskGate.reasons)].join('；')||'模型辩论未达到可执行门槛，保持观望。';
-      return json(res,200,{status,direction,confidence,agreement,opinions,summary,errors:debate.errors.map(message=>({agentId:'debate',message})),
-        generatedAt:Date.now(),engineMode:'adversarial-debate',debate:{snapshotId,independent:debate.independent,challenges:debate.challenges,proposal:debate.proposal,result:debate.result,logs:debate.logs,estimatedCostUsd:debate.estimatedCostUsd,gates},
+      const generatedAt=Date.now();
+      const debateResponse={status,direction,confidence,agreement,opinions,summary,errors:debate.errors.map(message=>({agentId:'debate',message})),
+        generatedAt,engineMode:'adversarial-debate',debate:{snapshotId,independent:debate.independent,challenges:debate.challenges,proposal:debate.proposal,result:debate.result,logs:debate.logs,estimatedCostUsd:debate.estimatedCostUsd,gates},
         riskGate,strategy,evidence:{symbol:evidence.symbol,timeframe:evidence.timeframe,asOf:evidence.asOf,source:marketData.source,technicalEvidence:evidence.technicalEvidence,perpetualStatus:perpetual?.status??'not-requested'},
-        configWarnings:warnings,disclaimer:'多模型辩论仅为研究意见，不是交易指令。入场确认日志当前未接入服务端，因此入场硬门槛默认阻断；不会据此自动下单或推送交易信号。'});
+        configWarnings:warnings,disclaimer:'多模型辩论仅为研究意见，不是交易指令。入场确认日志当前未接入服务端，因此入场硬门槛默认阻断；不会据此自动下单或推送交易信号。'};
+      rememberDebateSnapshot(snapshotId,debateResponse);
+      return json(res,200,debateResponse);
     }
     if(url.pathname==='/api/short-term-signals'&&req.method==='POST'){
       if(!String(req.headers['content-type']||'').toLowerCase().includes('application/json'))
@@ -347,7 +358,21 @@ const server=http.createServer(async(req,res)=>{
 
         const {id,symbol,interval,family,side,score,coveragePct,
           triggerPrice,invalidationPrice,targetPrice,riskReward,asOf,
-          reasons,warnings,status,entryStatus}=item;
+          reasons,warnings,status,entryStatus,debateSnapshotId}=item;
+        let debateEvidence=null;
+        if(debateSnapshotId!==undefined){
+          if(typeof debateSnapshotId!=='string'||!debateSnapshotId||debateSnapshotId.length>240)
+            throw new MarketError(`第 ${index+1} 条信号辩论快照 ID 无效。`,400);
+          const snapshot=recentDebateSnapshots.get(debateSnapshotId);
+          if(!snapshot||Date.now()-snapshot.generatedAt>30*60*1000)
+            throw new MarketError(`第 ${index+1} 条信号对应的服务端辩论快照不存在或已过期，请重新研判。`,422);
+          if(snapshot.evidence?.symbol!==symbol||snapshot.evidence?.timeframe!==interval)
+            throw new MarketError(`第 ${index+1} 条信号与辩论快照的标的或周期不匹配。`,422);
+          debateEvidence={snapshotId:debateSnapshotId,generatedAt:snapshot.generatedAt,status:snapshot.status,direction:snapshot.direction,
+            consensus:snapshot.debate?.result?.consensus??'insufficient',approved:snapshot.debate?.result?.approved===true,
+            independent:snapshot.debate?.independent??[],challenges:snapshot.debate?.challenges??[],
+            proposal:snapshot.debate?.proposal??null,result:snapshot.debate?.result??null,gates:snapshot.debate?.gates??{}};
+        }
 
         if(typeof symbol!=='string'||! /^[A-Z0-9]{2,30}USDT$/.test(symbol))
           throw new MarketError(`第 ${index+1} 条信号标的无效。`,400);
@@ -402,6 +427,7 @@ const server=http.createServer(async(req,res)=>{
             riskReward:actualRR,
             entryStatus:entryStatus==='ready'?'client-ready-unverified':entryStatus,
             reasons,
+            ...(debateEvidence?{debate:debateEvidence}:{}),
           },
           warnings:[
             ...warnings,
