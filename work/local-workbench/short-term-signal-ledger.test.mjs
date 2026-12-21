@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -76,6 +76,14 @@ test('creates an integrity-checked backup and restores it to a separate file wit
     assert.deepEqual(backup.counts, { signals: 1, rejections: 1 });
     assert.match(backup.sha256, /^[a-f0-9]{64}$/);
     assert.equal((statSync(backup.path).mode & 0o777) & 0o077, 0);
+
+    const corruptPath = join(dir, 'corrupt.sqlite');
+    await writeFile(corruptPath, 'not a sqlite database');
+    assert.throws(() => ledger.verifyBackup(corruptPath));
+    assert.throws(() => ledger.restoreBackup({
+      source: corruptPath,
+      directory: recoveryDirectory,
+    }));
 
     // A later live write must not alter the already-created snapshot.
     ledger.publish(signal({
