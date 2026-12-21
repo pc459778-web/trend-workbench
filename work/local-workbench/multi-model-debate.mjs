@@ -110,7 +110,8 @@ function adjudicateDebate(input) {
     "higherTimeframesAligned",
     "energyConfirmed",
     "riskRewardAtLeastMinimum",
-    "noInvalidation"
+    "noInvalidation",
+    "marketRegimeConfirmed"
   ];
   for (const key of gateKeys) {
     if (typeof input.gates?.[key] !== "boolean") blockedBy.push(`\u786C\u95E8\u69DB\u5B57\u6BB5${key}\u7F3A\u5931\u6216\u683C\u5F0F\u65E0\u6548\u3002`);
@@ -123,7 +124,8 @@ function adjudicateDebate(input) {
     ["higherTimeframesAligned", "\u9AD8\u5468\u671F\u65B9\u5411\u672A\u5BF9\u9F50"],
     ["energyConfirmed", "\u884C\u60C5\u80FD\u91CF\u672A\u786E\u8BA4"],
     ["riskRewardAtLeastMinimum", "\u98CE\u9669\u56DE\u62A5\u672A\u8FBE\u5230\u6700\u4F4E\u95E8\u69DB"],
-    ["noInvalidation", "\u7B56\u7565\u5931\u6548\u6761\u4EF6\u5DF2\u89E6\u53D1"]
+    ["noInvalidation", "\u7B56\u7565\u5931\u6548\u6761\u4EF6\u5DF2\u89E6\u53D1"],
+    ["marketRegimeConfirmed", "\u5E02\u573A\u72B6\u6001\u4E0D\u662F\u4E0E\u5019\u9009\u65B9\u5411\u4E00\u81F4\u7684\u5DF2\u786E\u8BA4\u8D8B\u52BF"]
   ];
   for (const [key, label] of gateLabels) if (!input.gates[key]) blockedBy.push(label);
   const side = input.proposal.side;
