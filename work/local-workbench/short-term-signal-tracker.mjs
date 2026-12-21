@@ -1,0 +1,202 @@
+import { evaluateSignalCandle } from './short-term-signal-candle-evaluator.mjs';
+
+const intervalSeconds = Object.freeze({ '5m': 300, '15m': 900 });
+
+function candleEvidence(candle, source, interval, at) {
+  return {
+    method: 'closed-candle-ohLC-touch',
+    source,
+    interval,
+    candleTime: candle.time,
+    candleCloseAt: at,
+    open: candle.open,
+    high: candle.high,
+    low: candle.low,
+    close: candle.close,
+    priceBasis: 'OHLC触价模拟，不代表交易所真实成交',
+  };
+}
+
+/**
+ * Processes published crypto signals from closed market candles only.
+ * No order is placed. Every state change stores its source candle evidence.
+ */
+export async function trackPublishedSignals({ ledger, getCandles, now = Date.now, onError = () => {} }) {
+  if (!ledger || typeof ledger.list !== 'function' || typeof getCandles !== 'function') {
+    throw new TypeError('信号跟踪器依赖无效。');
+  }
+  const active = ledger.list({ limit: 1000 })
+    .filter(signal => ['waiting_entry', 'entered'].includes(signal.status));
+  const groups = new Map();
+  for (const signal of active) {
+    if (!intervalSeconds[signal.interval] || !/^[A-Z0-9]{2,30}USDT$/.test(signal.symbol)) continue;
+    const key = signal.symbol + ':' + signal.interval;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(signal);
+  }
+
+  const summary = { checked: active.length, entered: 0, won: 0, lost: 0, ambiguous: 0, dataGap: 0, errors: 0 };
+  const nowMs = now();
+  const nowSec = Math.floor(nowMs / 1000);
+
+  for (const signals of groups.values()) {
+    const first = signals[0];
+    const interval = intervalSeconds[first.interval];
+    let data;
+    try {
+      data = await getCandles('crypto', first.symbol, first.interval, 100);
+      if (!data || !Array.isArray(data.candles) || typeof data.source !== 'string' || !data.source.trim()) {
+        throw new Error('行情源未提供可审计的 K 线或来源标识。');
+      }
+    } catch (error) {
+      summary.errors++;
+      onError(error, { symbol: first.symbol, interval: first.interval });
+      continue;
+    }
+
+    const closed = data.candles
+      .filter(c => c && c.closed !== false && Number.isSafeInteger(c.time) &&
+        c.time > 0 && c.time + interval <= nowSec - 1)
+      .sort((a, b) => a.time - b.time);
+
+    for (const original of signals) {
+      let signal = original;
+      const baselineMs = signal.status === 'entered' ? signal.entry_at : signal.generated_at;
+      const expectedFirstOpen = Math.floor(baselineMs / 1000 / interval) * interval;
+      const candidates = closed.filter(c => (c.time + interval) * 1000 > baselineMs);
+      if (!candidates.length) {
+        const latest = closed.at(-1);
+        if (latest && nowSec - (latest.time + interval) > interval * 3) {
+          const evidence = {
+            method: 'closed-candle-gap-check',
+            source: data.source,
+            interval: signal.interval,
+            observedAt: nowMs,
+            latestClosedCandleTime: latest.time,
+          };
+          try {
+            if (signal.status === 'waiting_entry') {
+              ledger.markUnentered(signal.id, 'data_gap', { evidence });
+              summary.dataGap++;
+            } else {
+              ledger.markAmbiguous(signal.id, {
+                at: nowMs,
+                reason: '已入场后行情连续缺失，无法可靠确认止盈或止损。',
+                evidence,
+              });
+              summary.ambiguous++;
+            }
+          } catch (error) { summary.errors++; onError(error, { signalId: signal.id }); }
+        }
+        continue;
+      }
+
+      let previousTime = null;
+      let gapDetected = false;
+      for (const candle of candidates) {
+        const closeAt = (candle.time + interval) * 1000;
+        const evidence = candleEvidence(candle, data.source, signal.interval, closeAt);
+        if (previousTime === null && candle.time > expectedFirstOpen + interval ||
+            previousTime !== null && candle.time - previousTime > interval * 1.5) {
+          const gapEvidence = {
+            method: 'closed-candle-gap-check',
+            source: data.source,
+            interval: signal.interval,
+            observedAt: nowMs,
+            previousCandleTime: previousTime,
+            nextCandleTime: candle.time,
+          };
+          try {
+            if (signal.status === 'waiting_entry') {
+              ledger.markUnentered(signal.id, 'data_gap', { evidence: gapEvidence });
+              summary.dataGap++;
+            } else {
+              ledger.markAmbiguous(signal.id, {
+                at: Math.max(nowMs, signal.entry_at + 1),
+                reason: '入场后的 K 线序列存在缺口，无法可靠判定交易结果。',
+                evidence: gapEvidence,
+              });
+              summary.ambiguous++;
+            }
+          } catch (error) { summary.errors++; onError(error, { signalId: signal.id }); }
+          gapDetected = true;
+          break;
+        }
+        previousTime = candle.time;
+
+        const outcome = evaluateSignalCandle(signal, {
+          time: candle.time * 1000,
+          open: candle.open,
+          high: candle.high,
+          low: candle.low,
+          close: candle.close,
+          closed: true,
+          source: data.source,
+        });
+        if (outcome.action === 'no_change') continue;
+        try {
+          if (outcome.action === 'entered') {
+            signal = ledger.confirmEntry(signal.id, {
+              price: outcome.price,
+              at: outcome.at,
+              evidence,
+            });
+            summary.entered++;
+            continue;
+          }
+          if (outcome.action === 'ambiguous') {
+            ledger.markAmbiguous(signal.id, {
+              at: outcome.at,
+              reason: outcome.reason,
+              evidence,
+            });
+            summary.ambiguous++;
+            break;
+          }
+          if (outcome.action === 'won' || outcome.action === 'lost') {
+            ledger.settle(signal.id, {
+              result: outcome.action,
+              price: outcome.price,
+              at: outcome.at,
+              reason: outcome.reason,
+              evidence,
+            });
+            summary[outcome.action]++;
+            break;
+          }
+        } catch (error) {
+          summary.errors++;
+          onError(error, { signalId: signal.id, candleTime: candle.time });
+          break;
+        }
+      }
+      if (gapDetected) continue;
+
+      const latest = closed.at(-1);
+      if (latest && nowSec - (latest.time + interval) > interval * 3 &&
+          ['waiting_entry', 'entered'].includes(signal.status)) {
+        const evidence = {
+          method: 'closed-candle-gap-check',
+          source: data.source,
+          interval: signal.interval,
+          observedAt: nowMs,
+          latestClosedCandleTime: latest.time,
+        };
+        try {
+          if (signal.status === 'waiting_entry') {
+            ledger.markUnentered(signal.id, 'data_gap', { evidence });
+            summary.dataGap++;
+          } else {
+            ledger.markAmbiguous(signal.id, {
+              at: Math.max(nowMs, signal.entry_at + 1),
+              reason: '入场后行情长时间未更新，无法可靠确认交易结果。',
+              evidence,
+            });
+            summary.ambiguous++;
+          }
+        } catch (error) { summary.errors++; onError(error, { signalId: signal.id }); }
+      }
+    }
+  }
+  return summary;
+}
