@@ -35,7 +35,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
     groups.get(key).push(signal);
   }
 
-  const summary = { checked: active.length, entered: 0, won: 0, lost: 0, ambiguous: 0, dataGap: 0, errors: 0 };
+  const summary = { checked: active.length, entered: 0, won: 0, lost: 0, ambiguous: 0, dataGap: 0, expired: 0, errors: 0 };
   const nowMs = now();
   const nowSec = Math.floor(nowMs / 1000);
 
@@ -55,7 +55,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
     }
 
     const closed = data.candles
-      .filter(c => c && c.closed !== false && Number.isSafeInteger(c.time) &&
+      .filter(c => c && c.closed === true && Number.isSafeInteger(c.time) &&
         c.time > 0 && c.time + interval <= nowSec - 1)
       .sort((a, b) => a.time - b.time);
 
@@ -173,6 +173,23 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
       if (gapDetected) continue;
 
       const latest = closed.at(-1);
+      if (latest && signal.status === 'waiting_entry' &&
+          (latest.time + interval) * 1000 >= signal.generated_at + interval * 12 * 1000 &&
+          nowSec - (latest.time + interval) <= interval * 3) {
+        const evidence = {
+          method: 'closed-candle-signal-expiry',
+          source: data.source,
+          interval: signal.interval,
+          observedAt: nowMs,
+          latestClosedCandleTime: latest.time,
+          expiryBars: 12,
+        };
+        try {
+          ledger.markUnentered(signal.id, 'expired', { evidence });
+          summary.expired = (summary.expired || 0) + 1;
+          continue;
+        } catch (error) { summary.errors++; onError(error, { signalId: signal.id }); }
+      }
       if (latest && nowSec - (latest.time + interval) > interval * 3 &&
           ['waiting_entry', 'entered'].includes(signal.status)) {
         const evidence = {
