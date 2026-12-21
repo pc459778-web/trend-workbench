@@ -3,9 +3,6 @@ import type { ReactNode } from 'react';
 import type { Analysis, Interval, Market, TradePlan } from '@/lib/market-types';
 import { useLanguage, type Language } from '@/lib/language';
 import { isDirectionUnclear } from '@/lib/plan-presentation';
-import type { MarketForecast } from '@/lib/forecast-types';
-import { forecastSummary, forecastHigherText, forecastPeriod, forecastRegimeText } from './forecast-copy';
-import ForecastTitleText from './forecast-title-text';
 
 type Confluence = NonNullable<Analysis['confluence']>;
 type Assessment = Confluence['long'];
@@ -97,38 +94,21 @@ export function PlanConfluence({analysis,plan,language}:{analysis:Analysis;plan:
   </div>;
 }
 
-export default function ConfluencePanel({analysis,loading,language:override,interval,market,forecast,dataFresh=true,breakoutFlow}:{analysis:Analysis|null;loading:boolean;language?:Language;interval?:Interval;market?:Market;forecast?:MarketForecast;dataFresh?:boolean;breakoutFlow?:ReactNode}) {
+export default function ConfluencePanel({analysis,loading,language:override,interval,market,breakoutFlow}:{analysis:Analysis|null;loading:boolean;language?:Language;interval?:Interval;market?:Market;breakoutFlow?:ReactNode}) {
   const languageContext=useLanguage();
   const language=override??languageContext.language;
   const t=(zh:string,en:string)=>pick(language,zh,en);
   const c=analysis?.confluence,d=analysis?.decision;
-  const timeframe=forecast?.timeframeAssessment;
-  // A neutral/insufficient current structure can still have a verified higher
-  // timeframe. Show its independent direction only at the matching snapshot.
-  const independentHigher = timeframe?.reason==='current-unavailable' && c?.higher.status==='ready'
-    && c.asOf===forecast?.structureAsOf && c.higher.interval===timeframe.higherInterval
-    && c.higher.asOf!==null && c.asOf!==null && c.higher.asOf<=c.asOf;
-  const higherInterval=timeframe?(timeframe.higherInterval?forecastPeriod(timeframe.higherInterval,language):''):(c?.higher.interval?pick(language,...intervalNames[c.higher.interval]):'');
-  const higherReady=independentHigher || (timeframe?timeframe.status!=='unavailable':c?.higher.status==='ready');
-  const evidenceCurrent=!forecast||!timeframe||c?.asOf===forecast.structureAsOf;
+  const higherInterval=c?.higher.interval?pick(language,...intervalNames[c.higher.interval]):'';
+  const higherReady=c?.higher.status==='ready';
   const momentum=c?.macd.momentum==='strengthening'?t('动能增强','Momentum strengthening'):c?.macd.momentum==='weakening'?t('动能减弱','Momentum weakening'):t('动能平稳','Momentum steady');
   const volume=c?.volume.participation==='expanded'?t('放量','Expanded volume'):c?.volume.participation==='low'?t('量能偏低','Low volume'):t('量能正常','Normal volume');
   return <section className="confluence-card panel" aria-label={t('综合判断','Combined assessment')} data-testid="confluence-panel">
     <div className="card-top"><span><Activity size={18}/>{t('综合判断','Combined assessment')}</span><span className="confluence-mode">{t('辅助参考','Supporting context')}</span></div>
     {interval&&<p className="confluence-period micro-copy" data-testid="confluence-period">{t('当前周期：','Current period: ')}{pick(language,...intervalNames[interval])} · {t('K线结束后确认','Confirmed after candle close')}{market==='crypto'&&t(' · 全天连续交易',' · Trades 24/7')}{market==='commodity'&&t(' · 期货电子盘',' · Futures electronic session')}</p>}
-    {forecast&&<>
-      <h2 className={`confluence-decision ${dataFresh&&forecast.status==='ready'&&forecast.direction!=='neutral'?forecast.direction:'quiet'}`}><ForecastTitleText forecast={forecast} language={language} dataFresh={dataFresh}/></h2>
-      <p className="confluence-summary" style={{fontSize:16}} data-testid="forecast-confluence-summary">{forecastSummary(forecast,language,dataFresh)}</p>
-      {dataFresh&&forecast.regime&&<dl className="confluence-evidence" data-testid="forecast-market-regime">
-        <div className={forecast.regime.status==='ready'?'':'unavailable'}>
-          <dt>{t('行情状态','Market regime')}</dt><dd style={{fontSize:18}}>{forecastRegimeText(forecast,language)}</dd>
-          <small>{t('辅助观察，不单独决定方向','Context only; does not set the outlook direction')}</small>
-        </div>
-      </dl>}
-    </>}
-    {c&&analysis&&d&&(!forecast||dataFresh)&&evidenceCurrent?<>
-      {!forecast&&<><h2 className={`confluence-decision ${isDirectionUnclear(d)?'quiet':`${d.direction} ${d.state}`}`}>{d.title}</h2>
-      <p className="confluence-summary" data-testid="confluence-summary">{confluenceSummary(analysis,language)}</p></>}
+    {c&&analysis&&d?<>
+      <h2 className={`confluence-decision ${isDirectionUnclear(d)?'quiet':`${d.direction} ${d.state}`}`}>{d.title}</h2>
+      <p className="confluence-summary" data-testid="confluence-summary">{confluenceSummary(analysis,language)}</p>
       <dl className="confluence-evidence">
         <div className={c.macd.status==='ready'?'':'unavailable'}>
           <dt>MACD</dt><dd>{c.macd.status==='ready'?`${macdDirectionText(analysis,language)} · ${momentum}`:t('已完成K线历史不足','Insufficient closed-bar history')}</dd>
@@ -140,11 +120,11 @@ export default function ConfluencePanel({analysis,loading,language:override,inte
         {breakoutFlow}
         <div className={higherReady?'':'unavailable'}>
           <dt><span>{t('更大周期','Higher timeframe')}</span>{higherInterval&&<span>{higherInterval}</span>}</dt>
-          <dd>{independentHigher?directionText(c.higher.direction,language):timeframe&&forecast?forecastHigherText(forecast,language):c.higher.status==='ready'?directionText(c.higher.direction,language):pick(language,...higherNames[c.higher.status])}</dd>
+          <dd>{c.higher.status==='ready'?directionText(c.higher.direction,language):pick(language,...higherNames[c.higher.status])}</dd>
           {higherReady&&<small>{t('仅使用当时已完成的K线','Uses only data closed at the analysis time')}</small>}
         </div>
       </dl>
-      {!forecast&&<p className="confluence-foot">{t('指标配合与价格触发分开显示；已触发计划按原止损跟踪。','Indicator evidence is separate from price triggers. Triggered plans retain their original stops.')}</p>}
-    </>:!forecast&&<p className="empty-mini">{loading?t('正在汇总指标','Loading indicator evidence'):t('加载行情后显示综合判断','Load market data to see the combined assessment')}</p>}
+      <p className="confluence-foot">{t('指标配合与价格触发分开显示；已触发计划按原止损跟踪。','Indicator evidence is separate from price triggers. Triggered plans retain their original stops.')}</p>
+    </>:<p className="empty-mini">{loading?t('正在汇总指标','Loading indicator evidence'):t('加载行情后显示综合判断','Load market data to see the combined assessment')}</p>}
   </section>;
 }
