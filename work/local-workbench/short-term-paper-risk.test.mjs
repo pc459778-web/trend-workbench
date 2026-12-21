@@ -50,3 +50,8 @@ test('rejects invalid stop geometry and unsafe risk settings',()=>{
   assert.throws(()=>evaluatePaperRisk(base(),{maxConcurrentPositions:0}),/最大持仓数/);
   assert.equal(DEFAULT_PAPER_RISK_SETTINGS.riskPerTradePct,0.5);
 });
+
+test('includes unrealized paper losses in the daily loss stop',()=>{
+  const result=evaluatePaperRisk(base({unrealizedPnlToday:-200}));
+  assert.match(result.reasons.join(' '),/当日亏损上限/);
+});
