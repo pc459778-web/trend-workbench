@@ -64,7 +64,7 @@ export function evaluateSignalCandle(signal, candle) {
     return { action: 'entered', price: entryPrice, at: candleCloseAt, ...base };
   }
 
-  if (signal.status !== 'entered' || candleCloseAt <= signal.entry_at) {
+  if (signal.status !== 'entered' || candle.time < signal.entry_at || candleCloseAt <= signal.entry_at) {
     return { action: 'no_change', ...base };
   }
   if (stopTouched && targetTouched) {
