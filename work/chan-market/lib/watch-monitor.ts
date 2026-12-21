@@ -1,8 +1,6 @@
-import type { Analysis, Instrument, Interval, MarketData } from './market-types';
+import type { Instrument, Interval, MarketData } from './market-types';
 import { readMarketResponse } from './market-response.ts';
-import type { MarketForecast } from './forecast-types';
-import { analyze } from './chan.ts';
-import { availableForecastCandles, buildForecast, marketSnapshotCutoff } from './forecast.ts';
+import { availableClosedCandles, marketSnapshotCutoff } from './market-candle-availability.ts';
 import { getFeedHealth, type FeedHealth } from './feed-health.ts';
 import { higherInterval } from './timeframe-context.ts';
 import { deriveHigherFromPrimary } from './higher-from-primary.ts';
@@ -14,7 +12,7 @@ export const MAX_WATCH_INSTRUMENTS=100;
 export const MAX_DERIVATIVES_INSTRUMENTS=20;
 export const WATCH_POLL_CONCURRENCY=4;
 export const WATCH_POLL_MS=60000;
-export interface WatchSnapshot {data:MarketData;analysis:Analysis;forecast:MarketForecast;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
+export interface WatchSnapshot {data:MarketData;health:FeedHealth;candidates?:SignalCandidate[];perpetual?:PerpetualMetrics;energy?:ShortTermEnergyResult}
 export interface WatchRow {
   instrument:Instrument;interval:Interval;state:'waiting'|'loading'|'ready'|'error';
   health?:FeedHealth;price?:number;source?:string;checkedAtMs?:number;error?:string;
@@ -82,15 +80,13 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       if(controller.signal.aborted)throw new Error('行情请求超时');
       const context={market:instrument.market,symbol:instrument.symbol,interval,source:data.source,adjustment:data.adjustment};
       const at=now(),asOf=marketSnapshotCutoff(data.asOf,at);
-      const snapshot={...data,candles:availableForecastCandles(data.candles,context,asOf)};
+      const snapshot={...data,candles:availableClosedCandles(data.candles,context,asOf)};
       if(!snapshot.candles.length)throw new Error('截至行情获取时间，没有可用K线');
       const health=getFeedHealth(snapshot,{nowMs:at,lastSuccessAtMs:at});
       // Match the main chart's history depth. A complete same-source parent can
       // be derived without a second request; short or incomplete coverage stays unavailable.
       const higher=higherInterval(instrument.market,interval);
       const derived=deriveHigherFromPrimary(snapshot);
-      const analysis=analyze(snapshot.candles,{penMode:'new',skipCalibration:true,skipTradePlans:true,context:{...context,higher:derived?{interval:higher,status:'ready',data:derived}:{interval:higher,status:higher?'error':'none'}}});
-      const forecast=buildForecast(snapshot.candles,analysis,{...context,asOf});
       let perpetual:PerpetualMetrics|undefined,energy:ShortTermEnergyResult|undefined;
       const shortCrypto=health.allowSignals&&instrument.market==='crypto'&&instrument.symbol.endsWith('USDT')&&(interval==='5m'||interval==='15m');
       if(shortCrypto&&derivativesKeys.has(key)){
@@ -145,7 +141,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
             if(higherData.source!==snapshot.source||higherData.adjustment!==snapshot.adjustment)return null;
             const higherContext={market:'crypto' as const,symbol:instrument.symbol,interval:higherTf,source:higherData.source,adjustment:higherData.adjustment};
             const higherCutoff=marketSnapshotCutoff(higherData.asOf,at);
-            const candles=availableForecastCandles(higherData.candles,higherContext,higherCutoff)
+            const candles=availableClosedCandles(higherData.candles,higherContext,higherCutoff)
               .filter(bar=>bar.closed===true&&bar.time<=asOf);
             return candles.length?{interval:higherTf,candles}:null;
           }catch(error){
@@ -162,7 +158,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       if(!active||epoch!==generation||controller.signal.aborted)return;
       lastGood.set(key,{data:snapshot,at});
       status({instrument,interval,state:'ready',health,price:snapshot.candles.at(-1)?.close,source:snapshot.source,checkedAtMs:at},epoch);
-      options.onSnapshot({data:snapshot,analysis,forecast,health,...(candidates?{candidates}:{}),...(perpetual?{perpetual}:{}),...(energy?{energy}:{})});
+      options.onSnapshot({data:snapshot,health,...(candidates?{candidates}:{}),...(perpetual?{perpetual}:{}),...(energy?{energy}:{})});
     }catch(error) {
       if(!active||epoch!==generation)return;
       const message=controller.signal.aborted?'行情请求超时':error instanceof Error?error.message:'行情请求失败';
