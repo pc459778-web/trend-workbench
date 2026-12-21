@@ -35,6 +35,7 @@ import CenterHistory from '@/components/center-history';
 import CenterLayerSelector,{type CenterLayerMode} from '@/components/center-layer-selector';
 import {buildStrokeCenters} from '@/lib/center-layers';
 import WatchMonitor from '@/components/watch-monitor';
+import PaperTradingPanel from '@/components/paper-trading-panel';
 import type {Analysis,Instrument,Interval,Market,MarketData} from '@/lib/market-types';
 
 const PRESETS: Instrument[]=[
@@ -368,6 +369,7 @@ function HomeContent(){
       </div>
       <footer className="workspace-footer"><span>{push.streaming?t('当前K线随推送更新，结构信号按已完成K线确认。','The current candle updates live. Structure signals use completed candles.'):data?mt(data.delayNotice):t('加密货币 · 美股 · A股 · 大宗商品','Crypto · US equities · A-shares · Commodities')}</span></footer>
       <WatchMonitor watchlist={watchlist} interval={interval} enabled={monitorEnabled} onEnabledChange={setMonitorEnabled} onAddInstrument={addWatchInstrument} debateSnapshot={debateSnapshot}/>
+      <PaperTradingPanel/>
     </main>
     <input type="file" accept=".csv,text/csv" ref={fileInput} hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)void importFile(f);}}/>
     {toast&&<div className="toast" role="status"><Check size={16}/>{toast}</div>}
