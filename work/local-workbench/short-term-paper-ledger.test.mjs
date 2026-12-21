@@ -131,3 +131,24 @@ test('unrealized daily loss blocks additional paper entries',t=>{
   assert.equal(blocked.allowed,false);
   assert.match(blocked.reasons.join(' '),/当日亏损上限/);
 });
+
+test('daily loss accounting resets to mark-to-market equity and avoids double-counting overnight PnL',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'paper-ledger-daily-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  let clock=1_000;
+  const ledger=createShortTermPaperLedger({filename:join(dir,'paper.sqlite'),now:()=>clock});
+  ledger.openFromSignal(signal());
+  ledger.markPrice(signal().id,{price:98,at:2_000,candleTime:1_200});
+  const beforeRollover=ledger.summary();
+  clock=86_401_000;
+  const nextDay=ledger.summary();
+  assert.ok(Math.abs(nextDay.dailyStartEquity-beforeRollover.equity)<1e-6);
+  assert.equal(nextDay.dailyLossPct,0);
+  ledger.markPrice(signal().id,{price:97,at:86_402_000,candleTime:86_401_500});
+  const afterMark=ledger.summary();
+  assert.ok(afterMark.dailyLossPct>0);
+  const startOfDayMark=ledger.list()[0].daily_mark_pnl;
+  const closed=ledger.closeFromSignal(signal().id,{price:96,at:86_403_000,result:'lost'});
+  assert.ok(Math.abs(ledger.summary().dailyRealizedPnl-(closed.realized_pnl-startOfDayMark))<1e-6);
+  ledger.close();
+});
