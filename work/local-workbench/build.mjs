@@ -41,9 +41,6 @@ await copyFile(path.join(repo,'public/favicon.svg'),path.join(app,'public/favico
 const audioFiles=['rifle.wav','cannon.wav','impact.wav','credits.txt'].map(name=>'public/battle-audio/'+name);
 await mkdir(path.join(app,'public/battle-audio'),{recursive:true});
 for(const file of audioFiles)await copyFile(path.join(repo,file),path.join(app,file));
-// A new installation has no locally generated validation report.
-const validationSummary={available:false,matchesInstalledBuild:false};
-await writeFile(path.join(app,'public/forecast-validation.json'),JSON.stringify(validationSummary));
 await copyFile(path.join(here,'network-bootstrap.mjs'),path.join(app,'network-bootstrap.mjs'));
 await copyFile(path.join(here,'history-cache.mjs'),path.join(app,'history-cache.mjs'));
 await copyFile(path.join(here,'short-term-signal-ledger.mjs'),path.join(app,'short-term-signal-ledger.mjs'));
