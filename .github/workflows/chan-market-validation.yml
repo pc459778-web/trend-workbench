@@ -1,0 +1,64 @@
+name: chan-market validation
+
+on:
+  push:
+    branches:
+      - ai/chan-market-local-sync-20261222
+    paths:
+      - 'work/chan-market/**'
+      - 'work/local-workbench/**'
+      - '.github/workflows/chan-market-validation.yml'
+  pull_request:
+    paths:
+      - 'work/chan-market/**'
+      - 'work/local-workbench/**'
+      - '.github/workflows/chan-market-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chan-market-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+
+      - name: Install dependencies
+        working-directory: work/chan-market
+        run: npm ci
+
+      - name: Run complete test suite
+        working-directory: work/chan-market
+        run: npm test
+
+      - name: Run TypeScript checks
+        working-directory: work/chan-market
+        run: npm run typecheck
+
+      - name: Verify signal ledger and rejection audit
+        working-directory: work/chan-market
+        run: node --test ../local-workbench/short-term-signal-ledger.test.mjs ../local-workbench/short-term-signal-rejections.integration.test.mjs
+
+      - name: Build isolated desktop artifacts
+        working-directory: work/chan-market
+        run: |
+          BUILD_DIR="$(mktemp -d)"
+          node ../local-workbench/build.mjs --shared-assets "$BUILD_DIR"
+          test -s "$BUILD_DIR/server.mjs"
+          test -s "$BUILD_DIR/short-term-signal-ledger.mjs"
+          test -s "$BUILD_DIR/public/app.js"
+          test -s "$BUILD_DIR/public/index.html"
