@@ -438,6 +438,16 @@ test('migrates legacy rejection audits without losing records', async () => {
     );
     assert.equal(ledger.listRejections().length, 1);
     assert.equal(ledger.listRejections()[0].payload.symbol, 'BTCUSDT');
+    assert.throws(
+      () => ledger.recordRejection({
+        signal: candidate,
+        httpStatus: 400,
+        reason: '新请求重复提交',
+      }),
+      error => error.code === 'REJECTION_ID_CONFLICT'
+    );
+    assert.equal(ledger.listRejections().length, 1);
+    assert.equal(ledger.listRejections()[0].http_status, 422);
 
     // 同一信号重试应复用迁移后的历史记录。
     const retried = ledger.recordRejection({
@@ -449,8 +459,6 @@ test('migrates legacy rejection audits without losing records', async () => {
     assert.equal(retried.rejection_id, 'legacy-rejection-001');
     assert.equal(ledger.listRejections().length, 1);
     assert.equal(ledger.rejectionStats().total, 1);
-
-
   } finally {
     if (legacyDb) legacyDb.close();
     if (ledger) ledger.close();
