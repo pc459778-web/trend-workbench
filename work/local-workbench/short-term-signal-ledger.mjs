@@ -284,7 +284,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
   }
 
   function lifecycleEvidence(row, evidence) {
-    if (evidence === undefined) return row.evidence_json;
+    if (evidence === undefined) return JSON.stringify(row.evidence && typeof row.evidence === 'object' ? row.evidence : {});
     if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) {
       throw new TypeError('生命周期行情证据格式无效。');
     }
