@@ -246,6 +246,9 @@ test('published signal lifecycle endpoints enforce and persist simulation transi
     assert.equal(publishedBody.inserted, 1);
     assert.equal(publishedBody.signals[0].status, 'waiting_entry');
 
+    // The HTTP publish and entry requests can share one millisecond on a fast
+    // runner; lifecycle timestamps must be strictly later than generation.
+    await new Promise(resolve => setTimeout(resolve, 5));
     const entry = await fetch(
       `${running.origin}/api/short-term-signals/${encodeURIComponent(signal.id)}/entry`,
       {
@@ -254,7 +257,7 @@ test('published signal lifecycle endpoints enforce and persist simulation transi
         body: JSON.stringify({ price: 100 }),
       }
     );
-    assert.equal(entry.status, 200);
+    assert.equal(entry.status, 200, await entry.clone().text());
     const entryBody = await entry.json();
     assert.equal(entryBody.simulationOnly, true);
     assert.equal(entryBody.record.status, 'entered');
