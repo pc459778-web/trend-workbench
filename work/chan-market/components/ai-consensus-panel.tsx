@@ -20,7 +20,8 @@ export default function AiConsensusPanel({market,symbol,interval,enabled,onDebat
       const response=await fetch('/api/ai-consensus',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,interval})});
       const payload=await response.json();
       if(!response.ok)throw new Error(payload.error||'大模型研判暂不可用。');
-      setResult(payload as Result);\n      if(typeof payload?.debate?.snapshotId==='string')onDebateSnapshot?.({snapshotId:payload.debate.snapshotId,symbol,interval});
+      setResult(payload as Result);
+      if(typeof payload?.debate?.snapshotId==='string')onDebateSnapshot?.({snapshotId:payload.debate.snapshotId,symbol,interval});
     }catch(e){setError(e instanceof Error?e.message:'研判请求失败，请稍后重试。');}
     finally{setBusy(false);}
   }
