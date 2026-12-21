@@ -57,10 +57,10 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
     try { if (paperLedger.markReview(signalId, input)) summary.paperReview++; }
     catch (error) { summary.errors++; onError(error, { signalId, stage: 'paper-review' }); }
   }
-  function syncPaperMark(signalId,candle,at) {
+  function syncPaperMark(signalId,candle,at,interval) {
     if (!paperLedger || !candle) return;
     try {
-      const result=paperLedger.markPrice(signalId,{price:candle.close,at,candleTime:candle.time*1000});
+      const result=paperLedger.markPrice(signalId,{price:candle.close,at,candleTime:(candle.time+interval)*1000});
       if(result?.updated)summary.paperMarked++;
     } catch(error) { summary.errors++; onError(error,{signalId,stage:'paper-mark'}); }
   }
@@ -224,7 +224,7 @@ export async function trackPublishedSignals({ ledger, getCandles, now = Date.now
       if (gapDetected) continue;
 
       const latest = closed.at(-1);
-      if (latest && signal.status === 'entered') syncPaperMark(signal.id,latest,nowMs);
+      if (latest && signal.status === 'entered') syncPaperMark(signal.id,latest,nowMs,interval);
       if (latest && signal.status === 'waiting_entry' &&
           (latest.time + interval) * 1000 >= signal.generated_at + interval * 12 * 1000 &&
           nowSec - (latest.time + interval) <= interval * 3) {
