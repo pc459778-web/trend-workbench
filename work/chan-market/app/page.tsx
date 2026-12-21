@@ -20,7 +20,7 @@ import BreakoutFlow from '@/components/breakout-flow';
 import {createChartFeedController,type ChartSnapshot} from '@/lib/market-context-loader';
 import {candleAvailableAt,higherInterval} from '@/lib/timeframe-context';
 import {useReplayHigher} from '@/hooks/use-replay-higher';
-import {availableForecastCandles,marketSnapshotCutoff} from '@/lib/forecast';
+import {availableClosedCandles,marketSnapshotCutoff} from '@/lib/market-data-cutoff';
 import {getFeedHealth} from '@/lib/feed-health';
 import {useLiveCandles} from '@/hooks/use-live-candles';
 import {useMarketQuote} from '@/hooks/use-market-quote';
@@ -84,7 +84,7 @@ function HomeContent(){
   const data=useMemo(()=>{
     if(!storedData||storedData.instrument.market!==selected.market||storedData.instrument.symbol!==selected.symbol||storedData.interval!==interval||isLocalSnapshot!==imported)return null;
     if(imported)return storedData;
-    const candles=availableForecastCandles(storedData.candles,{market:selected.market,interval,source:storedData.source},cutoff);
+    const candles=availableClosedCandles(storedData.candles,{market:selected.market,interval,source:storedData.source},cutoff);
     return {...storedData,candles};
   },[storedData,selected.market,selected.symbol,interval,isLocalSnapshot,imported,cutoff]);
   const selectionKey=`${selected.market}:${selected.symbol}:${interval}`;
@@ -184,7 +184,7 @@ function HomeContent(){
     return ()=>window.clearTimeout(timer);
   },[playing,replay,seekReplay,timeline.length]);
   const chartSnapshot=useMemo(()=>replay===null?timeline:timeline.slice(0,replay),[timeline,replay]);
-  // Requests for older chart history must never change an already-issued live outlook.
+  // Requests for older chart history must never change an already-issued market snapshot.
   const candles=useMemo(()=>{
     if(!data)return emptyBars;
     if(replay===null)return data.candles;
