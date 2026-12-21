@@ -145,9 +145,10 @@ export function createShortTermPaperLedger({
       const account=accountRow(now());
       const openRisk=conn.prepare("SELECT COALESCE(SUM(risk_amount),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const openPositions=conn.prepare("SELECT COUNT(*) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      const unrealizedTotal=conn.prepare("SELECT COALESCE(SUM(COALESCE(unrealized_pnl,0)),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const unrealizedPnlToday=conn.prepare("SELECT COALESCE(SUM(COALESCE(unrealized_pnl,0)-COALESCE(daily_mark_pnl,0)),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const risk=evaluatePaperRisk({
-        equity:account.equity,peakEquity:account.peak_equity,dailyStartEquity:account.daily_start_equity,
+        equity:account.equity+unrealizedTotal,peakEquity:account.peak_equity,dailyStartEquity:account.daily_start_equity,
         realizedPnlToday:account.daily_realized_pnl,unrealizedPnlToday,openRiskUsd:openRisk,openPositions,
         side:signal.side,entryPrice:signal.entry_price,stopPrice:signal.invalidation_price,
       },JSON.parse(account.settings_json));
