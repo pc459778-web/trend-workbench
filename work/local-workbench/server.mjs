@@ -15,6 +15,7 @@ import { scanShortTermCandidates } from './short-term-candidate-scan.mjs';
 import { runFullDebate } from './multi-model-debate.mjs';
 import { createDebateAdapters } from './multi-model-provider-adapter.mjs';
 import { buildDebateHardGates } from './ai-debate-gates.mjs';
+import { evaluateMarketRegime } from './market-regime.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -82,12 +83,14 @@ function buildStrategyContext(data,perpetual,higher){
   });
   const energy=analyzeShortTermEnergy({candles:energyCandles,openInterest:perpetual?.openInterest??[],alignmentToleranceSeconds:perpetual?.venue==='OKX USDT-SWAP'?60:30});
   const higherInputs=higher.map(item=>({interval:item.interval,candles:item.data.candles}));
+  const marketRegime=evaluateMarketRegime(data.candles);
   const candidates=scanShortTermCandidates({
     symbol:data.instrument.symbol,interval:data.interval,candles:data.candles,higher:higherInputs,
     energy:energy.status==='ready'?energy:undefined,
     fundingRate:perpetual?.fundingRate??null,derivativeVenue:perpetual?.venue,
   });
   return {
+    marketRegime,
     energy:{status:energy.status,direction:energy.direction,score:energy.score,coveragePct:energy.coveragePct,
       priceChangePct:energy.priceChangePct,relativeVolume:energy.relativeVolume,takerImbalance:energy.takerImbalance,
       oiChangePct:energy.oiChangePct,oiAligned:energy.oiAligned,evidence:energy.evidence,warnings:energy.warnings},
@@ -143,6 +146,7 @@ function buildDebateGates(marketData,perpetual,higher,strategy,evidence){
     energy:{status:strategy.energy.status,score:strategy.energy.score,coveragePct:strategy.energy.coveragePct,oiAligned:strategy.energy.oiAligned===true},
     higherTimeframes,candidate:candidate?{side:candidate.side,riskReward:candidate.riskReward,status:candidate.status,invalidated}:null,
     entry,
+    marketRegime:strategy.marketRegime,
   });
 }
 
