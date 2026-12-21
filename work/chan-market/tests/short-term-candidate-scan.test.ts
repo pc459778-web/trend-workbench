@@ -136,7 +136,7 @@ test('adds aligned OI as a participation dimension and exposes funding context',
 test('candidate triage ranks fresh, covered watch observations first without calling the score a probability',()=>{
   const base=scanShortTermCandidates({symbol:'BTCUSDT',interval:'5m',candles:bars(),higher:[]}).find(x=>x.status==='watch')!;
   const fresh={...base,id:'fresh',symbol:'BTCUSDT',asOf:1_700_000_000,score:70,coveragePct:80};
-  const strongerButStale={...base,id:'stale',symbol:'ETHUSDT',asOf:1_799_998_000,score:99,coveragePct:100};
+  const strongerButStale={...base,id:'stale',symbol:'ETHUSDT',asOf:1_699_998_000,score:99,coveragePct:100};
   const filtered={...base,id:'filtered',symbol:'SOLUSDT',status:'filtered' as const,score:95,asOf:1_700_000_000};
   const ranked=rankShortTermCandidates([strongerButStale,filtered,fresh],1_700_000_000_000);
   assert.equal(ranked[0].id,'fresh');
