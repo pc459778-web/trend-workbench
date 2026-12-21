@@ -261,6 +261,9 @@ test('published signal lifecycle endpoints enforce and persist simulation transi
     const entryBody = await entry.json();
     assert.equal(entryBody.simulationOnly, true);
     assert.equal(entryBody.record.status, 'entered');
+    assert.equal(entryBody.paper.allowed, true);
+    assert.equal(entryBody.paperSummary.mode, 'paper-only');
+    assert.equal(entryBody.paperSummary.openPositions, 1);
 
     await new Promise(resolve => setTimeout(resolve, 5));
     const settlement = await fetch(
@@ -276,6 +279,16 @@ test('published signal lifecycle endpoints enforce and persist simulation transi
     assert.equal(settlementBody.record.status, 'won');
     assert.equal(settlementBody.stats.winRateSampleSize, 1);
     assert.equal(settlementBody.stats.winRatePct, 100);
+    assert.equal(settlementBody.paper.status, 'closed');
+    assert.equal(settlementBody.paperSummary.closed, 1);
+    assert.ok(settlementBody.paperSummary.equity > settlementBody.paperSummary.initialEquity);
+
+    const paper = await fetch(`${running.origin}/api/paper-trading`);
+    assert.equal(paper.status, 200);
+    const paperBody = await paper.json();
+    assert.equal(paperBody.summary.mode, 'paper-only');
+    assert.equal(paperBody.trades.length, 1);
+    assert.equal(paperBody.trades[0].status, 'closed');
 
     const listed = await fetch(`${running.origin}/api/short-term-signals?limit=10`);
     assert.equal(listed.status, 200);
