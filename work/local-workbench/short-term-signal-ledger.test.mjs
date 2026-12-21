@@ -426,17 +426,6 @@ test('migrates legacy rejection audits without losing records', async () => {
     assert.equal(rows[0].reason, '旧版拒绝记录');
     assert.equal(rows[0].payload.id, candidate.id);
 
-    // 同一信号重试应复用迁移后的历史记录。
-    const retried = ledger.recordRejection({
-      signal: candidate,
-      httpStatus: 422,
-      reason: '新请求重复提交',
-    });
-
-    assert.equal(retried.rejection_id, 'legacy-rejection-001');
-    assert.equal(ledger.listRejections().length, 1);
-    assert.equal(ledger.rejectionStats().total, 1);
-
     // Legacy records retain their original reason, but a reused ID with a
     // different known identity must never inherit that historical audit.
     assert.throws(
@@ -449,6 +438,19 @@ test('migrates legacy rejection audits without losing records', async () => {
     );
     assert.equal(ledger.listRejections().length, 1);
     assert.equal(ledger.listRejections()[0].payload.symbol, 'BTCUSDT');
+
+    // 同一信号重试应复用迁移后的历史记录。
+    const retried = ledger.recordRejection({
+      signal: candidate,
+      httpStatus: 422,
+      reason: '新请求重复提交',
+    });
+
+    assert.equal(retried.rejection_id, 'legacy-rejection-001');
+    assert.equal(ledger.listRejections().length, 1);
+    assert.equal(ledger.rejectionStats().total, 1);
+
+
   } finally {
     if (legacyDb) legacyDb.close();
     if (ledger) ledger.close();
