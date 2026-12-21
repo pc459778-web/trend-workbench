@@ -63,6 +63,9 @@ export function createShortTermPaperLedger({
         notional_usd REAL NOT NULL,
         risk_amount REAL NOT NULL,
         entry_fee REAL NOT NULL,
+        mark_price REAL,
+        mark_time INTEGER,
+        unrealized_pnl REAL,
         exit_price REAL,
         exit_fee REAL,
         realized_pnl REAL,
@@ -82,6 +85,10 @@ export function createShortTermPaperLedger({
       );
       CREATE INDEX IF NOT EXISTS paper_events_signal ON paper_events(signal_id,id DESC);
     `);
+    const positionColumns=new Set(db.prepare('PRAGMA table_info(paper_positions)').all().map(column=>column.name));
+    if(!positionColumns.has('mark_price'))db.exec('ALTER TABLE paper_positions ADD COLUMN mark_price REAL');
+    if(!positionColumns.has('mark_time'))db.exec('ALTER TABLE paper_positions ADD COLUMN mark_time INTEGER');
+    if(!positionColumns.has('unrealized_pnl'))db.exec('ALTER TABLE paper_positions ADD COLUMN unrealized_pnl REAL');
     const existing = db.prepare('SELECT id FROM paper_account WHERE id=1').get();
     if (!existing) {
       const stamp = now(), day = new Date(stamp).toISOString().slice(0,10);
@@ -98,8 +105,9 @@ export function createShortTermPaperLedger({
     let row = conn.prepare('SELECT * FROM paper_account WHERE id=1').get();
     const day = new Date(at).toISOString().slice(0,10);
     if (row.daily_date !== day) {
-      conn.prepare(`UPDATE paper_account SET daily_start_equity=equity,daily_realized_pnl=0,daily_date=?,updated_at=? WHERE id=1`)
-        .run(day,at);
+      const openUnrealized=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      conn.prepare(`UPDATE paper_account SET daily_start_equity=equity+?,daily_realized_pnl=0,daily_date=?,updated_at=? WHERE id=1`)
+        .run(openUnrealized,day,at);
       row = conn.prepare('SELECT * FROM paper_account WHERE id=1').get();
     }
     return row;
@@ -134,9 +142,10 @@ export function createShortTermPaperLedger({
       const account=accountRow(now());
       const openRisk=conn.prepare("SELECT COALESCE(SUM(risk_amount),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const openPositions=conn.prepare("SELECT COUNT(*) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      const unrealizedPnlToday=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
       const risk=evaluatePaperRisk({
         equity:account.equity,peakEquity:account.peak_equity,dailyStartEquity:account.daily_start_equity,
-        realizedPnlToday:account.daily_realized_pnl,openRiskUsd:openRisk,openPositions,
+        realizedPnlToday:account.daily_realized_pnl,unrealizedPnlToday,openRiskUsd:openRisk,openPositions,
         side:signal.side,entryPrice:signal.entry_price,stopPrice:signal.invalidation_price,
       },JSON.parse(account.settings_json));
       if (!risk.allowed) {
@@ -149,6 +158,10 @@ export function createShortTermPaperLedger({
       const quantity=risk.sizing.quantity;
       const entryFee=quantity*entryPrice*risk.settings.feeBps/10_000;
       const notionalUsd=quantity*entryPrice;
+      const markExit=signal.side==='long'?signal.entry_price*(1-slip):signal.entry_price*(1+slip);
+      const markExitFee=quantity*markExit*risk.settings.feeBps/10_000;
+      const markGross=signal.side==='long'?(markExit-entryPrice)*quantity:(entryPrice-markExit)*quantity;
+      const initialUnrealized=markGross-entryFee-markExitFee;
       const evidence=signal.evidence&&typeof signal.evidence==='object'?signal.evidence:{};
       conn.prepare(`INSERT INTO paper_positions
         (signal_id,symbol,interval,side,status,reference_entry_price,entry_price,stop_price,target_price,
@@ -157,6 +170,8 @@ export function createShortTermPaperLedger({
           signal.id,signal.symbol,signal.interval,signal.side,signal.entry_price,entryPrice,
           signal.invalidation_price,signal.target_price,quantity,notionalUsd,risk.sizing.totalRiskUsd,
           entryFee,signal.entry_at,'自动确认K线触价后的模拟入场；非真实成交。',JSON.stringify(evidence),now());
+      conn.prepare('UPDATE paper_positions SET mark_price=?,mark_time=?,unrealized_pnl=? WHERE signal_id=?')
+        .run(signal.entry_price,signal.entry_at,initialUnrealized,signal.id);
       const position=decodePosition(conn.prepare('SELECT * FROM paper_positions WHERE signal_id=?').get(signal.id));
       recordEvent(signal.id,'opened',signal.entry_at,{position,risk:risk.sizing,executionMode:'paper-only'});
       conn.exec('COMMIT');
@@ -184,12 +199,14 @@ export function createShortTermPaperLedger({
       const realizedPnl=gross-row.entry_fee-exitFee;
       const account=accountRow(now());
       const equity=account.equity+realizedPnl;
-      const peak=Math.max(account.peak_equity,equity);
-      conn.prepare(`UPDATE paper_account SET equity=?,peak_equity=?,daily_realized_pnl=daily_realized_pnl+?,updated_at=? WHERE id=1`)
-        .run(equity,peak,realizedPnl,now());
-      conn.prepare(`UPDATE paper_positions SET status='closed',signal_result=?,exit_price=?,exit_fee=?,realized_pnl=?,
+      conn.prepare(`UPDATE paper_account SET equity=?,daily_realized_pnl=daily_realized_pnl+?,updated_at=? WHERE id=1`)
+        .run(equity,realizedPnl,now());
+      conn.prepare(`UPDATE paper_positions SET status='closed',signal_result=?,exit_price=?,exit_fee=?,realized_pnl=?,unrealized_pnl=0,
         closed_at=?,reason=?,evidence_json=?,updated_at=? WHERE signal_id=?`).run(
           result,exitPrice,exitFee,realizedPnl,at,String(reason),JSON.stringify(evidence??{}),now(),signalId);
+      const remainingUnrealized=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      const peak=Math.max(account.peak_equity,equity+remainingUnrealized);
+      conn.prepare('UPDATE paper_account SET peak_equity=?,updated_at=? WHERE id=1').run(peak,now());
       const position=decodePosition(conn.prepare('SELECT * FROM paper_positions WHERE signal_id=?').get(signalId));
       recordEvent(signalId,'closed',at,{position,executionMode:'paper-only'});
       conn.exec('COMMIT');
@@ -198,6 +215,38 @@ export function createShortTermPaperLedger({
       conn.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  function markPrice(signalId,{price,at=now(),candleTime=at}={}) {
+    if(typeof signalId!=='string'||!signalId||!positive(price)||!Number.isSafeInteger(at)||at<=0||
+      !Number.isSafeInteger(candleTime)||candleTime<=0)throw new TypeError('模拟盯市参数无效。');
+    const conn=connection();
+    conn.exec('BEGIN IMMEDIATE');
+    try {
+      const row=conn.prepare("SELECT * FROM paper_positions WHERE signal_id=? AND status IN ('open','review')").get(signalId);
+      if(!row){conn.exec('COMMIT');return null;}
+      if(row.mark_time!==null&&row.mark_time!==undefined&&candleTime<=row.mark_time){
+        conn.exec('COMMIT');
+        return {updated:false,position:decodePosition(row)};
+      }
+      const account=accountRow(now());
+      const settings=JSON.parse(account.settings_json);
+      const slip=settings.slippageBps/10_000;
+      const exitPrice=row.side==='long'?price*(1-slip):price*(1+slip);
+      const exitFee=row.quantity*exitPrice*settings.feeBps/10_000;
+      const gross=row.side==='long'?(exitPrice-row.entry_price)*row.quantity:(row.entry_price-exitPrice)*row.quantity;
+      const unrealizedPnl=gross-row.entry_fee-exitFee;
+      conn.prepare('UPDATE paper_positions SET mark_price=?,mark_time=?,unrealized_pnl=?,updated_at=? WHERE signal_id=?')
+        .run(price,candleTime,unrealizedPnl,now(),signalId);
+      const openUnrealized=conn.prepare("SELECT COALESCE(SUM(unrealized_pnl),0) AS n FROM paper_positions WHERE status IN ('open','review')").get().n;
+      const equity=account.equity+openUnrealized;
+      const peak=Math.max(account.peak_equity,equity);
+      conn.prepare('UPDATE paper_account SET peak_equity=?,updated_at=? WHERE id=1').run(peak,now());
+      recordEvent(signalId,'marked',at,{price,candleTime,unrealizedPnl,equity,executionMode:'paper-only'});
+      const position=decodePosition(conn.prepare('SELECT * FROM paper_positions WHERE signal_id=?').get(signalId));
+      conn.exec('COMMIT');
+      return {updated:true,position,unrealizedPnl,equity};
+    }catch(error){conn.exec('ROLLBACK');throw error;}
   }
 
   function markReview(signalId,{at=now(),reason='结果不明确，模拟仓位保留待复核。',evidence={}}={}) {
@@ -221,13 +270,15 @@ export function createShortTermPaperLedger({
       COALESCE(SUM(CASE WHEN status='closed' THEN realized_pnl ELSE 0 END),0) AS realized
       FROM paper_positions`).get();
     const openRiskUsd=open.reduce((sum,p)=>sum+p.risk_amount,0);
+    const unrealizedPnl=open.reduce((sum,p)=>sum+(p.unrealized_pnl??0),0);
+    const equity=account.equity+unrealizedPnl;
     return {
       mode:'paper-only',currency:'USDT',
-      initialEquity:account.initial_equity,equity:account.equity,peakEquity:account.peak_equity,
+      initialEquity:account.initial_equity,realizedEquity:account.equity,unrealizedPnl,equity,peakEquity:account.peak_equity,
       dailyStartEquity:account.daily_start_equity,dailyRealizedPnl:account.daily_realized_pnl,dailyDate:account.daily_date,
       openRiskUsd,openPositions:open.length,
-      dailyLossPct:Math.max(0,-account.daily_realized_pnl)/account.daily_start_equity*100,
-      drawdownPct:Math.max(0,account.peak_equity-account.equity)/account.peak_equity*100,
+      dailyLossPct:Math.max(0,-(account.daily_realized_pnl+unrealizedPnl))/account.daily_start_equity*100,
+      drawdownPct:Math.max(0,account.peak_equity-equity)/account.peak_equity*100,
       trades:row.trades??0,closed:row.closed??0,profitable:row.profitable??0,unprofitable:row.unprofitable??0,
       realizedPnl:row.realized??0,open,
       settings:JSON.parse(account.settings_json),
@@ -275,7 +326,7 @@ export function createShortTermPaperLedger({
   }
 
   return {
-    openFromSignal,closeFromSignal,markReview,summary,list,events,backup,
+    openFromSignal,closeFromSignal,markPrice,markReview,summary,list,events,backup,
     close(){if(closed)return;closed=true;db?.close();db=undefined;},
   };
 }
