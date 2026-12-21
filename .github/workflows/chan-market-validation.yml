@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify signal ledger and rejection audit
         working-directory: work/chan-market
-        run: node --test ../local-workbench/short-term-signal-ledger.test.mjs ../local-workbench/short-term-signal-rejections.integration.test.mjs ../local-workbench/short-term-signal-candle-evaluator.test.mjs
+        run: node --test ../local-workbench/short-term-signal-ledger.test.mjs ../local-workbench/short-term-signal-rejections.integration.test.mjs ../local-workbench/short-term-signal-candle-evaluator.test.mjs ../local-workbench/short-term-signal-tracker.test.mjs
 
       - name: Build isolated desktop artifacts
         working-directory: work/chan-market
