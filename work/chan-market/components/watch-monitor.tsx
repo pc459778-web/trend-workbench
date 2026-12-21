@@ -40,6 +40,8 @@ type LedgerSignalRow = {
     debate?:{
       snapshotId:string;status:string;direction:string;consensus:string;approved:boolean;
       independent:Array<{modelId:string;providerModelId:string;role:string;side:string;confidence:number;thesis:string;risks:string[]}>;
+      challenges:Array<{modelId:string;targetModelId:string;agrees:boolean;objection:string}>;
+      proposal:{side:string;decision:string;rationale:string}|null;
     };
   };
 };
@@ -545,6 +547,10 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
                 <b>{report.providerModelId||report.modelId}</b> · {report.side} · {Math.round(report.confidence*100)}% · {report.thesis}
                 {report.risks.length>0&&<small> · {t('风险','Risks')}: {report.risks.join('；')}</small>}
               </p>)}
+              {signal.evidence.debate.challenges.map((challenge,index)=><p key={`challenge-${index}`}>
+                <b>{challenge.modelId} → {challenge.targetModelId}</b> · {challenge.agrees?t('认可','Agrees'):t('反对','Objects')} · {challenge.objection}
+              </p>)}
+              {signal.evidence.debate.proposal&&<p><b>{t('中央裁决','Adjudication')} · {signal.evidence.debate.proposal.side} / {signal.evidence.debate.proposal.decision}</b> · {signal.evidence.debate.proposal.rationale}</p>}
             </details>}
             {latestEvidence&&<small>{t('行情证据','Candle evidence')}: {latestEvidence.source??'—'} · {latestEvidence.candleTime?new Date(latestEvidence.candleTime*1000).toLocaleString(locale):'—'}</small>}
           </article>;
