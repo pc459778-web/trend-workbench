@@ -144,7 +144,6 @@ test('paper portfolio opens and settles in sync with confirmed signal lifecycle'
   });
   assert.equal(signal.status,'won');
   assert.deepEqual(paperCalls.filter(call=>call.action!=='mark').map(call=>call.action),['open','close']);
-  assert.equal(paperCalls.find(call=>call.action==='mark')?.input.candleTime,900_000);
   assert.equal(paperCalls[0].entry,100);
   assert.equal(paperCalls[1].input.result,'won');
   assert.equal(result.paperOpened,1);
@@ -192,4 +191,24 @@ test('reconciles a paper position after a signal settled before a process restar
   assert.equal(result.paperOpened,1);
   assert.equal(result.paperClosed,1);
   assert.equal(result.checked,0);
+});
+
+test('marks an open paper position at the completion time of the latest closed candle',async()=>{
+  const {signal,ledger}=fixture({status:'entered',entry_at:600_000,entry_price:100});
+  const marks=[];
+  const paperLedger={
+    openFromSignal(){return {allowed:true,inserted:false};},
+    closeFromSignal(){return null;},
+    markReview(){return null;},
+    markPrice(id,input){marks.push({id,input});return {updated:true};},
+  };
+  const result=await trackPublishedSignals({
+    ledger,paperLedger,now:()=>2_000_000,
+    getCandles:async()=>({source:'verified-test-source',candles:[bar(900,{open:101,high:102,low:100.5,close:101.5})]}),
+  });
+  assert.equal(signal.status,'entered');
+  assert.equal(marks.length,1);
+  assert.equal(marks[0].input.price,101.5);
+  assert.equal(marks[0].input.candleTime,1_200_000);
+  assert.equal(result.paperMarked,1);
 });
