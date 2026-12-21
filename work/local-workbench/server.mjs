@@ -100,7 +100,7 @@ function buildStrategyContext(data,perpetual,higher){
       nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,
       reasons:candidate.reasons,warnings:candidate.warnings,
     })),
-    note:'候选扫描只用于研究；未提供已验证预测日志的入场触发，因此不会把候选标记为ready。',
+    note:'候选扫描依据已收盘K线形态及多周期、量能、技术位和风险门槛；ready 仅表示条件齐备，仍须等待价格触发，不能视为已入场。',
   };
 }
 
