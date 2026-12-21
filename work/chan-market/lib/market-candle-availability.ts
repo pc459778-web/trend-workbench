@@ -1,5 +1,5 @@
 import type { Candle, Interval, Market } from './market-types';
-import { candleAvailableAt } from './timeframe-context';
+import { candleAvailableAt } from './timeframe-context.ts';
 
 type CandleAvailabilityContext = { market: Market; interval: Interval; source: string };
 const duration: Record<Interval, number> = {
