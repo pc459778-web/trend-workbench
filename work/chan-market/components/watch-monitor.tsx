@@ -66,8 +66,6 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   const signalPublishTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const signalPublishBusy=useRef(false);
   const signalRejectionQueue=useRef(new Map<string,{candidate:SignalCandidate;httpStatus:number;reason:string}>());
-  const [signalRejectionPending,setSignalRejectionPending]=useState(0);
-  const [signalRejectionError,setSignalRejectionError]=useState('');
   const rejectionStorageKey='chan-market:signal-rejection-queue:v1';
   const publishStorageKey='chan-market:signal-publish-queue:v1';
   const [perpetualVenue,setPerpetualVenue]=useState<'binance'|'okx'>('binance');
@@ -91,7 +89,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       window.localStorage.setItem(rejectionStorageKey,JSON.stringify([...signalRejectionQueue.current.values()]));
       return true;
     }catch(error){
-      setSignalRejectionError(error instanceof Error?error.message:'无法保存本地拒绝审计队列');
+      console.warn('[Signal ledger] 无法保存本地拒绝审计队列：',error);
       return false;
     }
   }
@@ -101,7 +99,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       window.localStorage.setItem(publishStorageKey,JSON.stringify([...signalPublishQueue.current.values()]));
       return true;
     }catch(error){
-      setSignalRejectionError(error instanceof Error?error.message:'无法保存本地信号发布队列');
+      console.warn('[Signal ledger] 无法保存本地信号发布队列：',error);
       return false;
     }
   }
@@ -128,9 +126,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
       if(signalRejectionQueue.current.get(id)===entry){
         signalRejectionQueue.current.delete(id);
         persistSignalRejectionQueue();
-        setSignalRejectionPending(signalRejectionQueue.current.size);
       }
-      setSignalRejectionError('');
     }
   }
   async function submitSignalBatch(batch:SignalCandidate[]):Promise<void>{
@@ -162,8 +158,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
           signalPublishQueue.current.delete(candidate.id);
           persistSignalPublishQueue();
         }
-        setSignalRejectionPending(signalRejectionQueue.current.size);
-        console.error('[Signal ledger] 单条信号已转入拒绝审计队列：',candidate.id,response.status,detail);
+          console.error('[Signal ledger] 单条信号已转入拒绝审计队列：',candidate.id,response.status,detail);
         return;
       }
       throw new Error(`Signal ledger HTTP ${response.status}: ${detail}`);
@@ -189,7 +184,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         scheduleSignalPublish(100);
     }catch(error){
       const message=error instanceof Error?error.message:'未知审计或账本错误';
-      if(signalRejectionQueue.current.size)setSignalRejectionError(message);
+      if(signalRejectionQueue.current.size)console.warn('[Signal ledger] 拒绝审计待重试：',message);
       console.warn('[Signal ledger] 提交或拒绝审计暂时失败，保留队列并稍后重试：',error);
       scheduleSignalPublish(5000);
     }finally{
@@ -215,7 +210,7 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         }
       }
     }catch(error){
-      setSignalRejectionError(error instanceof Error?`拒绝审计队列恢复失败：${error.message}`:'拒绝审计队列恢复失败');
+      console.warn('[Signal ledger] 拒绝审计队列恢复失败：',error);
     }
 
     // 普通信号队列独立恢复，损坏时不影响拒绝审计队列。
@@ -231,10 +226,9 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
         }
       }
     }catch(error){
-      setSignalRejectionError(error instanceof Error?`信号发布队列恢复失败：${error.message}`:'信号发布队列恢复失败');
+      console.warn('[Signal ledger] 信号发布队列恢复失败：',error);
     }
 
-    setSignalRejectionPending(signalRejectionQueue.current.size);
     if(signalRejectionQueue.current.size||signalPublishQueue.current.size)
       scheduleSignalPublish(0);
   },[]);
@@ -398,12 +392,6 @@ export default function WatchMonitor({watchlist,interval,enabled:controlledEnabl
   }
   function toggle(){const next=!enabled;if(controlledEnabled===undefined)setLocalEnabled(next);onEnabledChange?.(next);}
   return <section className="watch-monitor panel" aria-label={t('自选监测','Watchlist monitoring')}>
-    {(signalRejectionPending>0||signalRejectionError)&&
-        <p className="watch-monitor-note" role="status" aria-live="polite">
-          {signalRejectionError
-            ?t(`拒绝信号审计异常：${signalRejectionError}。记录仍保留在本地队列，系统将自动重试。`,`Signal rejection audit error: ${signalRejectionError}. Records remain queued locally and will be retried.`)
-            :t(`有 ${signalRejectionPending} 条信号等待拒绝审计保存。`,`${signalRejectionPending} rejected signal(s) awaiting audit persistence.`)}
-        </p>}
       <header className="watch-monitor-heading"><div><h2>{t('自选监测','Watchlist monitor')}</h2><p>{enabled?t('开窗运行 · 每轮至少间隔60秒','While this window is open · at least 60s between rounds'):t('已关闭 · 不占用监测请求','Off · no monitoring requests')}</p></div><div className="watch-monitor-heading-actions"><button type="button" onClick={()=>void enableSignalNotifications()} disabled={notificationPermission!=='default'}>{notificationPermission==='granted'?t('信号通知已开启','Notifications enabled'):notificationPermission==='denied'?t('浏览器已禁止通知','Notifications blocked'):notificationPermission==='unsupported'?t('设备不支持通知','Notifications unavailable'):t('开启新信号通知','Enable signal alerts')}</button><button className={`watch-monitor-toggle ${enabled?'active':''}`} aria-pressed={enabled} disabled={!instruments.length} onClick={toggle}>{enabled?t('停止监测','Stop monitoring'):t('开启监测','Start monitoring')}</button></div></header>
     <p className="watch-monitor-note">{t(`信号自动扫描5分钟与15分钟，不受图表周期影响；行情状态按当前图表周期显示。仅对监测启动后的新鲜有效候选发送浏览器通知；需手动开启通知并保持页面打开。监测前 ${instruments.length} 个自选（最多100个），前20个USDT合约币种增强合约数据。`,`Signals are scanned automatically on 5m and 15m, independent of the chart interval. Feed status follows the chart interval. Browser alerts are only for new fresh, qualified candidates after startup; enable alerts manually and keep this page open. Monitoring the first ${instruments.length} saved symbols (maximum 100); the first 20 USDT perpetuals receive derivatives enrichment.`)}</p>
     <div className="watch-monitor-overview" aria-label={t('监测概览','Monitoring overview')}>
