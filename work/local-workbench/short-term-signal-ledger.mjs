@@ -441,13 +441,16 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     // 兼容升级前已存在的同一信号拒绝记录。
   const legacy = payload.id
     ? db.prepare(`
-        SELECT rejection_id FROM rejected_signals
+        SELECT * FROM rejected_signals
         WHERE signal_id = ? AND idempotency_key LIKE 'legacy:%'
         ORDER BY rejected_at DESC LIMIT 1
       `).get(signalId)
     : null;
 
   if (legacy) {
+    // Validate before changing the legacy key so a conflicting retry cannot
+    // mutate or strand the original historical audit.
+    returnIfLegacyCompatible(legacy);
     db.prepare(`
       UPDATE rejected_signals
       SET idempotency_key = ?
@@ -458,7 +461,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
       SELECT * FROM rejected_signals WHERE idempotency_key = ?
     `).get(idempotencyKey);
 
-    if (existing) return returnIfLegacyCompatible(existing);
+    if (existing) return decodeRejection(existing);
   }
 
   const row = {
