@@ -624,7 +624,7 @@ export function createShortTermSignalLedger({ filename = defaultPath() } = {}) {
     const row = connection().prepare(`
       SELECT
         COUNT(*) AS published,
-        SUM(CASE WHEN status IN ('entered','won','lost') THEN 1 ELSE 0 END) AS triggered,
+        SUM(CASE WHEN status IN ('entered','won','lost') OR (status='ambiguous' AND entry_price IS NOT NULL) THEN 1 ELSE 0 END) AS triggered,
         SUM(CASE WHEN status='won' THEN 1 ELSE 0 END) AS wins,
         SUM(CASE WHEN status='lost' THEN 1 ELSE 0 END) AS losses,
         SUM(CASE WHEN status='waiting_entry' THEN 1 ELSE 0 END) AS waiting_entry,
