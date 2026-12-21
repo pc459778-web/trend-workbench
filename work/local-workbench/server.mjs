@@ -184,6 +184,7 @@ function shutdown(){
   for(const window of windows)window.end();
   stopOkxPerpetualTradeCollector();
   if(!testMode)okxOpenInterestCollector.stop();
+  clearInterval(signalTrackerTimer);
   clearInterval(signalLedgerBackupTimer);
   try{
     const backup=signalLedger.backup();
