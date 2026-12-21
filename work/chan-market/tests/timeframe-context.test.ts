@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {candleAvailableAt,eligibleHigherCandles,higherInterval} from '../lib/timeframe-context.ts';
+import {availableMarketCandles,marketSnapshotCutoff} from '../lib/market-candle-availability.ts';
 import type {Candle,MarketData} from '../lib/market-types';
 const epoch=(iso:string)=>Date.parse(iso)/1000;
 const at=(iso:string)=>({time:epoch(iso)});
+test('workbench candle cutoff is frozen and excludes bars not yet observable',()=>{
+  const bar=(time:string,closed=true):Candle=>({time:epoch(time),open:100,high:105,low:99,close:101,volume:100,closed});
+  const bars=[bar('2026-11-13T00:00:00Z'),bar('2026-11-13T00:05:00Z',false)];
+  const context={market:'crypto' as const,interval:'5m' as const,source:'Binance'};
+  assert.equal(availableMarketCandles(bars,context,epoch('2026-11-13T00:04:59Z')).length,0);
+  assert.equal(availableMarketCandles(bars,context,epoch('2026-11-13T00:05:00Z')).length,2);
+  assert.equal(availableMarketCandles(bars,context,NaN).length,0);
+  assert.equal(marketSnapshotCutoff('2026-11-13T00:10:00Z',Date.parse('2026-11-13T00:08:00Z')),epoch('2026-11-13T00:08:00Z'));
+});
 test('market-specific larger periods avoid A-share daily/4H duplicate evidence',()=>{
   assert.equal(higherInterval('cn','1h'),'1d');assert.equal(higherInterval('cn','4h'),'1w');
   assert.equal(higherInterval('us','1h'),'4h');assert.equal(higherInterval('crypto','4h'),'1d');
