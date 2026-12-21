@@ -80,7 +80,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
       if(controller.signal.aborted)throw new Error('行情请求超时');
       const context={market:instrument.market,symbol:instrument.symbol,interval,source:data.source,adjustment:data.adjustment};
       const at=now(),asOf=marketSnapshotCutoff(data.asOf,at);
-      const snapshot={...data,candles:availableClosedCandles(data.candles,context,asOf)};
+      const snapshot={...data,candles:availableMarketCandles(data.candles,context,asOf)};
       if(!snapshot.candles.length)throw new Error('截至行情获取时间，没有可用K线');
       const health=getFeedHealth(snapshot,{nowMs:at,lastSuccessAtMs:at});
       // Match the main chart's history depth. A complete same-source parent can
@@ -141,7 +141,7 @@ export function createWatchMonitor(options:WatchMonitorOptions) {
             if(higherData.source!==snapshot.source||higherData.adjustment!==snapshot.adjustment)return null;
             const higherContext={market:'crypto' as const,symbol:instrument.symbol,interval:higherTf,source:higherData.source,adjustment:higherData.adjustment};
             const higherCutoff=marketSnapshotCutoff(higherData.asOf,at);
-            const candles=availableClosedCandles(higherData.candles,higherContext,higherCutoff)
+            const candles=availableMarketCandles(higherData.candles,higherContext,higherCutoff)
               .filter(bar=>bar.closed===true&&bar.time<=asOf);
             return candles.length?{interval:higherTf,candles}:null;
           }catch(error){
