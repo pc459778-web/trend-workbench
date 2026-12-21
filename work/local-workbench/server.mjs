@@ -360,19 +360,23 @@ const server=http.createServer(async(req,res)=>{
           triggerPrice,invalidationPrice,targetPrice,riskReward,asOf,
           reasons,warnings,status,entryStatus,debateSnapshotId}=item;
         let debateEvidence=null;
+        let debateWarning='';
         if(debateSnapshotId!==undefined){
           if(typeof debateSnapshotId!=='string'||!debateSnapshotId||debateSnapshotId.length>240)
             throw new MarketError(`第 ${index+1} 条信号辩论快照 ID 无效。`,400);
           const snapshot=recentDebateSnapshots.get(debateSnapshotId);
-          if(!snapshot||Date.now()-snapshot.generatedAt>30*60*1000)
-            throw new MarketError(`第 ${index+1} 条信号对应的服务端辩论快照不存在或已过期，请重新研判。`,422);
-          if(snapshot.evidence?.symbol!==symbol||snapshot.evidence?.timeframe!==interval)
-            throw new MarketError(`第 ${index+1} 条信号与辩论快照的标的或周期不匹配。`,422);
-          if(snapshot.strategy?.candidates?.some(candidate=>candidate.id===id))
+          if(!snapshot||Date.now()-snapshot.generatedAt>30*60*1000){
+            debateWarning='辩论快照不存在或已过期；信号正常记录，但未关联辩论证据。';
+          }else if(snapshot.evidence?.symbol!==symbol||snapshot.evidence?.timeframe!==interval){
+            debateWarning='辩论快照标的或周期不匹配；信号正常记录，但未关联辩论证据。';
+          }else if(snapshot.strategy?.candidates?.some(candidate=>candidate.id===id)){
             debateEvidence={snapshotId:debateSnapshotId,generatedAt:snapshot.generatedAt,status:snapshot.status,direction:snapshot.direction,
               consensus:snapshot.debate?.result?.consensus??'insufficient',approved:snapshot.debate?.result?.approved===true,
               independent:snapshot.debate?.independent??[],challenges:snapshot.debate?.challenges??[],
               proposal:snapshot.debate?.proposal??null,result:snapshot.debate?.result??null,gates:snapshot.debate?.gates??{}};
+          }else{
+            debateWarning='辩论快照未包含该候选的精确 ID；信号正常记录，但未建立关联。';
+          }
         }
 
         if(typeof symbol!=='string'||! /^[A-Z0-9]{2,30}USDT$/.test(symbol))
@@ -433,7 +437,7 @@ const server=http.createServer(async(req,res)=>{
           warnings:[
             ...warnings,
             ...(entryStatus==='ready'?['客户端 ready 状态未经服务端入场确认，不代表已入场。']:[]),
-            ...(debateSnapshotId&&!debateEvidence?['存在辩论快照引用，但该快照未包含此候选的精确 ID，未建立关联。']:[]),
+            ...(debateWarning?[debateWarning]:[]),
           ],
         };
       });
