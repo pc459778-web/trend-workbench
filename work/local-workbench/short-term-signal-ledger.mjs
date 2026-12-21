@@ -1,5 +1,5 @@
 import {
-  chmodSync, closeSync, copyFileSync, mkdirSync, openSync, readFileSync,
+  chmodSync, closeSync, copyFileSync, mkdirSync, openSync, readSync,
   statSync, unlinkSync,
 } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -87,6 +87,21 @@ function sqlString(value) {
   return "'" + String(value).replaceAll("'", "''") + "'";
 }
 
+function sha256File(path) {
+  const hash = createHash('sha256');
+  const fd = openSync(path, 'r');
+  try {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    let bytesRead;
+    while ((bytesRead = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
+      hash.update(buffer.subarray(0, bytesRead));
+    }
+    return hash.digest('hex');
+  } finally {
+    closeSync(fd);
+  }
+}
+
 function inspectDatabaseFile(path) {
   const absolutePath = resolve(path);
   const info = statSync(absolutePath);
@@ -117,7 +132,7 @@ function inspectDatabaseFile(path) {
       integrity: 'ok',
       counts,
       sizeBytes: info.size,
-      sha256: createHash('sha256').update(readFileSync(absolutePath)).digest('hex'),
+      sha256: sha256File(absolutePath),
     };
   } finally {
     snapshot.close();
