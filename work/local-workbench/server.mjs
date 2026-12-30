@@ -115,6 +115,7 @@ const server=http.createServer(async(req,res)=>{
     if(url.pathname==='/api/short-term-signals'){
       if(req.method==='GET'||req.method==='HEAD'){
         const limit=Number(url.searchParams.get('limit')||'100');
+        if(!Number.isInteger(limit)||limit<1||limit>1000)throw new MarketError('账本记录数量须为1至1000。',400);
         const status=url.searchParams.get('status')||undefined;
         const signals=signalLedger.list({limit,status}).map(signalPayload);
         return json(res,200,{asOf:Date.now(),signals,stats:signalLedger.stats(),rejectionStats:signalLedger.rejectionStats()});
@@ -132,21 +133,24 @@ const server=http.createServer(async(req,res)=>{
     }
     if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='GET'){
       const limit=Number(url.searchParams.get('limit')||'100');
+      if(!Number.isInteger(limit)||limit<1||limit>1000)throw new MarketError('拒绝记录数量须为1至1000。',400);
       return json(res,200,{rejections:signalLedger.listRejections({limit}),stats:signalLedger.rejectionStats()});
     }
     const signalAction=url.pathname.match(/^\\/api\\/short-term-signals\\/([^/]+)\\/(entry|settle|mark|advance)$/);
     if(signalAction&&req.method==='POST'){
       const id=decodeURIComponent(signalAction[1]);const body=await readJsonBody(req);let record;
-      if(signalAction[2]==='entry')record=signalLedger.confirmEntry(id,{price:body.price,at:body.at||Date.now()});
-      else if(signalAction[2]==='settle')record=signalLedger.settle(id,{result:body.result,price:body.price,at:body.at||Date.now(),reason:body.reason||''});
-      else if(signalAction[2]==='mark'){
-        if(body.status==='ambiguous')record=signalLedger.markAmbiguous(id,{at:body.at||Date.now(),reason:body.reason||''});
-        else if(['expired','untriggered','data_gap'].includes(body.status))record=signalLedger.markUnentered(id,body.status,body.reason||'');
-        else throw new MarketError('不支持的信号结束状态。',400);
-      }else{
-        if(!Array.isArray(body.candles))throw new MarketError('推进信号需要K线数组。',400);
-        record=signalLedger.advance(id,body.candles);
-      }
+      try{
+        if(signalAction[2]==='entry')record=signalLedger.confirmEntry(id,{price:body.price,at:body.at||Date.now()});
+        else if(signalAction[2]==='settle')record=signalLedger.settle(id,{result:body.result,price:body.price,at:body.at||Date.now(),reason:body.reason||''});
+        else if(signalAction[2]==='mark'){
+          if(body.status==='ambiguous')record=signalLedger.markAmbiguous(id,{at:body.at||Date.now(),reason:body.reason||''});
+          else if(['expired','untriggered','data_gap'].includes(body.status))record=signalLedger.markUnentered(id,body.status,body.reason||'');
+          else throw new MarketError('不支持的信号结束状态。',400);
+        }else{
+          if(!Array.isArray(body.candles))throw new MarketError('推进信号需要K线数组。',400);
+          record=signalLedger.advance(id,body.candles);
+        }
+      }catch(error){if(error instanceof MarketError)throw error;throw new MarketError(error instanceof Error?error.message:'信号状态更新失败。',422);}
       return json(res,200,{record:signalPayload(record)});
     }
     if(url.pathname==='/api/meme-radar'){
