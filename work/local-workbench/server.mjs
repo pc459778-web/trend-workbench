@@ -95,7 +95,7 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  const signalMutation=req.method==='POST'&&req.url?.startsWith('/api/short-term-signals');
+  const signalMutation=req.method==='POST'&&(req.url?.startsWith('/api/short-term-signals')||req.url?.startsWith('/api/short-term-signal-rejections'));
   if(req.method!=='GET'&&req.method!=='HEAD'&&!signalMutation)return json(res,405,{error:'Read-only endpoint'});
   if(signalMutation&&(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='application/json')return json(res,415,{error:'仅接受 application/json。'});
   if(signalMutation&&req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return json(res,403,{error:'仅允许工作台同源请求。'});
@@ -170,17 +170,26 @@ const server=http.createServer(async(req,res)=>{
         }
       }
     }
+    if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='POST'){
+      const body=await readJsonBody(req,8192);
+      if(!body||typeof body!=='object'||!body.signal||typeof body.signal!=='object'||!Number.isInteger(body.httpStatus)||typeof body.reason!=='string')
+        throw new MarketError('拒绝审计记录格式无效。',400);
+      const rejection=signalLedger.recordRejection({signal:body.signal,httpStatus:body.httpStatus,reason:body.reason});
+      return json(res,201,{saved:true,rejection,stats:signalLedger.rejectionStats()});
+    }
     if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='GET'){
       const limit=Number(url.searchParams.get('limit')||'100');
       if(!Number.isInteger(limit)||limit<1||limit>1000)throw new MarketError('拒绝记录数量须为1至1000。',400);
       return json(res,200,{rejections:signalLedger.listRejections({limit}),stats:signalLedger.rejectionStats()});
     }
-    const signalAction=url.pathname.match(/^\\/api\\/short-term-signals\\/([^/]+)\\/(entry|settle|mark|advance)$/);
+    const signalAction=url.pathname.match(/^\\/api\\/short-term-signals\\/([^/]+)\\/(entry|settle|settlement|mark|ambiguous|unentered|advance)$/);
     if(signalAction&&req.method==='POST'){
       const id=decodeURIComponent(signalAction[1]);const body=await readJsonBody(req);let record;
       try{
         if(signalAction[2]==='entry')record=signalLedger.confirmEntry(id,{price:body.price,at:body.at||Date.now()});
-        else if(signalAction[2]==='settle')record=signalLedger.settle(id,{result:body.result,price:body.price,at:body.at||Date.now(),reason:body.reason||''});
+        else if(signalAction[2]==='settle'||signalAction[2]==='settlement')record=signalLedger.settle(id,{result:body.result,price:body.price,at:body.at||Date.now(),reason:body.reason||''});
+        else if(signalAction[2]==='ambiguous')record=signalLedger.markAmbiguous(id,{at:body.at||Date.now(),reason:body.reason||''});
+        else if(signalAction[2]==='unentered')record=signalLedger.markUnentered(id,body.status,body.reason||'');
         else if(signalAction[2]==='mark'){
           if(body.status==='ambiguous')record=signalLedger.markAmbiguous(id,{at:body.at||Date.now(),reason:body.reason||''});
           else if(['expired','untriggered','data_gap'].includes(body.status))record=signalLedger.markUnentered(id,body.status,body.reason||'');
