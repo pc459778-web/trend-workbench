@@ -119,25 +119,34 @@ const server=http.createServer(async(req,res)=>{
       const interval=body?.interval;
       if(!/^[A-Z0-9]{2,26}USDT$/.test(symbol)||!['5m','15m'].includes(interval))
         throw new MarketError('短线扫描仅支持有效USDT交易对及5m/15m周期。',400);
-      const [marketData,oneHour,fourHour]=await Promise.all([
-        marketRequest(()=>getCandles('crypto',symbol,interval,220)),
-        marketRequest(()=>getCandles('crypto',symbol,'1h',120)),
-        marketRequest(()=>getCandles('crypto',symbol,'4h',120)),
-      ]);
+      // Use linear USDT perpetuals, never spot candles, for the derivatives signal ledger.
+      // Load timeframes sequentially so the adapter's preferred verified venue is
+      // established by the primary interval before requesting higher timeframes.
+      const marketData=await marketRequest(()=>getCandles('perp',symbol,interval,220));
+      const oneHour=await marketRequest(()=>getCandles('perp',symbol,'1h',120));
+      const fourHour=await marketRequest(()=>getCandles('perp',symbol,'4h',120));
+      if(!marketData.source||oneHour.source!==marketData.source||fourHour.source!==marketData.source)
+        throw new MarketError('短线扫描的主周期、1小时和4小时永续行情来源不一致；本次扫描已中止，未写入信号。',503);
+      // The current perp adapter supplies OHLCV only. Do not fabricate trade flow
+      // or open-interest samples; until both are genuinely sourced and aligned,
+      // every non-filtered candidate remains observation-only.
       const energy=analyzeShortTermEnergy({candles:marketData.candles,openInterest:[],alignmentToleranceSeconds:30});
-      const candidates=scanShortTermCandidates({symbol,interval,candles:marketData.candles,higher:[{interval:'1h',candles:oneHour.candles},{interval:'4h',candles:fourHour.candles}],energy:energy.status==='ready'?energy:undefined,minRiskReward:2});
+      const energyComplete=energy.status==='ready'&&energy.takerImbalance!==null&&energy.oiAligned;
+      const candidates=scanShortTermCandidates({symbol,interval,candles:marketData.candles,higher:[{interval:'1h',candles:oneHour.candles},{interval:'4h',candles:fourHour.candles}],energy:energy.status==='ready'?energy:undefined,derivativeVenue:marketData.instrument.exchange,minRiskReward:2});
       let inserted=0,duplicates=0,promoted=0,filtered=0,expired=0;const rejected=[];
       for(const candidate of candidates){
         try{
           const nowSeconds=Date.now()/1000,staleAfter=interval==='5m'?600:1800;
-          const initialStatus=candidateInitialLedgerStatus({candidateStatus:candidate.status,entryStatus:candidate.entryStatus,ageSeconds:Math.max(0,nowSeconds-candidate.asOf),staleAfter});
-          const result=signalLedger.publish({id:candidate.id,symbol:candidate.symbol,interval:candidate.interval,side:candidate.side,family:candidate.family,score:candidate.score,generatedAt:candidateGeneratedAt(candidate.asOf),triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,evidence:{source:'v3-short-term-scan',asOf:candidate.asOf,candidateStatus:candidate.status,entryStatus:candidate.entryStatus,score:candidate.score,coveragePct:candidate.coveragePct,riskReward:candidate.riskReward,reasons:candidate.reasons.slice(0,8),nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,roomToOpposingZoneR:candidate.roomToOpposingZoneR??null,energyStatus:energy.status,energyWarnings:energy.warnings??[],marketSource:marketData.source},warnings:[...candidate.warnings,'当前 V3 扫描未接入交易所主动订单流与时间对齐的 OI；候选只记录为观察，不自动升级为可执行入场。']},initialStatus,initialStatus==='filtered'?'策略筛选规则将该候选标记为过滤。':initialStatus==='expired'?'候选超过观察窗口。':'当前缺少完整永续能量证据，仅记录观察。');
+          const computedStatus=candidateInitialLedgerStatus({candidateStatus:candidate.status,entryStatus:candidate.entryStatus,ageSeconds:Math.max(0,nowSeconds-candidate.asOf),staleAfter});
+          const initialStatus=computedStatus==='filtered'||computedStatus==='expired'?computedStatus:energyComplete?computedStatus:'observe';
+          const evidenceWarnings=[...(energy.warnings??[]),'当前永续适配器仅提供OHLCV，尚未接入交易所主动买卖量与时间对齐OI。'];
+          const result=signalLedger.publish({id:candidate.id,symbol:candidate.symbol,interval:candidate.interval,side:candidate.side,family:candidate.family,score:candidate.score,generatedAt:candidateGeneratedAt(candidate.asOf),triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,evidence:{source:'v3-short-term-scan',market:'perp',contractSymbol:marketData.instrument.symbol,derivativeVenue:marketData.instrument.exchange,asOf:candidate.asOf,candidateStatus:candidate.status,entryStatus:candidate.entryStatus,score:candidate.score,coveragePct:candidate.coveragePct,riskReward:candidate.riskReward,reasons:candidate.reasons.slice(0,8),nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,roomToOpposingZoneR:candidate.roomToOpposingZoneR??null,energyStatus:energy.status,energyScore:energy.score,energyCoveragePct:energy.coveragePct,takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct,oiAligned:energy.oiAligned,energyWarnings:evidenceWarnings,marketSource:marketData.source,higherTimeframeSources:{'1h':oneHour.source,'4h':fourHour.source}},warnings:[...candidate.warnings,...evidenceWarnings,'候选尚不具备完整永续能量证据，不作为正式入场信号。']},initialStatus,initialStatus==='filtered'?'策略筛选规则将该候选标记为过滤。':initialStatus==='expired'?'候选超过观察窗口。':'当前缺少完整永续能量证据，仅记录观察。');
           if(result.inserted){inserted++;if(initialStatus==='filtered')filtered++;if(initialStatus==='expired')expired++;}else{duplicates++;if(result.promoted)promoted++;}
         }catch(error){const reason=error instanceof Error?error.message:'候选记录无效。';rejected.push({id:candidate.id,reason});signalLedger.recordRejection({signal:candidate,httpStatus:422,reason});}
       }
       const closed=marketData.candles.filter(bar=>bar.closed===true).slice(-30);
       const advanced=signalLedger.advanceAll(symbol,interval,closed,{source:'v3-short-term-scan'});
-      return json(res,202,{symbol,interval,asOf:Date.now(),source:marketData.source,energy:{status:energy.status,warnings:energy.warnings??[]},candidateCount:candidates.length,inserted,duplicates,promoted,filtered,expired,rejected,advanced:advanced.map(row=>({id:row.id,status:row.status})),stats:signalLedger.stats(),warnings:[...marketData.warnings,'未接入主动订单流及时间对齐OI，扫描候选不会自动成为正式入场信号。']});
+      return json(res,202,{symbol,interval,market:'perp',contractSymbol:marketData.instrument.symbol,derivativeVenue:marketData.instrument.exchange,asOf:Date.now(),source:marketData.source,energy:{status:energy.status,score:energy.score,coveragePct:energy.coveragePct,takerImbalance:energy.takerImbalance,oiChangePct:energy.oiChangePct,oiAligned:energy.oiAligned,warnings:energy.warnings??[]},candidateCount:candidates.length,inserted,duplicates,promoted,filtered,expired,rejected,advanced:advanced.map(row=>({id:row.id,status:row.status})),stats:signalLedger.stats(),warnings:[...marketData.warnings,...(!energyComplete?['永续K线目前仅提供OHLCV；主动买卖量和时间对齐OI尚未接入，候选仅记录为观察。']:[])]});
     }
     if(url.pathname==='/api/short-term-signals'){
       if(req.method==='GET'||req.method==='HEAD'){
