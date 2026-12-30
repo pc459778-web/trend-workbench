@@ -1,0 +1,22 @@
+Trend Workbench V3 + Short-Term Signal Ledger (Termux build)
+
+Requirements:
+- Termux with Node.js >= 24.14.1
+- Android browser
+
+Run:
+1. Extract the archive into a new directory. Do not overwrite your existing Trend Workbench folder.
+2. In Termux, cd into the extracted directory.
+3. Start the service:
+   node outputs/shared/server.mjs --port 43138
+4. Open:
+   http://127.0.0.1:43138/
+5. Open the signal ledger:
+   http://127.0.0.1:43138/signals.html
+
+The SQLite ledger is stored in the user's local state directory by default.
+This build does not submit real orders. The scanner currently uses spot candles and 1h/4h structure;
+exchange taker-flow and time-aligned open-interest inputs are not connected, so candidates remain
+observation or filtered records and are not promoted to executable entries.
+
+This is an experimental Termux source-compatible build, not an official Android distribution.
