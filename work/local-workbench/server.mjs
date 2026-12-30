@@ -209,7 +209,7 @@ const server=http.createServer(async(req,res)=>{
       if(!Number.isInteger(limit)||limit<1||limit>1000)throw new MarketError('拒绝记录数量须为1至1000。',400);
       return json(res,200,{rejections:signalLedger.listRejections({limit}),stats:signalLedger.rejectionStats()});
     }
-    const signalAction=url.pathname.match(/^\\/api\\/short-term-signals\\/([^/]+)\\/(entry|settle|settlement|mark|ambiguous|unentered|advance)$/);
+    const signalAction=url.pathname.match(/^\/api\/short-term-signals\/([^/]+)\/(entry|settle|settlement|mark|ambiguous|unentered|advance)$/);
     if(signalAction&&req.method==='POST'){
       const id=decodeURIComponent(signalAction[1]);const body=await readJsonBody(req);let record;
       try{
