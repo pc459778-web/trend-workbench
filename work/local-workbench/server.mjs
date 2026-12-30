@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
+import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -35,6 +36,13 @@ const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const json=(res,status,value)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(value));};
 const windows=new Set();
 const archive=createHistoryCache({getCandles,getOlderHistory,latestHistoryGap});
+const signalLedger=createShortTermSignalLedger();
+async function readJsonBody(req,maxBytes=1024*1024){
+  const chunks=[];let size=0;
+  for await(const chunk of req){size+=chunk.length;if(size>maxBytes)throw new MarketError('请求内容过大。',413);chunks.push(chunk);}
+  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{throw new MarketError('请求JSON格式无效。',400);}
+}
+function signalPayload(row){return {id:row.id,symbol:row.symbol,interval:row.interval,side:row.side,family:row.family,score:row.score,generated_at:row.generated_at,trigger_price:row.trigger_price,invalidation_price:row.invalidation_price,target_price:row.target_price,status:row.status,entry_price:row.entry_price,exit_price:row.exit_price,result_reason:row.result_reason,evidence:row.evidence,warnings:row.warnings};}
 // Only the child knows the radar's data directory. The workbench receives a
 // loopback port over IPC, never a secret, profile or provider response.
 let radar;
@@ -69,6 +77,7 @@ function openRadar(){
 }
 let exitTimer;
 function shutdown(){
+  try{signalLedger.close();}catch{}
   if(radar?.child.connected)radar.child.disconnect();
   console.log('No workbench windows remain. Stopping local service.');
   for(const window of windows)window.end();
@@ -86,7 +95,10 @@ const server=http.createServer(async(req,res)=>{
   // using the desktop service and its locally configured data feeds.
   if(![`127.0.0.1:${port}`,`localhost:${port}`].includes(req.headers.host||''))return json(res,403,{error:'Local host only'});
   if(req.headers.origin&&![origin,`http://localhost:${port}`].includes(req.headers.origin))return json(res,403,{error:'Local origin only'});
-  if(req.method!=='GET'&&req.method!=='HEAD')return json(res,405,{error:'Read-only endpoint'});
+  const signalMutation=req.method==='POST'&&req.url?.startsWith('/api/short-term-signals');
+  if(req.method!=='GET'&&req.method!=='HEAD'&&!signalMutation)return json(res,405,{error:'Read-only endpoint'});
+  if(signalMutation&&(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='application/json')return json(res,415,{error:'仅接受 application/json。'});
+  if(signalMutation&&req.headers['sec-fetch-site']&&req.headers['sec-fetch-site']!=='same-origin')return json(res,403,{error:'仅允许工作台同源请求。'});
   try{
     const url=new URL(req.url||'/',origin);
     if(url.pathname==='/health')return json(res,200,{app:'trend-workbench',version:'VERSION_FROM_PACKAGE',buildId,pid:process.pid,activeWindows:windows.size,autoExit:true});
@@ -99,6 +111,43 @@ const server=http.createServer(async(req,res)=>{
       const heartbeat=setInterval(()=>res.write(': keepalive\n\n'),15000);
       res.on('close',()=>{clearInterval(heartbeat);windows.delete(res);if(!windows.size)scheduleExit(5000);});
       return;
+    }
+    if(url.pathname==='/api/short-term-signals'){
+      if(req.method==='GET'||req.method==='HEAD'){
+        const limit=Number(url.searchParams.get('limit')||'100');
+        const status=url.searchParams.get('status')||undefined;
+        const signals=signalLedger.list({limit,status}).map(signalPayload);
+        return json(res,200,{asOf:Date.now(),signals,stats:signalLedger.stats(),rejectionStats:signalLedger.rejectionStats()});
+      }
+      if(req.method==='POST'){
+        const body=await readJsonBody(req);
+        try{
+          const result=signalLedger.publish(body.signal,body.initialStatus||'waiting_entry',body.initialReason||'');
+          return json(res,200,{...result,record:signalPayload(result.record)});
+        }catch(error){
+          if(body?.signal&&typeof body.signal==='object')signalLedger.recordRejection({signal:body.signal,httpStatus:422,reason:error instanceof Error?error.message:'信号校验失败。'});
+          throw new MarketError(error instanceof Error?error.message:'信号校验失败。',422);
+        }
+      }
+    }
+    if(url.pathname==='/api/short-term-signal-rejections'&&req.method==='GET'){
+      const limit=Number(url.searchParams.get('limit')||'100');
+      return json(res,200,{rejections:signalLedger.listRejections({limit}),stats:signalLedger.rejectionStats()});
+    }
+    const signalAction=url.pathname.match(/^\\/api\\/short-term-signals\\/([^/]+)\\/(entry|settle|mark|advance)$/);
+    if(signalAction&&req.method==='POST'){
+      const id=decodeURIComponent(signalAction[1]);const body=await readJsonBody(req);let record;
+      if(signalAction[2]==='entry')record=signalLedger.confirmEntry(id,{price:body.price,at:body.at||Date.now()});
+      else if(signalAction[2]==='settle')record=signalLedger.settle(id,{result:body.result,price:body.price,at:body.at||Date.now(),reason:body.reason||''});
+      else if(signalAction[2]==='mark'){
+        if(body.status==='ambiguous')record=signalLedger.markAmbiguous(id,{at:body.at||Date.now(),reason:body.reason||''});
+        else if(['expired','untriggered','data_gap'].includes(body.status))record=signalLedger.markUnentered(id,body.status,body.reason||'');
+        else throw new MarketError('不支持的信号结束状态。',400);
+      }else{
+        if(!Array.isArray(body.candles))throw new MarketError('推进信号需要K线数组。',400);
+        record=signalLedger.advance(id,body.candles);
+      }
+      return json(res,200,{record:signalPayload(record)});
     }
     if(url.pathname==='/api/meme-radar'){
       if(req.method!=='GET'||!windows.size||req.headers.host!=='127.0.0.1:'+port||
