@@ -1,0 +1,2296 @@
+const parentOrigin = document.querySelector('meta[name="workbench-origin"]').content;
+if (window.parent !== window) {
+  window.parent.postMessage({type:'meme-radar-ready'}, parentOrigin);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+      event.preventDefault();
+      window.parent.postMessage({type:'meme-radar-close'}, parentOrigin);
+    }
+  });
+}
+
+const byId = function (id) { return document.getElementById(id); };
+const supportedLocales = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko', 'ar'];
+const messages = {
+  radarSource: ['Meme 雷达源码', 'Meme 雷達原始碼', 'Meme Radar source', 'Meme レーダーのソース', 'Meme 레이더 소스 코드', 'شفرة رادار ميم'],
+  aveStorage: [
+    '只填自己的 AVE 行情 Key，验证后以明文保存在本机。请勿输入钱包私钥或助记词。',
+    '只填自己的 AVE 行情 Key，驗證後以明文儲存在本機。請勿輸入錢包私鑰或助記詞。',
+    'Enter your own AVE data key. After verification, it is saved locally in plain text. Never enter a wallet key or seed phrase.',
+    'ご自身の AVE 市場データキーのみを入力してください。確認後、この端末に平文で保存します。秘密鍵やシードフレーズは入力しないでください。',
+    '본인의 AVE 시세 키만 입력하세요. 확인 후 기기에 평문으로 저장됩니다. 지갑 개인 키나 복구 문구는 입력하지 마세요.',
+    'أدخل مفتاح بيانات AVE الخاص بك فقط. بعد التحقق يُحفظ محليًا كنص عادي. لا تدخل مفتاح محفظتك الخاص أو عبارة الاسترداد.'
+  ],
+  voiceSpotlightPlaying: ["正在语音提醒","正在語音提醒","Voice alert playing","音声通知中","음성 알림 재생 중","جارٍ تشغيل التنبيه الصوتي"],
+  voiceSpotlightRecent: ["最近语音提醒","最近語音提醒","Latest voice alert","直近の音声通知","최근 음성 알림","آخر تنبيه صوتي"],
+  voiceSpotlightInterrupted: ["语音播放已中断","語音播放已中斷","Voice playback interrupted","音声再生が中断されました","음성 재생 중단됨","توقف تشغيل التنبيه الصوتي"],
+  voiceSpotlightDismiss: ["收起提示","收起提示","Dismiss card","カードを閉じる","알림 카드 닫기","إغلاق البطاقة"],
+  voiceSpotlightLocate: ["查看候选","查看候選","Locate candidate","候補を見る","후보 보기","عرض المرشح"],
+  voiceSpotlightCount: ["本次 {n} 枚","本次 {n} 枚","{n} in this alert","今回 {n} 件","이번 알림 {n}개","{n} في هذا التنبيه"],
+  voiceSpotlightQueue: ["选择本次提醒代币","選擇本次提醒代幣","Select an alerted token","今回の通知トークンを選択","알림 토큰 선택","اختر عملة من هذا التنبيه"],
+  voiceSpotlightHint: ["本次提醒候选已进入统一池并置顶；不会自动下单。","本次提醒候選已進入統一池並置頂；不會自動下單。","Alerted candidates are pinned in the unified pool; no automatic orders.","通知候補は統合プールの先頭に表示されます。自動注文はしません。","알림 후보가 통합 풀 상단에 고정됩니다. 자동 주문은 하지 않습니다.","تُثبّت العملات المنبّه عنها في المجموعة الموحدة؛ ولا تُنفّذ أوامر تلقائية."],
+  voiceSpotlightReady: ["已提醒 · 已置顶","已提醒 · 已置頂","Alerted · Pinned first","通知済み・先頭表示","알림 완료 · 상단 고정","تم التنبيه · مثبت أولًا"],
+  voiceSpotlightFiltered: ["当前筛选未显示 · 点击查看可定位","目前篩選未顯示 · 點擊查看可定位","Hidden by current filters · Locate to view","現在のフィルターで非表示・候補を見るをクリック","현재 필터로 숨겨짐 · 후보 보기로 이동","تخفيه المرشحات الحالية · اضغط لعرضه"],
+  voiceSpotlightIgnored: ["已忽略 · 不再置顶","已忽略 · 不再置頂","Ignored · No longer pinned","無視済み・先頭表示を解除","무시됨 · 상단 고정 해제","تم تجاهله · لم يعد مثبتًا"],
+  voiceSpotlightRejected: ["已被过滤 · 不再置顶","已被過濾 · 不再置頂","Filtered out · No longer pinned","除外済み・先頭表示を解除","필터링됨 · 상단 고정 해제","تم استبعاده · لم يعد مثبتًا"],
+  voiceSpotlightOffline: ["连接中断 · 暂不置顶","連線中斷 · 暫不置頂","Offline · Pinning paused","接続切断・先頭表示を停止","연결 끊김 · 상단 고정 일시 중지","الاتصال منقطع · التثبيت متوقف"],
+  voiceSpotlightMissing: ["已不在当前候选范围","已不在目前候選範圍","No longer in the candidate scope","現在の候補範囲にありません","현재 후보 범위에 없음","لم يعد ضمن نطاق المرشحين"],
+  voiceSpotlightExpired: ["提醒或证据已过期 · 请重新复核","提醒或證據已過期 · 請重新複核","Alert or evidence expired · Review again","通知または証拠の期限切れ・再確認してください","알림 또는 증거 만료 · 다시 검토하세요","انتهت صلاحية التنبيه أو الأدلة · راجع مجددًا"],
+  voiceSpotlightChanged: ["条件已变化 · 等待重新复核","條件已變化 · 等待重新複核","Conditions changed · Awaiting review","条件が変化・再確認待ち","조건 변경 · 재검토 대기","تغيّرت الشروط · بانتظار إعادة المراجعة"],
+  voiceSpotlightRow: ["本次语音提醒","本次語音提醒","This voice alert","今回の音声通知","이번 음성 알림","هذا التنبيه الصوتي"],
+  aveBudgetPaused: ["本机预算已用完","本機預算已用完","Local budget exhausted","本機の予算を消費","로컬 예산 소진","نفدت الميزانية المحلية"],
+  aveHourlyPaused: ["本小时预算暂缓","本小時預算暫緩","Hourly budget pause","時間予算による一時停止","시간 예산 일시정지","توقف ميزانية الساعة"],
+  aveTotalPaused: ["总预算已用完，需核对额度","總預算已用完，需核對額度","Total budget exhausted; verify quota","総予算終了・残量を確認","총 예산 소진 · 할당량 확인","نفدت الميزانية الإجمالية؛ تحقق من الحصة"],
+  aveQuotaPaused: ["AVE 配额暂停","AVE 配額暫停","AVE quota pause","AVE クォータ停止","AVE 할당량 일시정지","توقف حصة AVE"],
+  aveBudgetLine: ["本机估算 · 总剩余 {remaining}/{total} CU · 今日 {used}/{limit} · 本小时 {hourUsed}/{hourLimit}","本機估算 · 總剩餘 {remaining}/{total} CU · 今日 {used}/{limit} · 本小時 {hourUsed}/{hourLimit}","Local estimate · Remaining {remaining}/{total} CU · Today {used}/{limit} · This hour {hourUsed}/{hourLimit}","本機推定 · 残量 {remaining}/{total} CU · 本日 {used}/{limit} · 今時間 {hourUsed}/{hourLimit}","로컬 추정 · 잔여 {remaining}/{total} CU · 오늘 {used}/{limit} · 이번 시간 {hourUsed}/{hourLimit}","تقدير محلي · المتبقي {remaining}/{total} CU · اليوم {used}/{limit} · الساعة {hourUsed}/{hourLimit}"],
+  aveBudgetHint: ["非账户余额；总预算不自动清零。全局热榜请求每5分钟最多发起1次，429后放慢至8–15分钟。","非帳戶餘額；總預算不自動清零。全域熱榜請求每5分鐘最多發起1次，429後放慢至8–15分鐘。","Not the account balance; total usage never auto-resets. Global leaderboard reads start at most once every 5 min and back off to 8–15 min after 429.","口座残高ではなく、総使用量は自動リセットされません。ランキング取得は全体で5分に最大1回開始し、429後は8〜15分に延長します。","계정 잔액이 아니며 총 사용량은 자동 초기화되지 않습니다. 전체 인기 목록 요청은 5분마다 최대 1회 시작하고 429 후에는 8~15분으로 늘어납니다.","ليس رصيد الحساب؛ لا يُصفّر الإجمالي تلقائيًا. يبدأ طلب قائمة رائجة واحد عالميًا كحد أقصى كل 5 دقائق، ويتراجع إلى 8–15 دقيقة بعد 429."],
+  aveDiagnostics: ['连接诊断','連線診斷','Connection diagnostics','接続診断','연결 진단','تشخيص الاتصال'],
+  aveTransport: ['完成后间隔 {seconds} 秒 · 退避级别 {level}','完成後間隔 {seconds} 秒 · 退避級別 {level}','Completion gap {seconds}s · Backoff level {level}','完了後の間隔 {seconds}秒 · バックオフ {level}','완료 후 간격 {seconds}초 · 백오프 {level}','فاصل بعد الاكتمال {seconds} ثانية · مستوى الانتظار {level}'],
+  aveRetryReady: ['冷却结束，等待复查','冷卻結束，等待複查','Cooldown ended; awaiting recheck','待機終了・再確認待ち','대기 종료 · 재확인 대기','انتهى الانتظار؛ بانتظار التحقق'],
+  aveRetryAt: ['自动复查不早于 {time}','自動複查不早於 {time}','Automatic recheck no earlier than {time}','{time}以降に自動再確認','{time} 이후 자동 재확인','إعادة التحقق تلقائيًا بعد {time}'],
+  avePartial: ['部分行情待补读','部分行情待補讀','Some market data pending','一部データは再取得待ち','일부 시세 재조회 대기','بعض البيانات بانتظار الاستكمال'],
+  aveReason_ok: ['返回成功','返回成功','Response received','応答成功','응답 성공','تم استلام الرد'],
+  aveReason_rate: ['频率限制提示','頻率限制提示','Rate-limit indication','頻度制限の通知','빈도 제한 안내','إشارة تقييد المعدل'],
+  aveReason_quota: ['额度限制提示','額度限制提示','Quota indication','割当上限の通知','할당량 제한 안내','إشارة حد الحصة'],
+  aveReason_gateway: ['网关限制提示','閘道限制提示','Gateway restriction indication','ゲートウェイ制限の通知','게이트웨이 제한 안내','إشارة تقييد البوابة'],
+  aveReason_unknown: ['原因未明确','原因未明確','Reason unspecified','原因不明','원인 미확인','السبب غير محدد'],
+  aveReason_timeout: ['响应超时','回應逾時','Response timeout','応答タイムアウト','응답 시간 초과','انتهت مهلة الرد'],
+  aveReason_schema: ['行情格式或身份核验失败','行情格式或身分核驗失敗','Market format or identity validation failed','市場データの形式・識別検証に失敗','시장 데이터 형식 또는 식별 검증 실패','فشل التحقق من تنسيق بيانات السوق أو هويتها'],
+  aveReason_cancelled: ['已取消','已取消','Cancelled','キャンセル済み','취소됨','أُلغي'],
+  aveReason_auth: ['Key 或接口权限未通过','Key 或介面權限未通過','Key or API permission rejected','キーまたはAPI権限が拒否されました','Key 또는 API 권한 거부','تم رفض المفتاح أو صلاحية API'],
+  aveReason_network: ['网络连接失败','網路連線失敗','Network connection failed','ネットワーク接続失敗','네트워크 연결 실패','فشل اتصال الشبكة'],
+  aveReason_tls: ['TLS 证书或安全连接失败','TLS 憑證或安全連線失敗','TLS certificate or secure connection failed','TLS証明書または安全な接続に失敗','TLS 인증서 또는 보안 연결 실패','فشل شهادة TLS أو الاتصال الآمن'],
+  aveReason_upstream: ['上游服务暂不可用','上游服務暫不可用','Upstream service unavailable','上流サービスは利用不可','상위 서비스 사용 불가','الخدمة المصدر غير متاحة'],
+  aveTlsFailed: ['AVE 安全连接未通过','AVE 安全連線未通過','AVE secure connection failed','AVEの安全な接続に失敗','AVE 보안 연결 실패','فشل اتصال AVE الآمن'],
+  aveTlsHint: ['核对系统时间、证书与可信代理设置，不要关闭证书校验','核對系統時間、憑證與可信代理設定，請勿關閉憑證驗證','Check system time, certificates and trusted proxy settings; do not disable certificate checks','時刻・証明書・信頼できるプロキシを確認。証明書検証は無効にしないでください','시스템 시간·인증서·신뢰할 수 있는 프록시 확인. 인증서 검증을 끄지 마세요','تحقق من وقت النظام والشهادات والوكيل الموثوق؛ لا تعطل التحقق من الشهادات'],
+  poolAge: ["池龄 / 开始交易","池齡 / 開始交易","Pool / trading age","プール / 取引開始","풀 / 거래 기간","عمر المجمع / التداول"],
+  launchAge: ["上线 / 开始交易","上線 / 開始交易","Launch / trading age","上場 / 取引開始","출시 / 거래 기간","عمر الإطلاق / التداول"],
+  aveDataService: ['行情服务','行情服務','Market data','相場サービス','시세 서비스','خدمة بيانات السوق'],
+  aveTradeService: ['交易服务（只读检查）','交易服務（唯讀檢查）','Trading service (read-only check)','取引サービス（読み取り確認）','거래 서비스 (읽기 전용 확인)','خدمة التداول (فحص للقراءة فقط)'],
+  aveApiHelp: ["AVE 负责发现、池行情与 K 线。安全证据不足时不放行。","AVE 負責發現、池行情與 K 線。安全證據不足時不放行。","AVE powers discovery, pools and candles. Missing safety evidence never passes.","AVEで発見・プール・足データを取得。安全証拠不足は保留。","AVE로 발견·풀·캔들을 조회합니다. 안전 증거 부족은 보류합니다.","AVE للاكتشاف والمجمعات والشموع. لا يُقبل نقص أدلة الأمان."],
+  aveKeySaved: ['Key 已保存','Key 已儲存','Key saved','キー保存済み','키 저장됨','تم حفظ المفتاح'],
+  aveReentry: ['请重新填写并验证 AVE API Key','請重新填寫並驗證 AVE API Key','Re-enter and verify your AVE API Key.','AVE APIキーを再入力して検証してください。','AVE API 키를 다시 입력하고 확인하세요.','أعد إدخال مفتاح AVE API والتحقق منه.'],
+  aveTest: ['保存 / 测试','儲存 / 測試','Save / test','保存 / テスト','저장 / 테스트','حفظ / اختبار'],
+  aveRemove: ['移除 Key','移除 Key','Remove key','キーを削除','키 제거','إزالة المفتاح'],
+  aveManage: ['API 管理','API 管理','API settings','API管理','API 관리','إدارة API'],
+  aveUnconfigured: ['未配置','未設定','Not configured','未設定','미설정','غير مضبوط'],
+  aveSaved: ['已保存 · 待测试','已儲存 · 待測試','Saved · Untested','保存済み · 未テスト','저장됨 · 미테스트','محفوظ · لم يُختبر'],
+  aveChecked: ['只读测试通过','唯讀測試通過','Read-only check passed','読み取りテスト完了','읽기 전용 테스트 통과','نجح اختبار القراءة فقط'],
+  aveChecking: ['测试中…','測試中…','Testing…','テスト中…','테스트 중…','جارٍ الاختبار…'],
+  aveFailed: ['连接未通过','連線未通過','Connection check failed','接続テスト失敗','연결 테스트 실패','فشل اختبار الاتصال'],
+  aveDeferred: ['测试暂缓','測試暫緩','Test deferred','テスト待機中','테스트 대기','الاختبار مؤجل'],
+  aveTestWaiting: ['暂未测试：扫描排队或请求冷却中，请稍后再试','暫未測試：掃描排隊或請求冷卻中，請稍後再試','Not tested yet: scan queue or cooldown; retry later','未テスト：巡回待機または制限待機中。後で再試行','아직 미검증: 스캔 대기 또는 요청 간격 대기 중','لم يُختبر بعد: انتظار المسح أو فترة التهدئة؛ أعد المحاولة لاحقًا'],
+  aveTestReserved: ['暂未测试：当前优先保留扫描额度，请稍后再试','暫未測試：目前優先保留掃描額度，請稍後再試','Not tested: capacity reserved for scanning; retry later','未テスト：巡回用の枠を優先確保中','아직 미검증: 스캔을 위해 할당량 예약 중','لم يُختبر: السعة محجوزة للمسح؛ أعد المحاولة لاحقًا'],
+  aveTestRetryAt: ['可在 {time} 后手动重试','可在 {time} 後手動重試','Retry manually after {time}','{time}以降に手動で再試行','{time} 이후 수동으로 재시도','أعد المحاولة يدويًا بعد {time}'],
+  aveTestAuth: ['Key 或接口权限未通过，请核对 AVE 控制台','Key 或介面權限未通過，請核對 AVE 控制台','Key or API permission rejected; check the AVE console','キーまたは権限が拒否されました。AVEで確認','Key 또는 API 권한 거부; AVE 콘솔을 확인하세요','تم رفض المفتاح أو صلاحية API؛ تحقق من لوحة AVE'],
+  aveTestNetwork: ['无法访问 AVE，请检查网络或系统代理','無法存取 AVE，請檢查網路或系統代理','Cannot reach AVE; check network or system proxy','AVEに到達できません。ネットワークまたはプロキシを確認','AVE에 연결할 수 없음; 네트워크 또는 시스템 프록시 확인','تعذر الوصول إلى AVE؛ تحقق من الشبكة أو وكيل النظام'],
+  aveTestTimeout: ['连接测试超时，请稍后重试；不代表 Key 无效','連線測試逾時，請稍後重試；不代表 Key 無效','Connection test timed out; this does not mean the Key is invalid','接続テストがタイムアウト。キー無効とは限りません','연결 테스트 시간 초과; Key가 잘못되었다는 뜻은 아닙니다','انتهت مهلة اختبار الاتصال؛ هذا لا يعني أن المفتاح غير صالح'],
+  aveTestUpstream: ['AVE 服务暂不可用，请稍后重试','AVE 服務暫不可用，請稍後重試','AVE service unavailable; retry later','AVEが一時利用不可。後で再試行','AVE 서비스 일시 불가; 나중에 재시도','خدمة AVE غير متاحة مؤقتًا؛ حاول لاحقًا'],
+  aveTestResponse: ['AVE 返回数据未通过校验，请查看连接诊断','AVE 回傳資料未通過校驗，請查看連線診斷','AVE response validation failed; check diagnostics','AVE応答の検証失敗。接続診断を確認','AVE 응답 검증 실패; 연결 진단 확인','فشل التحقق من استجابة AVE؛ راجع التشخيص'],
+  aveTestStorage: ['本机保存失败，原配置保留；请检查目录权限','本機儲存失敗，原設定保留；請檢查目錄權限','Local save failed; previous configuration retained. Check folder permissions','保存失敗。元の設定は保持。フォルダ権限を確認','로컬 저장 실패; 기존 설정 유지. 폴더 권한 확인','فشل الحفظ المحلي؛ تم الاحتفاظ بالإعداد السابق. تحقق من أذونات المجلد'],
+  aveTestInput: ['请填写有效的 AVE API Key，不要填写钱包私钥','請填寫有效的 AVE API Key，不要填寫錢包私鑰','Enter an AVE API Key, not a wallet private key','ウォレット秘密鍵ではなくAVE APIキーを入力','지갑 개인 키가 아닌 AVE API Key를 입력하세요','أدخل مفتاح AVE API وليس مفتاح المحفظة الخاص'],
+  aveTestCancelled: ['测试已取消或配置已变更，未保存本次 Key','測試已取消或設定已變更，未儲存本次 Key','Test cancelled or configuration changed; this Key was not saved','テスト取消または設定変更。このキーは未保存','테스트 취소 또는 설정 변경; 이번 Key는 저장되지 않음','أُلغي الاختبار أو تغير الإعداد؛ لم يُحفظ هذا المفتاح'],
+  aveTestUnknown: ['测试未完成，请查看连接诊断；不要发送 API Key','測試未完成，請查看連線診斷；不要傳送 API Key','Test incomplete; check diagnostics. Do not share your API Key','テスト未完了。診断を確認。APIキーは共有しないでください','테스트 미완료; 진단 확인. API Key를 공유하지 마세요','لم يكتمل الاختبار؛ راجع التشخيص ولا تشارك مفتاح API'],
+  liveTitle: ['候选雷达','候選雷達','Candidate radar','候補レーダー','후보 레이더','رادار المرشحين'],
+  liveNoCandidates: ['暂无符合条件的币','暫無符合條件的幣','No matching tokens yet','条件に合うトークンはまだありません','조건에 맞는 토큰이 아직 없습니다','لا توجد رموز مطابقة حاليًا'],
+  advancedTitle: ['设置与运行记录','設定與執行記錄','Settings & activity','設定と履歴','설정 및 활동','الإعدادات والنشاط'],
+  autoScreenPassed: ['自动筛选通过','自動篩選通過','Auto-screen passed','自動選別通過','자동 선별 통과','اجتاز الفرز الآلي'],
+  autoScreenWaiting: ['资料待补全','資料待補全','Missing evidence','データ待ち','자료 대기','بيانات ناقصة'],
+  screenDetails: ['筛选详情','篩選詳情','Screening details','選別詳細','선별 세부 정보','تفاصيل الفرز'],
+  chartOpen: ['K线 / 持仓','K線 / 持倉','Chart / Holders','チャート / 保有','차트 / 보유','الرسم / الحيازة'],
+  liveBrief: ['{n} 个线索 · 采样 {time}','{n} 個線索 · 採樣 {time}','{n} leads · sampled {time}','{n}件 · 取得 {time}','{n}개 · 수집 {time}','{n} نتائج · التقطت {time}'],
+  liveCap: ['市值','市值','Market cap','時価総額','시가총액','القيمة السوقية'],
+  liveLp: ['流动性','流動性','Liquidity','流動性','유동성','السيولة'],
+  radarDisclaimer: ['自动筛选 · 观察线索，非安全保证','自動篩選 · 觀察線索，非安全保證','Automatic screening · Signals, not a safety guarantee','自動選別・安全性を保証しません','자동 필터링 · 안전 보장 아님','فحص تلقائي · إشارات وليست ضمانًا للأمان'],
+  liveWarning: ['最近线索最多展示30分钟，新线索可语音提醒，不代表安全核验。','最近線索最多顯示30分鐘，新線索可語音提醒，不代表安全核驗。','Recent leads remain for up to 30 minutes. New-lead alerts do not mean safety verification.','最近の候補は最長30分表示。音声通知は安全性の検証を意味しません。','최근 단서는 최대 30분 표시됩니다. 새 단서 알림은 안전 검증이 아닙니다.','تبقى الإشارات الحديثة حتى 30 دقيقة؛ التنبيه لا يعني التحقق من السلامة.'],
+  liveAuto: ['自动更新','自動更新','Auto-update','自動更新','자동 업데이트','تحديث تلقائي'],
+  scanNow: ['可强制刷新','可強制重新整理','Force refresh','強制更新','강제 새로고침','تحديث إجباري'],
+  scanNowWait: ['{time}后可刷新','{time}後可重新整理','Ready in {time}','{time}後に更新可能','{time} 후 새로고침','متاح بعد {time}'],
+  scanNowHint: ['刷新当前链；API 冷却期间不会额外请求','重新整理目前鏈；API 冷卻期間不會額外請求','Refresh the selected chain; preserves the API cooldown','選択したチェーンを更新。API の待機時間を保持します','선택한 체인을 새로고침하며 API 대기 시간을 유지합니다','تحديث الشبكة المختارة مع الحفاظ على مهلة API'],
+  scanNowStarted: ['已开始扫描当前链，完成后更新结果','已開始掃描目前鏈，完成後更新結果','Scan started; results update when finished','スキャンを開始しました。完了後に結果を更新します','스캔 시작; 완료 후 결과 업데이트','بدأ الفحص؛ تُحدث النتائج عند الانتهاء'],
+  scanNowRunning: ['正在扫描，请稍候','正在掃描，請稍候','Scanning, please wait','スキャン中です','스캔 중입니다','جارٍ الفحص، يرجى الانتظار'],
+  scanNowCooldown: ['API 冷却中，还需等待{time}才能再次扫描','API 冷卻中，還需等待{time}才能再次掃描','API cooldown; scan available in {time}','API 待機中。{time}後にスキャン可能','API 대기 중; {time} 후 스캔 가능','مهلة API نشطة؛ الفحص متاح بعد {time}'],
+  scanNowChanged: ['扫描链已改变，已同步最新选择','掃描鏈已改變，已同步最新選擇','Scan target changed; following the latest selection','対象チェーンの最新選択に同期しました','스캔 체인이 변경되어 최신 선택과 동기화했습니다','تغيرت شبكة الفحص؛ تمت مزامنة أحدث اختيار'],
+  scanNowFailed: ['暂时无法刷新，请稍后重试','暫時無法重新整理，請稍後再試','Refresh unavailable; please retry later','更新できません。後ほど再試行してください','새로고침 불가; 잠시 후 다시 시도하세요','التحديث غير متاح؛ حاول لاحقاً'],
+  liveSort: ['发现排序','發現排序','Discovery order','発見の並び順','발견 정렬','ترتيب الاكتشاف'],
+  livePriority: ['2–8万市值优先','2–8萬市值優先','$20–80K cap first','時価総額2～8万ドル優先','시총 2~8만 달러 우선','أولوية لقيمة 20–80 ألف دولار'],
+  liveVolumeSort: ["5分钟成交额优先","5分鐘成交額優先","5m volume first","5分出来高優先","5분 거래액 우선","حجم 5 دقائق أولًا"],
+  liveNewSort: ['最近出现','最近出現','Most recent','新しい順','최근 발견','الأحدث ظهورًا'],
+  livePending: ['待补行情','待補行情','Awaiting market data','相場データ待ち','시세 데이터 대기','بانتظار بيانات السوق'],
+  liveFetching: ['补充中','補充中','Loading','取得中','불러오는 중','جارٍ الاستكمال'],
+  liveEligible: ['初筛 · 未核验','初篩 · 未核驗','Screened · Unverified','一次選別・未検証','1차 선별 · 미검증','فحص أولي · غير متحقق'],
+  liveRetained: ['最近线索 · 仅展示','最近線索 · 僅顯示','Recent lead · display only','最近の候補・表示のみ','최근 단서 · 표시 전용','إشارة حديثة · للعرض فقط'],
+  liveCardClocks: ['入选 {first} · 行情 {quote}', '入選 {first} · 行情 {quote}', 'Qualified {first} · Quote {quote}', '初回通過 {first} · 相場 {quote}', '첫 통과 {first} · 시세 {quote}', 'التأهل {first} · السعر {quote}'],
+  liveCoverage: ['收到 {received} · 范围内 {scope} · 待补 {pending} · 待更新 {stale} · 可核验 {ready} · 已过滤 {excluded}',
+    '收到 {received} · 範圍內 {scope} · 待補 {pending} · 待更新 {stale} · 可核驗 {ready} · 已過濾 {excluded}',
+    'Received {received} · In scope {scope} · Pending {pending} · Stale {stale} · Reviewable {ready} · Filtered {excluded}',
+    '受信 {received} · 対象 {scope} · データ待ち {pending} · 更新待ち {stale} · 検証可能 {ready} · 除外 {excluded}',
+    '수신 {received} · 범위 내 {scope} · 대기 {pending} · 갱신 대기 {stale} · 검토 가능 {ready} · 제외 {excluded}',
+    'وارد {received} · ضمن النطاق {scope} · انتظار {pending} · قديم {stale} · قابل للتحقق {ready} · مستبعد {excluded}'],
+  liveNoScope: ['本轮热榜没有符合市值范围的代币','本輪熱榜沒有符合市值範圍的代幣','No tokens in this trending sample match the market-cap range','今回のランキングに時価総額条件を満たすトークンはありません','이번 인기 목록에 시총 범위에 맞는 토큰 없음','لا رموز ضمن نطاق القيمة السوقية في هذه العينة'],
+  liveExcluded: ['本轮范围内代币未通过筛选；风险币不会补位','本輪範圍內代幣未通過篩選；風險幣不補位','In-scope tokens failed screening; risky tokens are not substituted','対象トークンは条件未達。リスク銘柄で補完しません','범위 내 토큰 필터 미통과; 위험 토큰으로 채우지 않음','لم تجتز الرموز ضمن النطاق الفحص؛ لا نعوضها برموز خطرة'],
+  liveFilteredEmpty: ['当前筛选没有结果','目前篩選沒有結果','No matches for this filter','このフィルターの結果はありません','현재 필터 결과 없음','لا نتائج لهذا المرشح'],
+  liveShowAll: ['查看本轮全部','查看本輪全部','Show all in this round','今回の全件を表示','이번 회차 전체 보기','عرض جميع نتائج الجولة'],
+  liveNew: ['新进榜','新進榜','New arrival','新規掲載','새 진입','جديد بالقائمة'],
+  liveReady: ['发现流已更新','發現流已更新','Feed updated','更新済み','목록 업데이트됨','تم تحديث القائمة'],
+  livePaused: ['已暂停自动更新','已暫停自動更新','Auto-update paused','自動更新停止中','자동 업데이트 중지','التحديث متوقف'],
+  liveRefreshFailed: ['候选更新失败，自动重试','候選更新失敗，自動重試','Feed update failed; retrying','候補の更新失敗・再試行中','후보 업데이트 실패; 재시도 중','تعذر تحديث القائمة؛ إعادة المحاولة تلقائياً'],
+  livePolling: ['正在获取短周期榜单','正在取得短週期榜單','Fetching short-window ranking','短周期ランキング取得中','단기 순위 가져오는 중','جارٍ جلب ترتيب قصير المدى'],
+  liveStale: ['数据已旧，请等待更新','資料已舊，請等待更新','Stale data; wait for update','古いデータ・更新待ち','오래된 데이터; 업데이트 대기','بيانات قديمة؛ انتظر التحديث'],
+  liveMeta: ["{chain} · 采样 {time} · 显示 {shown}/{total}","{chain} · 採樣 {time} · 顯示 {shown}/{total}","{chain} · Sample {time} · {shown}/{total} shown","{chain} · 取得 {time} · {shown}/{total}表示","{chain} · 수집 {time} · {shown}/{total} 표시","{chain} · العينة {time} · عرض {shown}/{total}"],
+  liveEmpty: ['本轮没有可展示的线索，或筛选后为空。不会用旧币或演示数据补位。','本輪沒有可展示的線索，或篩選後為空。不以舊幣或演示資料補位。','No matching leads in this snapshot. No stale or demo tokens are inserted.','該当候補なし。古いデータやデモで補完しません。','현재 일치하는 단서 없음. 오래된/데모 데이터를 채우지 않습니다.','لا نتائج مطابقة الآن؛ لا نملأ القائمة ببيانات قديمة أو تجريبية.'],
+  liveVolume: ["5分钟成交额","5分鐘成交額","5m volume","5分出来高","5분 거래액","حجم 5 دقائق"],
+  ageLabel: ['币龄','幣齡','Token age','トークン経過時間','토큰 나이','عمر الرمز'],
+  liveTrades: ["5分钟买 / 卖","5分鐘買 / 賣","5m buys / sells","5分買い / 売り","5분 매수 / 매도","شراء / بيع 5 دقائق"],
+  liveSmart: ['AVE标记聪明钱 / 持有人','AVE標記聰明錢 / 持有人','AVE-tagged smart / holders','AVE分類SM / 保有者','AVE 표시 스마트 / 보유자','ذكي بتصنيف AVE / حاملوه'],
+  liveDelta: ['两次快照涨跌（{seconds}秒）','兩次快照漲跌（{seconds}秒）','Snapshot price change ({seconds}s)','前回比（{seconds}秒）','스냅샷 가격 변화 ({seconds}초)','تغير السعر بين لقطتين ({seconds}ث)'],
+  liveUnreviewed: ['观察中','觀察中','Watching','監視中','관찰 중','قيد الرصد'],
+  liveAudit: ['排队核验','排隊核驗','Queue audit','審査を予約','감사 대기 등록','طلب تدقيق'],
+  liveAuditQueued: ['已排队，按原安全门槛审核；不会下单','已排隊，按原安全門檻審核；不會下單','Queued under unchanged safety rules; no trading','同じ安全基準で審査待ち。取引しません','기존 안전 규칙으로 대기; 거래 없음','في الطابور وفق قواعد الأمان نفسها؛ بلا تداول'],
+  liveAuditScope: ['需先启用该链扫描，且通过原初筛；未知证据不算通过','須先啟用該鏈掃描並通過原初篩；未知證據不算通過','Enable scanning for this chain and pass the existing prefilter; unknown is not safe','対象チェーンのスキャン有効化と既存初期条件の通過が必要','해당 체인 스캔 활성화 및 기존 사전 필터 통과 필요','فعّل مسح الشبكة واجتز الفلتر الأولي؛ المجهول ليس آمنًا'],
+  liveAuditDenied: ['暂不能排队：证据已旧、超出原初筛范围或已被安全拒绝','暫不能排隊：證據已舊、超出原初篩範圍或已被安全拒絕','Cannot queue: stale, outside prefilter or safety-rejected','予約不可：古い証拠・対象外・安全上除外','대기 불가: 오래됨, 범위 밖 또는 안전 거부','تعذر الطلب: بيانات قديمة أو خارج الفلتر أو مرفوض أمنيًا'],
+  liveQueueFull: ['核验队列已满，请先等待已有请求完成','核驗佇列已滿，請先等待已有請求完成','Audit queue full; wait for pending requests','審査予約が満杯です。完了をお待ちください','감사 대기열 가득 참; 기존 요청 완료 대기','طابور التدقيق ممتلئ؛ انتظر انتهاء الطلبات'],
+  liveLimits: ['只扫描选中的链，正常约5分钟一次；切链不重置冷却，限流时自动延后。','只掃描選中的鏈，正常約5分鐘一次；切鏈不重置冷卻，限流時自動延後。','Only the selected chain is scanned, normally about every 5 minutes. Switching preserves cooldown; rate limits delay retries.','選択したチェーンだけを通常約5分ごとにスキャン。切替でも待機時間を保持し、制限時は延期します。','선택한 체인만 보통 약 5분마다 스캔합니다. 전환해도 대기 시간이 유지되고 제한 시 연기됩니다.','تُفحص الشبكة المختارة فقط، عادة كل 5 دقائق؛ التبديل لا يلغي المهلة ويؤخر التقييد المحاولات.'],
+  avePollingHealthy: ['扫描正常', '掃描正常', 'Scanning normally', '正常にスキャン中', '정상 스캔 중', 'الفحص يعمل'],
+  aveAwaitingFirstScan: ['等待本链首轮', '等待本鏈首輪', 'Waiting for this chain', 'このチェーンの初回待ち', '해당 체인 첫 스캔 대기', 'بانتظار أول مسح لهذه الشبكة'],
+  manageTitle: ['⚙ 扫描设置与记录','⚙ 掃描設定與記錄','⚙ Scan settings & records','⚙ スキャン設定と記録','⚙ 스캔 설정 및 기록','⚙ إعدادات المسح والسجلات'],
+  skippedAfterReject: ['安全项已拒绝，后续检查已跳过','安全項已拒絕，後續檢查已略過','Safety rejection; further checks skipped','安全項目で除外。後続チェックは省略','안전 항목에서 제외; 후속 검사 생략','رُفض لأسباب أمنية؛ تم تخطي الفحوص اللاحقة'],
+  scanSelectionHelp: ['只扫描上方选中的链，切链沿用 API 冷却时间。','只掃描上方選中的鏈，切鏈沿用 API 冷卻時間。','Only the selected chain is scanned. Switching preserves the API cooldown.','選択中のチェーンだけをスキャン。切替時も API の待機時間を保持します。','선택한 체인만 스캔합니다. 전환해도 API 대기 시간은 유지됩니다.','تُفحص الشبكة المختارة فقط؛ تبديلها يحافظ على مهلة API.'],
+  enableAlerts: ['开启桌面提醒','開啟桌面提醒','Enable desktop alerts','通知を有効化','데스크톱 알림 켜기','تفعيل التنبيهات'],
+  muteAlerts: ['静音桌面提醒','靜音桌面提醒','Mute desktop alerts','通知をミュート','알림 끄기','كتم التنبيهات'],
+  alertLimit: ['桌面提醒需要本页保持打开并允许通知；静音后仍保留页面事件。','桌面提醒需保持本頁開啟並允許通知；靜音仍保留頁面事件。','Desktop alerts require this page to stay open and notification permission. Muting keeps the event history.','通知にはページを開いたままにし、通知権限が必要です。ミュート後も履歴は残ります。','알림은 페이지를 열어두고 권한을 허용해야 합니다. 음소거해도 기록은 유지됩니다.','تتطلب التنبيهات بقاء الصفحة مفتوحة وإذن الإشعارات. يبقى السجل عند الكتم.'],
+  exportRecords: ['导出记录','匯出記錄','Export records','記録を書き出す','기록 내보내기','تصدير السجلات'],
+  disconnectApi: ['清除并断开 API','清除並中斷 API','Clear & disconnect API','APIを削除・切断','API 삭제 및 연결 해제','مسح وفصل API'],
+  disconnectConfirm: ['清除本项目保存的 Key 并停止扫描？不会再回退使用旧 Key；全局 AVE 配置不修改。','清除本專案 Key 並停止掃描？不再回退舊 Key；全域設定不修改。','Clear this project’s key and stop scanning? Legacy-key fallback will stay disabled. Global config is untouched.','このプロジェクトのキーを削除し停止しますか？旧キーに戻りません。全体設定は変更しません。','프로젝트 키를 삭제하고 중지할까요? 이전 키로 복귀하지 않으며 전역 설정은 유지합니다.','مسح مفتاح المشروع وإيقاف المسح؟ لن يُستخدم المفتاح القديم ولن يتغير الإعداد العام.'],
+  savedNotes: ['收藏与备注','收藏與備註','Favorites & notes','お気に入りとメモ','즐겨찾기 및 메모','المفضلة والملاحظات'],
+  favorite: ['收藏','收藏','Favorite','お気に入り','즐겨찾기','مفضلة'],
+  unfavorite: ['取消收藏','取消收藏','Unfavorite','お気に入り解除','즐겨찾기 해제','إلغاء المفضلة'],
+  filterFavorite: ['仅收藏','僅收藏','Favorites only','お気に入りのみ','즐겨찾기만','المفضلة فقط'],
+  editNote: ['编辑备注','編輯備註','Edit note','メモを編集','메모 편집','تعديل الملاحظة'],
+  saveNote: ['保存备注','儲存備註','Save note','メモを保存','메모 저장','حفظ الملاحظة'],
+  cancelAction: ['取消','取消','Cancel','キャンセル','취소','إلغاء'],
+  settingsSaved: ['设置已保存','設定已儲存','Settings saved','設定を保存しました','설정 저장됨','تم حفظ الإعدادات'],
+  settingsFailed: ['操作未完成，请重试','操作未完成，請重試','Action failed; retry','操作に失敗しました。再試行してください','실패했습니다. 다시 시도하세요','فشل الإجراء؛ أعد المحاولة'],
+  coverageDual: ['双源已接入','雙源已接入','Secondary sources wired','複数ソース接続済み','보조 데이터 연결됨','مصادر إضافية موصولة'],
+  coverageSingle: ['仅AVE数据','僅AVE資料','AVE data only','AVEデータのみ','AVE 데이터만','بيانات AVE فقط'],
+  coverageLine: ['{window}：到期{eligible} / 完成{completed} / 缺失{missing} · 中位涨跌{median}','{window}：到期{eligible} / 完成{completed} / 缺失{missing} · 中位漲跌{median}','{window}: due {eligible} / complete {completed} / missing {missing} · median {median}','{window}: 対象{eligible} / 完了{completed} / 欠損{missing} · 中央値{median}','{window}: 도래 {eligible} / 완료 {completed} / 누락 {missing} · 중앙값 {median}','{window}: مستحق {eligible} / مكتمل {completed} / مفقود {missing} · الوسيط {median}'],
+  rejectedCohort: ['拒绝组抽样对照','拒絕組抽樣對照','Sampled rejected cohort','除外群の抽出比較','제외 표본 비교','عينة المجموعة المرفوضة'],
+  newCandidateAlert: ['发现新候选，已加入候选池','發現新候選，已加入候選池','New candidate added to the pool','新しい候補をプールに追加','새 후보가 풀에 추가됨','تمت إضافة مرشح جديد إلى المجموعة'],
+  riskAlert: ['风险或证据状态恶化，请重新复核','風險或證據狀態惡化，請重新複核','Risk or evidence worsened; review again','リスク・証拠状態が悪化。再確認してください','위험 또는 근거 상태 악화; 재검토 필요','تدهورت المخاطر أو الأدلة؛ راجع مجددًا'],
+  failureAlert: ['扫描长时间未成功，请检查连接','掃描長時間未成功，請檢查連線','No successful scan for an extended period; check connectivity','スキャン成功が長時間ありません。接続を確認してください','장시간 스캔 성공 없음; 연결 확인 필요','لم ينجح المسح منذ فترة؛ تحقق من الاتصال'],
+  notificationUnavailable: ['浏览器未允许通知，页面事件仍可查看','瀏覽器未允許通知，仍可查看頁面事件','Notifications unavailable; in-page events remain available','通知を利用できません。ページ内履歴は表示されます','알림을 사용할 수 없습니다. 페이지 기록은 유지됩니다','الإشعارات غير متاحة؛ تبقى أحداث الصفحة'],
+  appTitle: ['meme雷达', 'meme雷達', 'Meme Radar', 'ミームレーダー', '밈 레이더', 'رادار الميم'],
+  officialEntries: ['官方链接', '官方連結', 'Official links', '公式リンク', '공식 링크', 'روابط رسمية'],
+  developerEntry: ['开发者（DeFi狙击手）', '開發者（DeFi狙擊手）', 'Developer (DeFi狙击手)', '開発者（DeFi狙击手）', '개발자 (DeFi狙击手)', 'المطور (DeFi狙击手)'],
+  communityEntry: ['社区交流', '社群交流', 'Community chat', 'コミュニティ', '커뮤니티', 'مجتمع النقاش'],
+  languageLabel: ['语言', '語言', 'Language', '言語', '언어', 'اللغة'],
+  languageAria: ['选择语言', '選擇語言', 'Select language', '言語を選択', '언어 선택', 'اختيار اللغة'],
+  waitingState: ['等待状态', '等待狀態', 'Waiting', '待機中', '대기 중', 'في الانتظار'],
+  preparing: ['准备中', '準備中', 'Preparing', '準備中', '준비 중', 'جارٍ التجهيز'],
+  loadingStatus: ['正在读取本地雷达状态……', '正在讀取本地雷達狀態……', 'Reading local radar status…', 'ローカルレーダーの状態を読み込み中…', '로컬 레이더 상태 확인 중…', 'جارٍ قراءة حالة الرادار المحلي…'],
+  chainAria: ['扫描链路切换', '掃描鏈路切換', 'Scan chain switcher', 'スキャンチェーン切替', '스캔 체인 전환', 'مبدّل شبكة المسح'],
+  chainTitle: ['扫描链路', '掃描鏈路', 'Scan chain', 'スキャン対象', '스캔 체인', 'شبكة المسح'],
+  chainLoading: ['正在读取后端支持的链', '正在讀取後端支援的鏈', 'Reading supported chains', '対応チェーンを読み込み中', '지원 체인 확인 중', 'جارٍ قراءة الشبكات المدعومة'],
+  aveApiLabel: ['AVE API', 'AVE API', 'AVE API', 'AVE API', 'AVE API', 'واجهة AVE'],
+  aveApiPlaceholder: ['输入 API Key', '輸入 API Key', 'Enter API key', 'APIキーを入力', 'API 키 입력', 'أدخل مفتاح API'],
+  aveApiSubmitAria: ['确认并连接 AVE API', '確認並連接 AVE API', 'Confirm and connect AVE API', 'AVE APIを確認して接続', 'AVE API 확인 및 연결', 'تأكيد وربط واجهة AVE'],
+  aveApiSubmitText: ['确认', '確認', 'Confirm', '確認', '확인', 'تأكيد'],
+  aveApiLocalOnly: ['仅发往本机', '僅傳送至本機', 'Sent locally only', 'ローカル送信のみ', '로컬로만 전송', 'يُرسل محليًا فقط'],
+  aveApiRequired: ['请输入 API Key', '請輸入 API Key', 'Enter an API key', 'APIキーを入力してください', 'API 키를 입력하세요', 'أدخل مفتاح API'],
+  aveApiConnecting: ['正在连接……', '正在連接……', 'Connecting…', '接続中…', '연결 중…', 'جارٍ الاتصال…'],
+  aveApiConnected: ['已连接，正在安排扫描', '已連接，正在安排掃描', 'Verified; scan requested', '確認済み。スキャンを開始します', '검증 완료, 스캔 시작 요청됨', 'تم التحقق؛ تم طلب المسح'],
+  aveApiGetKey: ['首次使用 / 创建 API', '首次使用 / 建立 API', 'First use / Create API', '初回設定 / API作成', '첫 사용 / API 생성', 'الاستخدام الأول / إنشاء API'],
+  closeAction: ['关闭', '關閉', 'Close', '閉じる', '닫기', 'إغلاق'],
+  aveApiConfigured: ['已配置，可更换 Key', '已設定，可更換 Key', 'Configured; you can replace the key', '設定済み。キーを変更できます', '설정됨; 키 변경 가능', 'تم الإعداد؛ يمكنك تغيير المفتاح'],
+  aveApiVerified: ['已连接', '已連接', 'Connected', '接続済み', '연결됨', 'متصل'],
+  aveApiInvalid: ['Key 无效或已失效，请检查后重试', 'Key 無效或已失效，請檢查後重試', 'Invalid or expired key; check and retry', 'キーが無効または期限切れです', '키가 잘못되었거나 만료되었습니다', 'المفتاح غير صالح أو منتهي الصلاحية'],
+  aveApiPermission: ['该 Key 没有此链数据的读取权限', '此 Key 沒有此鏈資料的讀取權限', 'This key cannot read data for this chain', 'このキーには対象チェーンの読取権限がありません', '이 키에는 해당 체인의 읽기 권한이 없습니다', 'لا يملك المفتاح إذن قراءة بيانات هذه الشبكة'],
+  aveApiRate: ['AVE 暂时限流，请稍后重试', 'AVE 暫時限流，請稍後重試', 'AVE rate limit reached; retry later', 'AVEの制限中です。しばらくして再試行してください', 'AVE 요청 제한, 나중에 다시 시도하세요', 'تم بلوغ حد طلبات AVE؛ أعد المحاولة لاحقًا'],
+  aveApiRateCountdown: ['AVE 已限流，请勿重复点击；约 {seconds} 秒后再试', 'AVE 已限流，請勿重複點擊；約 {seconds} 秒後再試', 'AVE is rate-limited. Do not retry repeatedly; try again in about {seconds}s.', 'AVEの制限中です。連続操作せず、約{seconds}秒後に再試行してください。', 'AVE 요청 제한 중입니다. 반복 클릭하지 말고 약 {seconds}초 후 다시 시도하세요.', 'تم تقييد AVE. لا تكرر المحاولة؛ حاول مجددًا بعد نحو {seconds} ثانية.'],
+  aveApiNetwork: ['本轮 AVE 行情尚未读取成功，等待复查', '本輪 AVE 行情尚未讀取成功，等待複查', 'AVE data has not loaded this cycle; awaiting recheck', '今回のAVEデータは未取得・再確認待ち', '이번 AVE 데이터 미수신 · 재확인 대기', 'لم تُحمّل بيانات AVE لهذه الدورة؛ بانتظار التحقق'],
+  aveNetworkTimeout: ['AVE 响应超时', 'AVE 回應逾時', 'AVE response timed out', 'AVE応答タイムアウト', 'AVE 응답 시간 초과', 'انتهت مهلة استجابة AVE'],
+  aveNetworkFailed: ['AVE 网络连接暂不可用', 'AVE 網路連線暫不可用', 'AVE network connection is temporarily unavailable', 'AVEへの接続は一時利用不可', 'AVE 네트워크 연결 일시 불가', 'اتصال شبكة AVE غير متاح مؤقتًا'],
+  aveNetworkHint: ['检查网络连接，系统将自动重试', '檢查網路連線，系統將自動重試', 'Check the network connection; the system will retry automatically', 'ネットワーク接続を確認・自動再試行します', '네트워크 연결 확인 · 자동 재시도 예정', 'تحقق من اتصال الشبكة؛ ستتم إعادة المحاولة تلقائيًا'],
+  aveNetworkWindowsHint: ['检查 Windows 网络与已配置的系统代理；系统将自动重试', '檢查 Windows 網路與已設定的系統代理；系統將自動重試', 'Check Windows networking and any configured system proxy; the system will retry automatically', 'Windowsネットワークと設定済みプロキシを確認・自動再試行します', 'Windows 네트워크와 설정된 시스템 프록시 확인 · 자동 재시도 예정', 'تحقق من شبكة Windows والوكيل المضبوط؛ ستتم إعادة المحاولة تلقائيًا'],
+  aveResponseInvalid: ['AVE 返回数据未通过校验', 'AVE 回傳資料未通過校驗', 'AVE response did not pass validation', 'AVEデータの検証に失敗', 'AVE 응답 검증 실패', 'لم تجتز استجابة AVE التحقق'],
+  aveUpstreamUnavailable: ['AVE 服务暂不可用', 'AVE 服務暫不可用', 'AVE service is temporarily unavailable', 'AVEサービスは一時利用不可', 'AVE 서비스 일시 불가', 'خدمة AVE غير متاحة مؤقتًا'],
+  aveApiInstall: ['请先运行“安装并启动”入口', '請先執行「安裝並啟動」入口', 'Run the installer and launcher first', '先にインストーラーを実行してください', '설치 및 실행 파일을 먼저 실행하세요', 'شغّل المثبّت أولًا'],
+  aveApiFailed: ['连接失败，请检查密钥后重试', '連接失敗，請檢查密鑰後重試', 'Connection failed; check the key and retry', '接続失敗。キーを確認して再試行してください', '연결 실패; 키를 확인하고 다시 시도하세요', 'فشل الاتصال؛ تحقق من المفتاح وحاول مجددًا'],
+  runtimeAria: ['运行状态', '運行狀態', 'Runtime status', '稼働状態', '운영 상태', 'حالة التشغيل'],
+  localService: ['本地服务', '本地服務', 'Local service', 'ローカルサービス', '로컬 서비스', 'الخدمة المحلية'],
+  connecting: ['正在连接', '正在連線', 'Connecting', '接続中', '연결 중', 'جارٍ الاتصال'],
+  servicePort: ['端口{port}', '連接埠{port}', 'Port {port}', 'ポート{port}', '포트 {port}', 'المنفذ {port}'],
+  aveSource: ['AVE数据源', 'AVE資料源', 'AVE source', 'AVEデータソース', 'AVE 데이터 소스', 'مصدر بيانات AVE'],
+  notRead: ['尚未读取', '尚未讀取', 'Not read yet', '未取得', '아직 읽지 않음', 'لم تُقرأ بعد'],
+  lastAttemptLabel: ['最近扫描尝试', '最近掃描嘗試', 'Last scan attempt', '最終スキャン試行', '최근 스캔 시도', 'آخر محاولة مسح'],
+  noRecord: ['暂无记录', '暫無記錄', 'No record', '記録なし', '기록 없음', 'لا يوجد سجل'],
+  lastSuccessLabel: ['最近成功扫描', '最近成功掃描', 'Last successful scan', '最終成功スキャン', '최근 성공 스캔', 'آخر مسح ناجح'],
+  nextScanLabel: ['当前链下次尝试', '目前鏈下次嘗試', 'Next attempt · this chain', '対象チェーンの次回試行', '현재 체인 다음 시도', 'المحاولة التالية لهذه الشبكة'],
+  earliestAttempt: ['最早约{time}后','最早約{time}後','No earlier than ~{time}','最短で約{time}後','최소 약 {time} 후','ليس قبل نحو {time}'],
+  attemptEstimate: ['仅为尝试时间，限流时顺延','僅為嘗試時間，限流時順延','Attempt estimate; limits may delay it','試行の目安です。制限時は延期','시도 예상이며 제한 시 지연됨','وقت محاولة تقديري؛ قد تؤخره القيود'],
+  chainDeferred: ['恢复后轮到此链','恢復後輪到此鏈','Queued after recovery','復旧後に順番待ち','복구 후 해당 체인 대기','بانتظار دورها بعد التعافي'],
+  scanDisabled: ['此链未启用','此鏈未啟用','Chain not enabled','チェーンが無効','체인이 비활성화됨','الشبكة غير مفعلة'],
+  liveChainDisabled: ['此链未加入扫描，点击上方链按钮启用','此鏈未加入掃描，點擊上方鏈按鈕啟用','This chain is not scanning. Click its chain button to enable it.','このチェーンは未有効です。上のチェーンボタンで有効にできます。','스캔에 포함되지 않은 체인입니다. 위 체인 버튼을 눌러 활성화하세요.','هذه الشبكة غير مفعلة للمسح. اضغط زر الشبكة أعلاه لتفعيلها.'],
+  scanNeedsAction: ['请检查 API / 预算','請檢查 API / 預算','Check API / budget','API・予算を確認','API / 예산 확인','تحقق من API / الميزانية'],
+  screeningSummary: ['本轮筛选情况','本輪篩選情況','Latest screening breakdown','直近の選別結果','최근 선별 내역','تفاصيل الفحص الأخير'],
+  screeningCounts: ['收到 {received} · 行情初筛 {qualified} · 未通过 {filtered}','收到 {received} · 行情初篩 {qualified} · 未通過 {filtered}','Received {received} · Market screened {qualified} · Filtered {filtered}','取得 {received}・行情一次通過 {qualified}・除外 {filtered}','수신 {received} · 시세 통과 {qualified} · 제외 {filtered}','المستلم {received} · فحص السوق {qualified} · المستبعد {filtered}'],
+  screeningClock: ['采样 {time} · 行情筛选，非安全审计；原因可重叠','採樣 {time} · 行情篩選，非安全審計；原因可重疊','Sampled {time} · Market screening, not a safety audit; reasons can overlap','取得 {time}・市場選別であり安全監査ではありません。理由は重複あり','수집 {time} · 안전 감사 아닌 시세 선별; 사유 중복 가능','عينة {time} · فحص سوق لا تدقيق أمان؛ قد تتداخل الأسباب'],
+  filterStale: ['行情过期','行情過期','Stale quotes','古い行情','오래된 시세','أسعار قديمة'],
+  filterMissing: ['资料不足','資料不足','Missing data','資料不足','자료 부족','بيانات ناقصة'],
+  filterCap: ['市值范围','市值範圍','Market cap','時価総額範囲','시가총액 범위','نطاق القيمة السوقية'],
+  filterAge: ['币龄条件','幣齡條件','Age criteria','経過時間条件','코인 연령 조건','شروط العمر'],
+  filterLiquidity: ['流动性','流動性','Liquidity','流動性','유동성','السيولة'],
+  filterActivity: ['买卖活跃度','買賣活躍度','Trade activity','売買活動','거래 활동','نشاط التداول'],
+  filterRisk: ['已知风险','已知風險','Known risk','既知リスク','알려진 위험','مخاطر معروفة'],
+  filterOther: ['其他条件','其他條件','Other criteria','その他の条件','기타 조건','شروط أخرى'],
+  waitingSchedule: ['等待调度', '等待排程', 'Waiting for schedule', '実行待ち', '스케줄 대기', 'بانتظار الجدولة'],
+  freshnessLabel: ['数据新鲜度', '資料新鮮度', 'Data freshness', 'データ鮮度', '데이터 최신성', 'حداثة البيانات'],
+  waitingData: ['等待数据', '等待資料', 'Waiting for data', 'データ待ち', '데이터 대기', 'بانتظار البيانات'],
+  notJudged: ['尚未判断', '尚未判斷', 'Not evaluated', '未判定', '미판정', 'لم يُقيّم بعد'],
+  scanRounds: ['扫描轮次', '掃描輪次', 'Scan cycles', 'スキャン回数', '스캔 횟수', 'دورات المسح'],
+  cumulative: ['累计', '累計', 'Total', '累計', '누적', 'إجمالي'],
+  completedRounds: ['成功完成的历史轮次', '歷史成功完成輪次', 'Historically completed cycles', '過去の完了サイクル', '성공적으로 완료된 역사적 주기', 'الدورات المكتملة تاريخيًا'],
+  discoveredTokens: ['发现代币', '發現代幣', 'Tokens found', '検出トークン', '발견 토큰', 'الرموز المكتشفة'],
+  currentRound: ['本轮', '本輪', 'This cycle', '今回', '현재 주기', 'هذه الدورة'],
+  aveReturned: ['本轮AVE返回数量', '本輪AVE回傳數量', 'Returned by AVE this cycle', '今回のAVE取得数', '이번 주기 AVE 반환 수', 'ما أعاده AVE في هذه الدورة'],
+  prequalifiedLabel: ['初筛通过', '初篩通過', 'Pre-screened', '一次審査通過', '1차 필터 통과', 'اجتازت الفحص الأولي'],
+  awaitingAudit: ['等待或已进入深度审计', '等待或已進入深度審計', 'Waiting for or in deep audit', '深度審査待ちまたは実行中', '심층 감사 대기 또는 진행 중', 'بانتظار التدقيق العميق أو قيده'],
+  deepAuditLabel: ['深度审计', '深度審計', 'Deep audits', '深度審査', '심층 감사', 'تدقيق عميق'],
+  last30m: ['近30分钟', '近30分鐘', 'Last 30 min', '過去30分', '최근 30분', 'آخر 30 دقيقة'],
+  auditSnapshots: ['当前保留的审计快照', '目前保留的審計快照', 'Retained audit snapshots', '保持中の審査スナップショット', '보관 중인 감사 스냅샷', 'لقطات التدقيق المحتفظ بها'],
+  chainCandidatesLabel: ['链上候选/待人工看X', '鏈上候選/待人工看X', 'On-chain / review X', 'オンチェーン候補/X要確認', '온체인 후보/X 수동 확인', 'مرشح على السلسلة / مراجعة X'],
+  notBuySignal: ['链上硬门通过，不代表应买入', '通過鏈上硬門檻，不代表應買入', 'Passing checks is not a buy signal', '通過は買いシグナルではありません', '검사 통과는 매수 신호가 아닙니다', 'اجتياز الفحص ليس إشارة شراء'],
+  manualPassedLabel: ['人工通过', '人工通過', 'Manually approved', '手動承認', '수동 승인', 'موافقة يدوية'],
+  last30mLocal: ['近30分钟/本机', '近30分鐘/本機', '30 min / local', '30分/ローカル', '30분/로컬', '30 دقيقة / محلي'],
+  localOnlyNoTrade: ['仅本浏览器标记，不会下单', '僅本瀏覽器標記，不會下單', 'Browser-only mark; no order', 'このブラウザのみ・注文なし', '현재 브라우저에만 저장·주문 없음', 'علامة في هذا المتصفح فقط؛ لا أوامر'],
+  outcomeTitle: ['筛选后表现验证', '篩選後表現驗證', 'Post-screen performance', '選別後パフォーマンス', '필터링 후 성과 검증', 'أداء ما بعد الفرز'],
+  shadowDisclaimer: ['影子观察，不代表可成交收益，也不作为交易指令', '影子觀察，不代表可成交收益，也不作為交易指令', 'Shadow tracking only; not executable return or a trade instruction', '影子追跡のみ。約定可能な収益や取引指示ではありません', '영자 관찰용이며 실제 수익·거래 지시가 아닙니다', 'تتبع ظلي فقط؛ لا يمثل عائدًا قابلًا للتنفيذ أو أمر تداول'],
+  trackedSamples: ['跟踪样本', '追蹤樣本', 'Tracked samples', '追跡サンプル', '추적 표본', 'العينات المتتبعة'],
+  historicalObservations: ['历史候选观察数', '歷史候選觀察數', 'Historical candidate observations', '過去の候補観測数', '역사적 후보 관찰 수', 'عدد مراقبات المرشحين'],
+  result30m: ['30分钟结果', '30分鐘結果', '30 min result', '30分結果', '30분 결과', 'نتيجة 30 دقيقة'],
+  result1h: ['1小时结果', '1小時結果', '1 hr result', '1時間結果', '1시간 결과', 'نتيجة ساعة'],
+  result2h: ['2小时结果', '2小時結果', '2 hr result', '2時間結果', '2시간 결과', 'نتيجة ساعتين'],
+  result24h: ['24小时结果', '24小時結果', '24 hr result', '24時間結果', '24시간 결과', 'نتيجة 24 ساعة'],
+  none: ['暂无', '暫無', 'None', 'なし', '없음', 'لا يوجد'],
+  completedZero: ['完成0个样本', '完成0個樣本', '0 samples complete', '0件完了', '0개 표본 완료', '0 عينة مكتملة'],
+  sampleGate: ['调参门槛：30分钟、2小时或24小时的完成样本均需满50个；未满50个只做观察，不用于调参。', '調參門檻：30分鐘、2小時或24小時的完成樣本均需滿50個；未滿50個只做觀察，不用於調參。', 'Tuning gate: each 30m, 2h or 24h window needs 50 completed samples; smaller sets are observation-only.', '調整基準：30分・2時間・24時間の各窓で50件完了が必要です。未満は観測のみです。', '튜닝 기준: 30분·2시간·24시간 각 구간에 50개 완료 표본이 필요합니다. 미달은 관찰용입니다.', 'بوابة الضبط: يلزم 50 عينة مكتملة لكل نافذة 30د أو 2س أو 24س؛ ما دون ذلك للمراقبة فقط.'],
+  auditTitle: ['自动筛选记录', '自動篩選記錄', 'Automatic screening log', '自動選別履歴', '자동 선별 기록', 'سجل الفرز الآلي'],
+  auditSubtitle: ['按链上安全、持仓结构与市场数据分批深审', '按鏈上安全、持倉結構與市場資料分批深審', 'Batched review of on-chain safety, holders and market data', 'オンチェーン安全性・保有構造・市場データを分割審査', '온체인 안전성·보유 구조·시장 데이터를 분할 심사', 'تدقيق دفعي لأمان السلسلة وهيكل الحيازة وبيانات السوق'],
+  toolbarAria: ['候选筛选和排序', '候選篩選和排序', 'Candidate filters and sorting', '候補の絞り込みと並べ替え', '후보 필터 및 정렬', 'تصفية المرشحين وترتيبهم'],
+  searchPlaceholder: ['搜索代币名称、简称或合约地址', '搜尋代幣名稱、簡稱或合約地址', 'Search name, symbol or contract', '名称・シンボル・コントラクトを検索', '이름, 심볼 또는 계약 주소 검색', 'البحث بالاسم أو الرمز أو العقد'],
+  filterAria: ['筛选审计状态', '篩選審計狀態', 'Filter audit status', '審査状態を絞る', '감사 상태 필터', 'تصفية حالة التدقيق'],
+  filterAll: ['全部审计记录', '全部審計記錄', 'All audit records', 'すべての審査', '전체 감사 기록', 'كل سجلات التدقيق'],
+  filterChain: ['仅链上候选', '僅鏈上候選', 'On-chain candidates', 'オンチェーン候補のみ', '온체인 후보만', 'مرشحو السلسلة فقط'],
+  filterWaiting: ['仅等待复查', '僅等待複查', 'Waiting for recheck', '再確認待ちのみ', '재검토 대기만', 'بانتظار إعادة الفحص'],
+  filterPassed: ['仅人工通过', '僅人工通過', 'Manually approved', '手動承認のみ', '수동 승인만', 'موافقة يدوية فقط'],
+  filterIgnored: ['仅已忽略', '僅已忽略', 'Ignored', '無視済み', '무시됨', 'المتجاهلة'],
+  filterRejected: ['仅已排除', '僅已排除', 'Rejected', '除外済み', '제외됨', 'المرفوضة'],
+  filterFresh: ['仅5分钟内审计', '僅5分鐘內審計', 'Audited within 5 min', '5分以内の審査', '5분 이내 감사', 'مدققة خلال 5 دقائق'],
+  sortAria: ['排序方式', '排序方式', 'Sort order', '並べ替え', '정렬 방식', 'طريقة الترتيب'],
+  sortAudit: ['按审计时间：最新优先', '按審計時間：最新優先', 'Audit time: newest', '審査時刻：新しい順', '감사 시간: 최신순', 'وقت التدقيق: الأحدث'],
+  sortScore: ['按发现评分：高到低', '按發現評分：高到低', 'Discovery score: high to low', '発見スコア：高い順', '발견 점수: 높은순', 'نتيجة الاكتشاف: تنازلي'],
+  sortMarketDesc: ['按市值：高到低', '按市值：高到低', 'Market cap: high to low', '時価総額：高い順', '시가총액: 높은순', 'القيمة السوقية: تنازلي'],
+  sortMarketAsc: ['按市值：低到高', '按市值：低到高', 'Market cap: low to high', '時価総額：低い順', '시가총액: 낮은순', 'القيمة السوقية: تصاعدي'],
+  sortLiquidity: ['按流动性：高到低', '按流動性：高到低', 'Liquidity: high to low', '流動性：高い順', '유동성: 높은순', 'السيولة: تنازلي'],
+  waitingAuditData: ['等待审计数据', '等待審計資料', 'Waiting for audit data', '審査データ待ち', '감사 데이터 대기', 'بانتظار بيانات التدقيق'],
+  loadingAuditRecords: ['正在读取审计记录……', '正在讀取審計記錄……', 'Loading audit records…', '審査記録を読み込み中…', '감사 기록 로드 중…', 'جارٍ تحميل سجلات التدقيق…'],
+  eventsTitle: ['雷达事件', '雷達事件', 'Radar events', 'レーダーイベント', '레이더 이벤트', 'أحداث الرادار'],
+  notScanned: ['尚未扫描', '尚未掃描', 'Not scanned yet', '未スキャン', '아직 스캔하지 않음', 'لم يتم المسح بعد'],
+  noEvents: ['暂无事件', '暫無事件', 'No events', 'イベントなし', '이벤트 없음', 'لا أحداث'],
+  noRecentEvents: ['近24小时暂无新事件', '近24小時暫無新事件', 'No new events in the last 24h', '直近24時間の新しいイベントなし', '최근 24시간 새 이벤트 없음', 'لا أحداث جديدة خلال آخر 24 ساعة'],
+  recentRequests: ['本次运行近 {n} 次请求：{ok} 成功 · {failed} 异常', '本次執行近 {n} 次請求：{ok} 成功 · {failed} 異常', 'Last {n} requests this session: {ok} succeeded · {failed} failed', '今回の直近{n}件：成功{ok}・異常{failed}', '이번 실행 최근 {n}개 요청: 성공 {ok} · 실패 {failed}', 'آخر {n} طلبات في هذه الجلسة: {ok} ناجح · {failed} فاشل'],
+  requestsCancelled: [' · {n} 已取消', ' · {n} 已取消', ' · {n} cancelled', '・取消{n}', ' · 취소 {n}', ' · {n} ملغى'],
+  noRecentRequests: ['本次运行暂无近期请求记录', '本次執行暫無近期請求記錄', 'No recent request records in this session', '今回の実行に直近のリクエスト記録なし', '이번 실행의 최근 요청 기록 없음', 'لا سجلات طلبات حديثة في هذه الجلسة'],
+  requestSampleTime: ['最近请求：{time}', '最近請求：{time}', 'Latest request: {time}', '最終リクエスト：{time}', '최근 요청: {time}', 'آخر طلب: {time}'],
+  footerLocal: ['独立端口{port} · 只扫描、不交易 · 人工标记仅保存在当前浏览器。', '獨立連接埠{port} · 只掃描、不交易 · 人工標記僅保存在目前瀏覽器。', 'Dedicated port {port} · scan only, never trade · manual marks stay in this browser.', '専用ポート{port}・スキャンのみ・取引なし・手動マークはこのブラウザ内だけ。', '전용 포트 {port} · 스캔 전용, 거래 없음 · 수동 표시는 현재 브라우저에만 저장.', 'المنفذ المستقل {port} · مسح فقط بلا تداول · العلامات اليدوية في هذا المتصفح فقط.'],
+  unknown: ['未知', '未知', 'Unknown', '不明', '알 수 없음', 'غير معروف'],
+  unavailable: ['不可用', '不可用', 'Unavailable', '利用不可', '사용 불가', 'غير متاح'],
+  online: ['在线', '線上', 'Online', 'オンライン', '온라인', 'متصل'],
+  offline: ['离线', '離線', 'Offline', 'オフライン', '오프라인', 'غير متصل'],
+  statusRunning: ['正常扫描', '正常掃描', 'Running', 'スキャン中', '정상 스캔', 'يعمل'],
+  statusScanning: ['正在扫描', '正在掃描', 'Scanning', 'スキャン中', '스캔 중', 'جارٍ المسح'],
+  statusSwitching: ['切换链路', '切換鏈路', 'Switching chain', 'チェーン切替中', '체인 전환 중', 'جارٍ تبديل الشبكة'],
+  statusDegraded: ['部分数据', '部分資料', 'Partial data', '一部データ', '일부 데이터', 'بيانات جزئية'],
+  statusRateLimited: ['限频等待', '限頻等待', 'Rate-limit wait', 'レート制限待ち', '속도 제한 대기', 'انتظار حد المعدل'],
+  statusError: ['扫描异常', '掃描異常', 'Scan error', 'スキャン異常', '스캔 오류', 'خطأ في المسح'],
+  statusAuth: ['等待授权', '等待授權', 'Authorization needed', '認証待ち', '인증 필요', 'يلزم التفويض'],
+  statusStateError: ['状态异常', '狀態異常', 'State error', '状態異常', '상태 오류', 'خطأ في الحالة'],
+  statusUnknown: ['状态未知', '狀態未知', 'Unknown status', '状態不明', '상태 알 수 없음', 'حالة غير معروفة'],
+  rateLimitedSafe: ['AVE请求频率受限，系统正在等待下一轮自动重试', 'AVE請求頻率受限，系統正等待下一輪自動重試', 'AVE rate limit reached; waiting for the next automatic retry', 'AVEのレート制限中。次回の自動再試行を待機しています', 'AVE 속도 제한으로 다음 자동 재시도를 기다립니다', 'تم بلوغ حد AVE؛ بانتظار إعادة المحاولة تلقائيًا'],
+  requestFailedSafe: ['数据请求暂时失败，系统将在下一轮自动重试', '資料請求暫時失敗，系統將於下一輪自動重試', 'Data request failed temporarily; the next cycle will retry', 'データ取得に一時失敗。次回に自動再試行します', '데이터 요청이 일시 실패했으며 다음 주기에 재시도합니다', 'فشل طلب البيانات مؤقتًا؛ ستتم إعادة المحاولة في الدورة التالية'],
+  sourceChanged: ['数据请求状态发生变化', '資料請求狀態發生變化', 'Data request status changed', 'データ取得状態が変化しました', '데이터 요청 상태가 변경되었습니다', 'تغيرت حالة طلب البيانات'],
+  durationSeconds: ['{n}秒', '{n}秒', '{n}s', '{n}秒', '{n}초', '{n}ث'],
+  durationMinutes: ['{m}分{n}秒', '{m}分{n}秒', '{m}m {n}s', '{m}分{n}秒', '{m}분 {n}초', '{m}د {n}ث'],
+  durationHours: ['{h}小时{m}分', '{h}小時{m}分', '{h}h {m}m', '{h}時間{m}分', '{h}시간 {m}분', '{h}س {m}د'],
+  noAuditTime: ['无审计时间', '無審計時間', 'No audit time', '審査時刻なし', '감사 시간 없음', 'لا وقت للتدقيق'],
+  auditedAgo: ['审计于{time}', '審計於{time}', 'Audited {time}', '{time}に審査', '{time} 감사', 'دُقّق {time}'],
+  auditRefresh: ['审计于{time}，建议刷新证据', '審計於{time}，建議更新證據', 'Audited {time}; refresh evidence', '{time}に審査。証拠を更新してください', '{time} 감사; 증거 갱신 권장', 'دُقّق {time}؛ حدّث الأدلة'],
+  auditStale: ['审计于{time}，数据已陈旧', '審計於{time}，資料已陳舊', 'Audited {time}; data is stale', '{time}に審査。データは古くなっています', '{time} 감사; 데이터가 오래됨', 'دُقّق {time}؛ البيانات قديمة'],
+  manualApproved: ['人工已通过', '人工已通過', 'Manually approved', '手動承認済み', '수동 승인됨', 'تمت الموافقة يدويًا'],
+  ignored: ['已忽略', '已忽略', 'Ignored', '無視済み', '무시됨', 'تم التجاهل'],
+  manualExpired: ['原人工通过已失效', '原人工通過已失效', 'Manual approval expired', '手動承認は失効', '수동 승인 만료', 'انتهت صلاحية الموافقة اليدوية'],
+  statusChain: ['自动筛选通过','自動篩選通過','Auto-screen passed','自動選別通過','자동 선별 통과','اجتاز الفرز الآلي'],
+  statusWaiting: ['等待复查', '等待複查', 'Waiting for recheck', '再確認待ち', '재검토 대기', 'بانتظار إعادة الفحص'],
+  statusRejected: ['硬门淘汰', '硬門淘汰', 'Hard-gate rejected', '必須条件で除外', '필수 조건 탈락', 'مرفوض بالبوابة الصارمة'],
+  neuralTitle: ['神经扫描场','神經掃描場','Neural field','ニューラルフィールド','뉴럴 필드','المجال العصبي'],
+  neuralMotion: ['动态视图','動態視圖','Animated view','動的表示','동적 보기','عرض متحرك'],
+  neuralNote: ['真实候选节点 · 动画仅为视觉表现，不代表逐币实时请求','真實候選節點 · 動畫僅為視覺表現，不代表逐幣即時請求','Actual candidates · Animation does not indicate per-token live requests','実候補・アニメーションは個別のリアルタイム取得を示しません','실제 후보 · 애니메이션은 개별 실시간 요청을 의미하지 않습니다','مرشحون فعليون · الحركة لا تعني طلبات لحظية لكل عملة'],
+  chainBsc: ['BSC链', 'BSC鏈', 'BSC', 'BSCチェーン', 'BSC 체인', 'شبكة BSC'],
+  chainEth: ['以太坊', '以太坊', 'Ethereum', 'イーサリアム', '이더리움', 'إيثريوم'],
+  chainRobinhood: ['罗宾汉链', '羅賓漢鏈', 'Robinhood Chain', 'Robinhoodチェーン', '로빈후드 체인', 'شبكة Robinhood'],
+  chainOfflineHint: ['本地服务离线，暂时不能切换链路', '本地服務離線，暫時不能切換鏈路', 'Local service is offline; chain switching is unavailable', 'ローカルサービスがオフラインのため切替できません', '로컬 서비스가 오프라인이라 체인을 바꿀 수 없습니다', 'الخدمة المحلية غير متصلة؛ لا يمكن تبديل الشبكة'],
+  chainPendingHint: ['当前：{current} · 本轮结束后切换到{pending}', '目前：{current} · 本輪結束後切換到{pending}', 'Current: {current} · switch to {pending} after this cycle', '現在：{current}・今回終了後に{pending}へ切替', '현재: {current} · 이번 주기 후 {pending}(으)로 전환', 'الحالية: {current} · التبديل إلى {pending} بعد هذه الدورة'],
+  chainReadyHint: ['点击切换扫描链', '點擊切換掃描鏈', 'Click to switch the scanned chain', 'クリックしてスキャン対象を切替', '클릭하여 스캔 체인 전환', 'انقر لتبديل شبكة الفحص'],
+  chainUnavailableHint: ['当前：{chain} · 后端尚未启用多链切换', '目前：{chain} · 後端尚未啟用多鏈切換', 'Current: {chain} · backend has not enabled multi-chain switching', '現在：{chain}・バックエンドの複数チェーン切替は未有効', '현재: {chain} · 백엔드 다중 체인 전환 미지원', 'الحالية: {chain} · تبديل الشبكات غير مفعّل في الخلفية'],
+  switchingToast: ['正在切换扫描链……', '正在切換掃描鏈……', 'Switching the scanned chain…', 'スキャン対象を切り替えています…', '스캔 체인 전환 중…', 'جارٍ تبديل شبكة الفحص…'],
+  switchAccepted: ['链路切换已受理，正在等待首轮结果', '鏈路切換已受理，正在等待首輪結果', 'Chain switch accepted; waiting for first result', '切替を受理。最初の結果を待っています', '체인 전환 수락; 첫 결과 대기 중', 'تم قبول التبديل؛ بانتظار أول نتيجة'],
+  unsupportedChain: ['当前后端不支持这条链', '目前後端不支援這條鏈', 'This chain is not supported by the backend', 'このチェーンは未対応です', '백엔드가 이 체인을 지원하지 않습니다', 'هذه الشبكة غير مدعومة في الخلفية'],
+  switchUnavailable: ['后端尚未启用链路切换', '後端尚未啟用鏈路切換', 'Chain switching is not enabled', 'チェーン切替は未有効です', '체인 전환이 활성화되지 않았습니다', 'تبديل الشبكات غير مفعّل'],
+  scanBusy: ['当前扫描尚未结束，请稍后再切换', '目前掃描尚未結束，請稍後再切換', 'A scan is still running; switch later', 'スキャン中です。後で切替えてください', '스캔이 진행 중입니다. 잠시 후 전환하세요', 'المسح جارٍ؛ بدّل لاحقًا'],
+  switchFailed: ['链路切换失败，请稍后重试', '鏈路切換失敗，請稍後重試', 'Chain switch failed; try again later', '切替に失敗。後でもう一度お試しください', '체인 전환 실패; 나중에 다시 시도하세요', 'فشل تبديل الشبكة؛ حاول لاحقًا'],
+  copyContract: ['复制合约', '複製合約', 'Copy contract', 'コントラクトをコピー', '계약 복사', 'نسخ العقد'],
+  aveEntry: ['打开 AVE', '開啟 AVE', 'Open AVE', 'AVEを開く', 'AVE 열기', 'فتح AVE'],
+  aveEntryHint: ['打开 AVE · 复制 CA 后搜索', '開啟 AVE · 複製 CA 後搜尋', 'Open AVE · Copy the CA, then search', 'AVEを開く · CAをコピーして検索', 'AVE 열기 · CA 복사 후 검색', 'افتح AVE · انسخ عنوان العقد ثم ابحث'],
+  aveTrade: ["详细行情查看","詳細行情查看","View market details","相場の詳細","상세 시세 보기","عرض تفاصيل السوق"],
+  aveTokenHint: ['查看代币 K 线与买卖','查看代幣 K 線與買賣','View token chart and trading','トークンのチャート・取引を表示','토큰 차트·거래 보기','عرض الرسم البياني وتداول العملة'],
+  officialX: ['官方X账号', '官方X帳號', 'Official X', '公式X', '공식 X', 'حساب X الرسمي'],
+  liveXSearch: ['X实时搜索', 'X即時搜尋', 'Live X search', 'Xリアルタイム検索', 'X 실시간 검색', 'بحث X المباشر'],
+  visitWebsite: ['访问官网', '造訪官網', 'Visit website', '公式サイト', '공식 웹사이트', 'زيارة الموقع'],
+  noWebsite: ['官网无', '無官網', 'No website', '公式サイトなし', '웹사이트 없음', 'لا يوجد موقع'],
+  officialXFound: ['已有官方X账号，请人工查看评论与回复', '已有官方X帳號，請人工查看留言與回覆', 'Official X found; manually review comments and replies', '公式Xあり。コメントと返信を手動確認', '공식 X 있음; 댓글과 답글을 직접 확인하세요', 'يوجد حساب X رسمي؛ راجع التعليقات والردود يدويًا'],
+  officialXMissing: ['未发现官方X账号，可按合约地址搜索讨论', '未發現官方X帳號，可按合約地址搜尋討論', 'No official X found; search by contract address', '公式Xなし。コントラクトで議論を検索', '공식 X 없음; 계약 주소로 검색하세요', 'لم يُعثر على حساب X رسمي؛ ابحث بعنوان العقد'],
+  minutesValue: ['{n}分钟', '{n}分鐘', '{n} min', '{n}分', '{n}분', '{n} دقيقة'],
+  hoursValue: ['{n}小时', '{n}小時', '{n} hr', '{n}時間', '{n}시간', '{n} ساعة'],
+  permissionSol: ['铸币/冻结权限撤销', '鑄幣/凍結權限撤銷', 'Mint/freeze revoked', 'Mint/Freeze権限撤回', '민팅/동결 권한 철회', 'إلغاء صلاحية السك/التجميد'],
+  permissionEvm: ['所有权放弃', '所有權放棄', 'Ownership renounced', '所有権放棄', '소유권 포기', 'التنازل عن الملكية'],
+  cannotPassGate: ['链上硬门未通过，不能标记为人工通过', '鏈上硬門未通過，不能標記為人工通過', 'Hard gates failed; manual approval is disabled', '必須条件未通過のため手動承認できません', '필수 조건 탈락으로 수동 승인할 수 없습니다', 'فشلت البوابات الصارمة؛ لا يمكن الموافقة يدويًا'],
+  cannotPassStale: ['审计证据已超过10分钟，请等待系统复查', '審計證據已超過10分鐘，請等待系統複查', 'Audit evidence is older than 10 minutes; wait for recheck', '審査証拠が10分超。再確認を待ってください', '감사 증거가 10분 초과; 재검토를 기다리세요', 'دليل التدقيق أقدم من 10 دقائق؛ انتظر إعادة الفحص'],
+  dexReview: ['Dex复核 {mc} / LP {lp}', 'Dex複核 {mc} / LP {lp}', 'Dex check {mc} / LP {lp}', 'Dex確認 {mc} / LP {lp}', 'Dex 검토 {mc} / LP {lp}', 'فحص Dex {mc} / LP {lp}'],
+  dexUnsupported: ['Dex当前链未覆盖', 'Dex目前鏈未覆蓋', 'Dex does not cover this chain', 'Dexはこのチェーン未対応', 'Dex가 이 체인을 지원하지 않음', 'Dex لا يغطي هذه الشبكة'],
+  dexPending: ['Dex数据待复核', 'Dex資料待複核', 'Dex data pending', 'Dexデータ確認待ち', 'Dex 데이터 검토 대기', 'بيانات Dex بانتظار الفحص'],
+  goPlusFatal: ['GoPlus发现致命风险', 'GoPlus發現致命風險', 'GoPlus found a fatal risk', 'GoPlusが致命的リスクを検出', 'GoPlus 치명적 위험 발견', 'وجد GoPlus خطرًا قاتلًا'],
+  goPlusClear: ['GoPlus未见致命项', 'GoPlus未見致命項', 'GoPlus found no fatal flag', 'GoPlusに致命項目なし', 'GoPlus 치명적 항목 없음', 'لم يجد GoPlus علامة قاتلة'],
+  goPlusUnsupported: ['GoPlus当前链未覆盖', 'GoPlus目前鏈未覆蓋', 'GoPlus does not cover this chain', 'GoPlusはこのチェーン未対応', 'GoPlus가 이 체인을 지원하지 않음', 'GoPlus لا يغطي هذه الشبكة'],
+  goPlusPending: ['GoPlus证据待复核', 'GoPlus證據待複核', 'GoPlus evidence pending', 'GoPlus証拠確認待ち', 'GoPlus 증거 검토 대기', 'دليل GoPlus بانتظار الفحص'],
+  liquidity: ['流动性 {value}', '流動性 {value}', 'Liquidity {value}', '流動性 {value}', '유동성 {value}', 'السيولة {value}'],
+  openSource: ['合约开源', '合約開源', 'Verified source', 'ソース検証済み', '소스 검증', 'المصدر موثّق'],
+  lpBurned: ['LP已销毁', 'LP已銷毀', 'LP burned', 'LP焼却済み', 'LP 소각됨', 'تم حرق LP'],
+  lpLocked: ['LP锁仓{value}', 'LP鎖倉{value}', 'LP locked {value}', 'LPロック {value}', 'LP 잠금 {value}', 'قفل LP {value}'],
+  distinctSellers: ['不同卖家 {n}个', '不同賣家 {n}個', '{n} distinct sellers', '異なる売り手 {n}', '서로 다른 판매자 {n}명', '{n} بائعين مختلفين'],
+  taxLabel: ['买税/卖税 {buy}/{sell}', '買稅/賣稅 {buy}/{sell}', 'Buy/sell tax {buy}/{sell}', '売買税 {buy}/{sell}', '매수/매도세 {buy}/{sell}', 'ضريبة الشراء/البيع {buy}/{sell}'],
+  rugLabel: ['跑路风险 {value}', '跑路風險 {value}', 'Rug risk {value}', 'ラグリスク {value}', '러그 위험 {value}', 'خطر الاحتيال {value}'],
+  top10Label: ['前10持仓 {value}', '前10持倉 {value}', 'Top-10 ownership {value}', '上位10保有 {value}', '상위 10 보유율 {value}', 'حيازة أكبر 10 {value}'],
+  ordinaryWallets: ['普通钱包 {ordinary}/{sampled}个', '普通錢包 {ordinary}/{sampled}個', 'Ordinary wallets {ordinary}/{sampled}', '通常ウォレット {ordinary}/{sampled}', '일반 지갑 {ordinary}/{sampled}', 'محافظ عادية {ordinary}/{sampled}'],
+  ordinaryHold: ['普通钱包持仓 {value}', '普通錢包持倉 {value}', 'Ordinary-wallet ownership {value}', '通常ウォレット保有 {value}', '일반 지갑 보유율 {value}', 'حيازة المحافظ العادية {value}'],
+  botsLabel: ['机器人 {value}', '機器人 {value}', 'Bots {value}', 'Bot {value}', '봇 {value}', 'الروبوتات {value}'],
+  linkedLabel: ['同源 {value}', '同源 {value}', 'Linked {value}', '同一資金源 {value}', '연계 {value}', 'المترابطة {value}'],
+  marketUnknown: ['盘面证据未知', '盤面證據未知', 'Price-action evidence unknown', '値動き証拠不明', '가격 움직임 증거 불명', 'دليل حركة السعر غير معروف'],
+  return5m: ['5分钟涨跌 {value}', '5分鐘漲跌 {value}', '5m return {value}', '5分騰落 {value}', '5분 수익률 {value}', 'عائد 5د {value}'],
+  maxDrawdown: ['最大回撤 {value}', '最大回撤 {value}', 'Max drawdown {value}', '最大ドローダウン {value}', '최대 낙폭 {value}', 'أقصى تراجع {value}'],
+  manualReview: ['人工复核', '人工複核', 'Manual review', '手動確認', '수동 검토', 'مراجعة يدوية'],
+  cancelPass: ['取消人工通过', '取消人工通過', 'Undo approval', '承認を取消', '승인 취소', 'إلغاء الموافقة'],
+  manualPass: ['人工通过', '人工通過', 'Approve manually', '手動承認', '수동 승인', 'موافقة يدوية'],
+  cancelIgnore: ['取消忽略', '取消忽略', 'Undo ignore', '無視を取消', '무시 취소', 'إلغاء التجاهل'],
+  ignoreAction: ['忽略', '忽略', 'Ignore', '無視', '무시', 'تجاهل'],
+  summaryQueue: ['；审计队列{total}个，当前到期{due}个', '；審計佇列{total}個，目前到期{due}個', '; audit queue {total}, due now {due}', '・審査キュー{total}件、期限到来{due}件', '; 감사 대기열 {total}개, 현재 만료 {due}개', '؛ قائمة التدقيق {total}، المستحق الآن {due}'],
+  resultSummary: ['当前显示 {shown} 条，共 {total} 条近30分钟审计快照{queue}；黄色和红色背景表示证据已经变旧。', '目前顯示 {shown} 筆，共 {total} 筆近30分鐘審計快照{queue}；黃色和紅色背景表示證據已變舊。', 'Showing {shown} of {total} audit snapshots from the last 30 min{queue}; yellow/red rows have aging evidence.', '過去30分の審査{total}件中{shown}件を表示{queue}。黄・赤は証拠の経時劣化を示します。', '최근 30분 감사 스냅샷 {total}개 중 {shown}개 표시{queue}; 노랑/빨강은 오래된 증거입니다.', 'عرض {shown} من {total} لقطة تدقيق لآخر 30 دقيقة{queue}؛ الأصفر/الأحمر يعني قدم الأدلة.'],
+  noFilteredRows: ['没有符合当前筛选条件的记录。清空搜索或切换筛选条件后再看。', '沒有符合目前篩選條件的記錄。請清除搜尋或切換篩選條件。', 'No records match these filters. Clear search or change the filter.', '条件に一致する記録はありません。検索を消すか条件を変更してください。', '현재 필터와 일치하는 기록이 없습니다. 검색을 지우거나 필터를 바꾸세요.', 'لا سجلات تطابق التصفية. امسح البحث أو غيّر المرشح.'],
+  thToken: ['代币', '代幣', 'Token', 'トークン', '토큰', 'الرمز'],
+  thMarket: ['市值/流动性', '市值/流動性', 'Market cap / liquidity', '時価総額／流動性', '시가총액 / 유동성', 'القيمة السوقية / السيولة'],
+  thAge: ['币龄/审计时间', '幣齡/審計時間', 'Age / audit time', '経過時間／審査時刻', '생성 경과 / 감사 시간', 'العمر / وقت التدقيق'],
+  thContract: ['合约/权限', '合約/權限', 'Contract / authority', 'コントラクト／権限', '계약 / 권한', 'العقد / الصلاحيات'],
+  thLp: ['LP状态', 'LP狀態', 'LP status', 'LP状態', 'LP 상태', 'حالة LP'],
+  thHoneypot: ['貔貅证据', '貔貅證據', 'Sellability evidence', '売却可能性の証拠', '매도 가능 증거', 'دليل إمكانية البيع'],
+  thRisk: ['税费/风险/集中度', '稅費/風險/集中度', 'Tax / risk / concentration', '税／リスク／集中度', '세금 / 위험 / 집중도', 'الضريبة / الخطر / التركّز'],
+  thOrdinary: ['普通钱包代理', '普通錢包代理', 'Ordinary-wallet proxies', '通常ウォレット代理', '일반 지갑 대리', 'وكلاء المحافظ العادية'],
+  thBots: ['机器人/同源钱包', '機器人/同源錢包', 'Bots / linked wallets', 'Bot／同一資金源', '봇 / 연계 지갑', 'روبوتات / محافظ مترابطة'],
+  thPrice: ['5分钟盘面', '5分鐘盤面', '5-minute price action', '5分の値動き', '5분 가격 움직임', 'حركة السعر 5 دقائق'],
+  thX: ['X社区', 'X社群', 'X community', 'Xコミュニティ', 'X 커뮤니티', 'مجتمع X'],
+  thConclusion: ['结论与人工标记', '結論與人工標記', 'Result & manual mark', '結論／手動マーク', '결론 및 수동 표시', 'النتيجة والعلامة اليدوية'],
+  providerDiscovery: ['发现源{ok}/{total}', '發現源{ok}/{total}', 'Discovery {ok}/{total}', '発見元 {ok}/{total}', '발견 소스 {ok}/{total}', 'مصدر الاكتشاف {ok}/{total}'],
+  providerAudit: ['深审接口{ok}/{total}', '深審介面{ok}/{total}', 'Audit APIs {ok}/{total}', '審査API {ok}/{total}', '심층 감사 API {ok}/{total}', 'واجهات التدقيق {ok}/{total}'],
+  providerSecondary: ['外部复核{ok}/{total}', '外部複核{ok}/{total}', 'Secondary checks {ok}/{total}', '外部確認 {ok}/{total}', '외부 검토 {ok}/{total}', 'الفحوص الخارجية {ok}/{total}'],
+  aveOnly: ['当前链仅AVE覆盖', '目前鏈僅AVE覆蓋', 'Only AVE covers this chain', 'このチェーンはAVEのみ', '이 체인은 AVE만 지원', 'هذه الشبكة مغطاة من AVE فقط'],
+  checkedAgo: ['检查于{time}', '檢查於{time}', 'Checked {time}', '{time}に確認', '{time} 확인', 'فُحص {time}'],
+  providerPartial: ['部分可用', '部分可用', 'Partially available', '一部利用可', '일부 사용 가능', 'متاح جزئيًا'],
+  providerNormal: ['正常', '正常', 'Normal', '正常', '정상', 'طبيعي'],
+  incompleteRound: ['本轮数据可能不完整', '本輪資料可能不完整', 'This cycle may be incomplete', '今回のデータは不完全な可能性があります', '이번 주기 데이터가 불완전할 수 있습니다', 'قد تكون بيانات هذه الدورة غير مكتملة'],
+  aveNormal: ['AVE接口正常', 'AVE介面正常', 'AVE API is normal', 'AVE API正常', 'AVE API 정상', 'واجهة AVE طبيعية'],
+  recentCheck: ['最近检查{time}', '最近檢查{time}', 'Last checked {time}', '最終確認 {time}', '최근 확인 {time}', 'آخر فحص {time}'],
+  recentSuccess: ['最近成功 {time}', '最近成功 {time}', 'Last success {time}', '最終成功 {time}', '최근 성공 {time}', 'آخر نجاح {time}'],
+  noCheck: ['暂无检查记录', '暫無檢查記錄', 'No check record', '確認記録なし', '확인 기록 없음', 'لا سجل فحص'],
+  retryAt: ['预计{time}后恢复', '預計{time}後恢復', 'Expected recovery after {time}', '{time}以降に復旧見込み', '{time} 이후 복구 예상', 'التعافي متوقع بعد {time}'],
+  retryWaiting: ['等待自动重试', '等待自動重試', 'Waiting for automatic retry', '自動再試行待ち', '자동 재시도 대기', 'بانتظار إعادة المحاولة تلقائيًا'],
+  notAuthorized: ['尚未授权', '尚未授權', 'Not authorized', '未認証', '인증되지 않음', 'غير مفوّض'],
+  configReadOnly: ['需要配置AVE只读接口', '需要設定AVE唯讀介面', 'Configure the AVE read-only API', 'AVE読み取り専用APIの設定が必要', 'AVE 읽기 전용 API 설정 필요', 'يلزم إعداد واجهة AVE للقراءة فقط'],
+  requestError: ['请求异常', '請求異常', 'Request error', '取得異常', '요청 오류', 'خطأ في الطلب'],
+  lastRoundSuccess: ['最近一轮读取成功', '最近一輪讀取成功', 'Latest cycle succeeded', '直近サイクル取得成功', '최근 주기 읽기 성공', 'نجحت الدورة الأخيرة'],
+  partialEvidence: ['本轮部分证据不完整，等待自动复查', '本輪部分證據不完整，等待自動複查', 'Some evidence is incomplete; waiting for automatic recheck', '一部証拠が不完全。自動再確認待ち', '일부 증거 불완전; 자동 재검토 대기', 'بعض الأدلة غير مكتملة؛ بانتظار إعادة الفحص'],
+  reading: ['正在读取', '正在讀取', 'Reading', '取得中', '읽는 중', 'جارٍ القراءة'],
+  waitingRound: ['等待本轮扫描结果', '等待本輪掃描結果', 'Waiting for this cycle', '今回の結果待ち', '이번 주기 결과 대기', 'بانتظار نتيجة هذه الدورة'],
+  initializing: ['正在初始化', '正在初始化', 'Initializing', '初期化中', '초기화 중', 'جارٍ التهيئة'],
+  waitingFirstScan: ['等待首次扫描', '等待首次掃描', 'Waiting for first scan', '初回スキャン待ち', '첫 스캔 대기', 'بانتظار أول مسح'],
+  noData: ['无数据', '無資料', 'No data', 'データなし', '데이터 없음', 'لا بيانات'],
+  notCompletedScan: ['尚未完成扫描', '尚未完成掃描', 'No completed scan yet', '完了スキャンなし', '완료된 스캔 없음', 'لا يوجد مسح مكتمل'],
+  fresh: ['新鲜', '新鮮', 'Fresh', '新鮮', '최신', 'حديث'],
+  delayed: ['延迟', '延遲', 'Delayed', '遅延', '지연', 'متأخر'],
+  expired: ['已过期', '已過期', 'Expired', '期限切れ', '만료됨', 'منتهي الصلاحية'],
+  waitNewResult: ['{time}，正在等待新结果', '{time}，正在等待新結果', '{time}; waiting for new result', '{time}。新しい結果待ち', '{time}; 새 결과 대기', '{time}؛ بانتظار نتيجة جديدة'],
+  staleWarning: ['{time}，不要据此做人工判断', '{time}，請勿據此做人工判斷', '{time}; do not use this for manual judgment', '{time}。手動判断に使わないでください', '{time}; 수동 판단에 사용하지 마세요', '{time}؛ لا تستخدمها للحكم اليدوي'],
+  cannotReadPort: ['无法读取端口{port}', '無法讀取連接埠{port}', 'Cannot read port {port}', 'ポート{port}を取得できません', '포트 {port} 읽기 실패', 'تعذرت قراءة المنفذ {port}'],
+  localOffline: ['本地服务离线', '本地服務離線', 'Local service offline', 'ローカルサービスはオフライン', '로컬 서비스 오프라인', 'الخدمة المحلية غير متصلة'],
+  cannotJudge: ['无法判断', '無法判斷', 'Cannot determine', '判定不可', '판단 불가', 'لا يمكن التحديد'],
+  restoreService: ['请先恢复本地服务', '請先恢復本地服務', 'Restore the local service first', 'ローカルサービスを復旧してください', '로컬 서비스를 먼저 복구하세요', 'أعد الخدمة المحلية أولًا'],
+  localReadOnly: ['本地只读服务 · 端口{port}', '本地唯讀服務 · 連接埠{port}', 'Local read-only service · port {port}', 'ローカル読み取り専用・ポート{port}', '로컬 읽기 전용 서비스 · 포트 {port}', 'خدمة محلية للقراءة فقط · المنفذ {port}'],
+  browserRecord: ['本浏览器记录', '本瀏覽器記錄', 'browser record', 'ブラウザ記録', '브라우저 기록', 'سجل المتصفح'],
+  browserNoSuccess: ['本浏览器暂无成功记录', '本瀏覽器暫無成功記錄', 'No successful record in this browser', 'このブラウザに成功記録なし', '이 브라우저에 성공 기록 없음', 'لا سجل ناجح في هذا المتصفح'],
+  afterDuration: ['{time}后', '{time}後', 'in {time}', '{time}後', '{time} 후', 'بعد {time}'],
+  waitRateRelease: ['等待限频解除', '等待限頻解除', 'Waiting for rate limit', 'レート制限解除待ち', '속도 제한 해제 대기', 'بانتظار انتهاء حد المعدل'],
+  waitNextSchedule: ['等待下轮调度', '等待下輪排程', 'Waiting for next cycle', '次回実行待ち', '다음 주기 대기', 'بانتظار الدورة التالية'],
+  possiblyScanning: ['可能正在扫描', '可能正在掃描', 'Possibly scanning', 'スキャン中の可能性', '스캔 중일 수 있음', 'قد يكون المسح جاريًا'],
+  waitingNewResult: ['等待新结果', '等待新結果', 'Waiting for new result', '新しい結果待ち', '새 결과 대기', 'بانتظار نتيجة جديدة'],
+  backendConfirmedScanning: ['后端已确认正在执行', '後端已確認正在執行', 'Backend confirms scan is running', 'バックエンドで実行を確認', '백엔드 실행 확인', 'أكدت الخلفية أن المسح جارٍ'],
+  noLiveProgress: ['后端未提供实时进度标记', '後端未提供即時進度標記', 'No live progress flag from backend', 'リアルタイム進捗情報なし', '백엔드 실시간 진행 정보 없음', 'لا توفر الخلفية مؤشر تقدم مباشر'],
+  noSuccessfulData: ['尚无成功数据', '尚無成功資料', 'No successful data yet', '成功データなし', '성공 데이터 없음', 'لا بيانات ناجحة بعد'],
+  authNotice: ['输入你的 AVE 只读 API Key，点击 ✓ 验证后自动开始扫描。没有 Key 可点击“获取 API Key”。', '輸入你的 AVE 唯讀 API Key，點擊 ✓ 驗證後自動開始掃描。沒有 Key 可點擊「取得 API Key」。', 'Enter your AVE read-only API key and click ✓ to verify and scan. Use “Get an API key” if needed.', 'AVEの読取専用APIキーを入力し、✓で確認するとスキャンが始まります。キー取得リンクも利用できます。', 'AVE 읽기 전용 API 키를 입력하고 ✓를 누르면 검증 후 스캔이 시작됩니다. 키가 없으면 발급 링크를 이용하세요.', 'أدخل مفتاح AVE للقراءة فقط واضغط ✓ للتحقق وبدء المسح. استخدم رابط الحصول على مفتاح عند الحاجة.'],
+  rateNotice: ['AVE请求频率受限。{retry}系统会在后续轮次自动重试，不会下单。', 'AVE請求頻率受限。{retry}系統會在後續輪次自動重試，不會下單。', 'AVE is rate-limited. {retry}A later cycle will retry automatically; no order is placed.', 'AVEのレート制限中。{retry}後続サイクルで自動再試行します。注文はしません。', 'AVE 속도 제한 상태입니다. {retry}다음 주기에서 자동 재시도하며 주문하지 않습니다.', 'AVE محدود المعدل. {retry}ستعيد دورة لاحقة المحاولة تلقائيًا؛ لا أوامر.'],
+  expectedRecovery: ['预计恢复时间：{time}。', '預計恢復時間：{time}。', 'Expected recovery: {time}. ', '復旧見込み：{time}。', '예상 복구 시간: {time}. ', 'التعافي المتوقع: {time}. '],
+  scanErrorNotice: ['扫描发生异常：{detail}', '掃描發生異常：{detail}', 'Scan error: {detail}', 'スキャン異常：{detail}', '스캔 오류: {detail}', 'خطأ في المسح: {detail}'],
+  waitAutoRetry: ['等待下一轮自动重试', '等待下一輪自動重試', 'Waiting for the next automatic retry', '次回の自動再試行待ち', '다음 자동 재시도 대기', 'بانتظار إعادة المحاولة التالية'],
+  scanningNotice: ['正在扫描当前链路并整理证据，请等待本轮完成。页面保留上一轮结果，但会明确标记其审计时间。', '正在掃描目前鏈路並整理證據，請等待本輪完成。頁面保留上一輪結果，但會清楚標記審計時間。', 'Scanning this chain and assembling evidence. The prior result remains visible with its audit time clearly marked.', '現在のチェーンをスキャンし証拠を整理中。前回結果は審査時刻付きで表示します。', '현재 체인을 스캔하고 증거를 정리 중입니다. 이전 결과는 감사 시간과 함께 유지됩니다.', 'جارٍ مسح الشبكة وتجميع الأدلة. تبقى نتيجة الدورة السابقة مع وقت التدقيق بوضوح.'],
+  switchingNotice: ['正在切换扫描链路，旧链候选不会混入新链结果。', '正在切換掃描鏈路，舊鏈候選不會混入新鏈結果。', 'Switching scan chain; old-chain candidates will not mix with new results.', 'チェーン切替中。旧チェーン候補は新結果に混在しません。', '스캔 체인 전환 중; 이전 체인 후보는 새 결과에 섞이지 않습니다.', 'جارٍ تبديل شبكة المسح؛ لن تختلط مرشحات الشبكة القديمة بالنتائج الجديدة.'],
+  degradedNotice: ['本轮有部分AVE、GoPlus或DexScreener证据缺失，未知项不会冒充安全；系统会自动复查。交易执行永久关闭。', '本輪有部分AVE、GoPlus或DexScreener證據缺失，未知項不會視為安全；系統會自動複查。交易執行永久關閉。', 'Some AVE, GoPlus or DexScreener evidence is missing. Unknowns never count as safe; recheck is automatic. Trading is permanently disabled.', 'AVE／GoPlus／DexScreenerの一部証拠が不足。不明は安全扱いせず自動再確認します。取引は常時無効です。', '일부 AVE, GoPlus 또는 DexScreener 증거가 누락되었습니다. 미확인은 안전으로 처리하지 않으며 자동 재검토합니다. 거래는 영구 비활성입니다.', 'بعض أدلة AVE أو GoPlus أو DexScreener مفقودة. المجهول لا يُعد آمنًا وستتم إعادة الفحص؛ التداول معطل دائمًا.'],
+  runningPartialNotice: ['扫描器正在运行，但本轮数据尚不完整（{detail}）；请等待完整复查。交易执行永久关闭。', '掃描器正在運行，但本輪資料尚不完整（{detail}）；請等待完整複查。交易執行永久關閉。', 'Scanner is running, but this cycle is incomplete ({detail}); wait for recheck. Trading is permanently disabled.', 'スキャン稼働中ですが今回データは不完全（{detail}）。再確認を待ってください。取引は常時無効です。', '스캐너는 실행 중이나 이번 데이터가 불완전합니다({detail}). 재검토를 기다리세요. 거래는 영구 비활성입니다.', 'الماسح يعمل لكن الدورة غير مكتملة ({detail})؛ انتظر إعادة الفحص. التداول معطل دائمًا.'],
+  runningNotice: ['扫描器运行中 · 交易执行永久关闭 · X社区采用人工点击复核，不会因为社交热度自动触发交易。', '掃描器運行中 · 交易執行永久關閉 · X社群採人工點擊複核，不會因社交熱度自動觸發交易。', 'Scanner running · trading permanently disabled · X is reviewed manually and social hype never triggers a trade.', 'スキャン稼働中・取引は常時無効・Xは手動確認し、話題性で取引しません。', '스캐너 실행 중 · 거래 영구 비활성 · X는 수동 검토하며 소셜 열기로 거래하지 않습니다.', 'الماسح يعمل · التداول معطل دائمًا · تتم مراجعة X يدويًا ولا تحفز الضجة أي تداول.'],
+  initialNotice: ['雷达正在初始化，请等待首次扫描完成。', '雷達正在初始化，請等待首次掃描完成。', 'Radar is initializing; wait for the first scan.', 'レーダー初期化中。初回スキャンを待ってください。', '레이더 초기화 중; 첫 스캔을 기다리세요.', 'جارٍ تهيئة الرادار؛ انتظر أول مسح.'],
+  eventRateLimited: ['当时触发AVE请求频率限制，系统已等待后续轮次重试', '當時觸發AVE請求頻率限制，系統已等待後續輪次重試', 'AVE was rate-limited; the system queued a later retry', 'AVEレート制限が発生し、後続サイクルで再試行待ち', 'AVE 속도 제한 발생; 다음 주기 재시도 대기', 'تم بلوغ حد AVE؛ أُدرجت إعادة المحاولة لدورة لاحقة'],
+  eventRequestFailed: ['当时数据请求失败，系统已留到下一轮重试', '當時資料請求失敗，系統已留到下一輪重試', 'The data request failed and was left for the next cycle', 'データ取得失敗。次回サイクルへ繰越', '데이터 요청 실패; 다음 주기로 이월', 'فشل طلب البيانات وأُجّل للدورة التالية'],
+  eventChanged: ['雷达状态发生变化', '雷達狀態發生變化', 'Radar status changed', 'レーダー状態が変化', '레이더 상태 변경', 'تغيرت حالة الرادار'],
+  cycleSummary: ['最近尝试 {time} · 单轮耗时{ms}毫秒', '最近嘗試 {time} · 單輪耗時{ms}毫秒', 'Last attempt {time} · cycle {ms} ms', '最終試行 {time}・所要{ms}ms', '최근 시도 {time} · 주기 {ms}ms', 'آخر محاولة {time} · مدة الدورة {ms} مللي ثانية'],
+  completedSamples: ['完成{n}个样本', '完成{n}個樣本', '{n} samples complete', '{n}件完了', '{n}개 표본 완료', '{n} عينة مكتملة'],
+  gateReady: ['调参门槛：{windows}已满50个完成样本；其他周期仍只做观察。', '調參門檻：{windows}已滿50個完成樣本；其他週期仍只做觀察。', 'Tuning gate: {windows} reached 50 samples; other windows remain observation-only.', '調整基準：{windows}は50件到達。他の期間は観測のみ。', '튜닝 기준: {windows} 구간이 50개에 도달; 다른 구간은 관찰용입니다.', 'بوابة الضبط: بلغت {windows} خمسين عينة؛ النوافذ الأخرى للمراقبة فقط.'],
+  window30m: ['30分钟', '30分鐘', '30 min', '30分', '30분', '30 دقيقة'],
+  window2h: ['2小时', '2小時', '2 hr', '2時間', '2시간', 'ساعتان'],
+  window24h: ['24小时', '24小時', '24 hr', '24時間', '24시간', '24 ساعة'],
+  queueDue: ['审计队列{queued}个 · 当前到期{due}个', '審計佇列{queued}個 · 目前到期{due}個', 'Audit queue {queued} · due {due}', '審査キュー{queued}・期限到来{due}', '감사 대기열 {queued} · 만료 {due}', 'قائمة التدقيق {queued} · المستحق {due}'],
+  roundSuccessFail: ['本轮成功{succeeded}个 · 失败{failed}个', '本輪成功{succeeded}個 · 失敗{failed}個', 'This cycle: {succeeded} succeeded · {failed} failed', '今回：成功{succeeded}・失敗{failed}', '이번 주기: 성공 {succeeded} · 실패 {failed}', 'هذه الدورة: نجح {succeeded} · فشل {failed}'],
+  queueEstimate: ['队列预计{minutes}分钟 · 从未审{never}个', '佇列預計{minutes}分鐘 · 從未審{never}個', 'Queue estimate {minutes} min · never audited {never}', '推定{minutes}分・未審査{never}', '대기열 예상 {minutes}분 · 미감사 {never}', 'تقدير القائمة {minutes} دقيقة · لم تُدقق {never}'],
+  waitingRejectCounts: ['等待复查{waiting}个 · 硬门淘汰{rejected}个', '等待複查{waiting}個 · 硬門淘汰{rejected}個', 'Waiting {waiting} · hard rejected {rejected}', '再確認待ち{waiting}・必須条件除外{rejected}', '재검토 대기 {waiting} · 필수 탈락 {rejected}', 'بانتظار الإعادة {waiting} · رفض صارم {rejected}'],
+  localMarkNoTrade: ['仅本浏览器标记 · 不会下单', '僅本瀏覽器標記 · 不會下單', 'Browser-only mark · no order', 'このブラウザのみ・注文なし', '브라우저 전용 표시 · 주문 없음', 'علامة في المتصفح فقط · لا أوامر'],
+  copied: ['合约地址已复制', '合約地址已複製', 'Contract address copied', 'コントラクトをコピーしました', '계약 주소 복사됨', 'تم نسخ عنوان العقد'],
+  copyFailed: ['复制失败，请手动选择合约地址', '複製失敗，請手動選取合約地址', 'Copy failed; select the contract address manually', 'コピー失敗。コントラクトアドレスを手動で選択してください', '복사 실패; 컨트랙트 주소를 직접 선택하세요', 'فشل النسخ؛ حدد عنوان العقد يدويًا'],
+  undoApprovedToast: ['已取消人工通过', '已取消人工通過', 'Manual approval removed', '手動承認を取消しました', '수동 승인 취소됨', 'أُلغيت الموافقة اليدوية'],
+  approvedToast: ['已标记人工通过；这不会触发交易', '已標記人工通過；這不會觸發交易', 'Marked approved; this does not trigger a trade', '手動承認済み。取引は発動しません', '수동 승인 표시; 거래는 실행되지 않습니다', 'تمت الموافقة؛ لن يؤدي ذلك إلى تداول'],
+  undoIgnoredToast: ['已取消忽略', '已取消忽略', 'Ignore removed', '無視を取消しました', '무시 취소됨', 'أُلغي التجاهل'],
+  ignoredToast: ['已忽略该记录', '已忽略該記錄', 'Record ignored', '記録を無視しました', '기록 무시됨', 'تم تجاهل السجل'],
+  serviceOfflineNotice: ['暂时无法连接本地雷达服务。现有页面内容可能已经过期，请勿据此进行人工判断。', '暫時無法連接本地雷達服務。現有頁面內容可能已過期，請勿據此進行人工判斷。', 'Cannot reach the local radar. Visible content may be stale; do not use it for manual judgment.', 'ローカルレーダーに接続できません。表示内容は古い可能性があり、判断に使わないでください。', '로컬 레이더 연결 실패. 현재 내용이 오래되었을 수 있으니 수동 판단에 사용하지 마세요.', 'تعذر الوصول إلى الرادار المحلي. قد يكون المحتوى قديمًا؛ لا تستخدمه للحكم اليدوي.'],
+  cannotConnect: ['无法连接', '無法連接', 'Cannot connect', '接続不可', '연결 불가', 'تعذر الاتصال'],
+  checkFailed: ['检查未通过：{check}', '檢查未通過：{check}', 'Check failed: {check}', '不合格：{check}', '검사 실패: {check}', 'فشل الفحص: {check}'],
+  auditRequestFailed: ['深度审计请求暂时失败，系统已安排自动复查', '深度審計請求暫時失敗，系統已安排自動複查', 'Deep audit request failed temporarily; automatic recheck is scheduled', '深度審査取得に一時失敗。自動再確認を予定', '심층 감사 요청 일시 실패; 자동 재검토 예정', 'فشل طلب التدقيق مؤقتًا؛ تمت جدولة إعادة الفحص'],
+  incompleteEvidence: ['必要证据暂未完整返回，未知值不会按安全处理', '必要證據尚未完整回傳，未知值不會視為安全', 'Required evidence is incomplete; unknown values do not count as safe', '必要証拠が不完全。不明値は安全扱いしません', '필수 증거 불완전; 미확인 값은 안전으로 처리하지 않습니다', 'الأدلة المطلوبة غير مكتملة؛ المجهول لا يُعد آمنًا'],
+  sourceConflict: ['多源数据存在冲突，等待重查', '多源資料存在衝突，等待重查', 'Data sources conflict; waiting for recheck', '複数ソースが不一致。再確認待ち', '데이터 소스 충돌; 재검토 대기', 'توجد تعارضات بين المصادر؛ بانتظار إعادة الفحص'],
+  noReasonWaiting: ['深度审计数据暂时不完整，正在等待下一轮复查', '深度審計資料暫時不完整，正在等待下一輪複查', 'Deep-audit data is incomplete; waiting for the next recheck', '深度審査データ不完全。次回確認待ち', '심층 감사 데이터 불완전; 다음 재검토 대기', 'بيانات التدقيق غير مكتملة؛ بانتظار الإعادة التالية'],
+  chainPassNextX: ['链上硬门全部通过，下一步请人工检查X社区', '鏈上硬門全部通過，下一步請人工檢查X社群', 'All on-chain hard gates passed; review X manually next', 'オンチェーン必須条件通過。次にXを手動確認', '온체인 필수 조건 통과; 다음은 X 수동 확인', 'اجتازت كل البوابات على السلسلة؛ راجع X يدويًا'],
+  noFailureDetail: ['没有可解释的失败明细，请在AVE详情中复核', '沒有可解釋的失敗明細，請在AVE詳情中複核', 'No explainable failure detail; review AVE details', '説明可能な失敗詳細なし。AVE詳細を確認', '설명 가능한 실패 상세 없음; AVE 상세 확인', 'لا تفاصيل فشل قابلة للتفسير؛ راجع تفاصيل AVE']
+};
+
+let currentLocale = 'zh-CN';
+function localServicePort() {
+  if (typeof location === 'undefined' || !location) return '';
+  const port = String(location.port || '');
+  if (/^\d{1,5}$/.test(port) && Number(port) > 0 && Number(port) <= 65535) return String(Number(port));
+  if (!port && location.protocol === 'https:') return '443';
+  if (!port && location.protocol === 'http:') return '80';
+  return '';
+}
+function t(key, variables) {
+  const values = messages[key];
+  const index = Math.max(0, supportedLocales.indexOf(currentLocale));
+  let result = values ? (values[index] || values[0]) : key;
+  result = String(result);
+  return result.replace(/\{(\w+)\}/g, function (_, name) {
+    if (name === 'port') return localServicePort();
+    return variables && variables[name] !== undefined ? String(variables[name]) : '{' + name + '}';
+  });
+}
+
+function applyStaticTranslations() {
+  document.documentElement.lang = currentLocale;
+  document.documentElement.dir = currentLocale === 'ar' ? 'rtl' : 'ltr';
+  document.title = t('appTitle');
+  const selector = byId('languageSelect');
+  if (selector) selector.value = currentLocale;
+  document.querySelectorAll('[data-i18n]').forEach(function (element) {
+    element.textContent = t(element.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(function (element) {
+    element.setAttribute('placeholder', t(element.getAttribute('data-i18n-placeholder')));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach(function (element) {
+    element.setAttribute('aria-label', t(element.getAttribute('data-i18n-aria')));
+  });
+}
+
+function setLocale(locale, rerender) {
+  currentLocale = supportedLocales.includes(locale) ? locale : 'zh-CN';
+  writeStorage('memeRadarLanguageV1', currentLocale);
+  applyStaticTranslations();
+  window.dispatchEvent(new CustomEvent('radar-locale', { detail: currentLocale }));
+  if (rerender) {
+    if (lastData) render(lastData, true);
+    else {
+      renderChainSwitcher(null);
+      renderTelemetry();
+      byId('notice').textContent = t('loadingStatus');
+    }
+    if (!aveBusy && aveFeedback) {
+      delete byId('ave-config-status').dataset.i18n;
+      byId('ave-config-status').textContent = aveFeedbackText(aveFeedback);
+    }
+  }
+}
+
+const number = function (value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : (fallback === undefined ? 0 : fallback);
+};
+const escapeMap = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const escapeHtml = function (value) {
+  return String(value === undefined || value === null ? '' : value).replace(/[&<>"']/g, function (character) {
+    return escapeMap[character];
+  });
+};
+const hasFiniteValue = function (value) {
+  return value !== undefined && value !== null && value !== '' && Number.isFinite(Number(value));
+};
+const formatCount = function (value) {
+  return hasFiniteValue(value) ? Number(value).toLocaleString(currentLocale) : t('unknown');
+};
+const formatMoney = function (value) {
+  if (!hasFiniteValue(value)) return t('unknown');
+  const amount = number(value);
+  try {
+    return new Intl.NumberFormat(currentLocale, {
+      style: 'currency', currency: 'USD', notation: 'compact', maximumFractionDigits: amount >= 1000000 ? 2 : 1
+    }).format(amount);
+  } catch {
+    return '$' + amount.toFixed(0);
+  }
+};
+const formatPercent = function (value, unknownText) {
+  if (!hasFiniteValue(value)) return unknownText || t('unknown');
+  return new Intl.NumberFormat(currentLocale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Number(value));
+};
+const formatSignedPercent = function (value) {
+  if (!hasFiniteValue(value)) return t('none');
+  const parsed = Number(value);
+  return (parsed > 0 ? '+' : '') + new Intl.NumberFormat(currentLocale, { style: 'percent', minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(parsed);
+};
+const formatClock = function (value) {
+  return value ? new Date(value).toLocaleString(currentLocale, { hour12: false }) : '--';
+};
+const formatDuration = function (milliseconds) {
+  const seconds = Math.max(0, Math.floor(number(milliseconds) / 1000));
+  if (seconds < 60) return t('durationSeconds', { n: seconds.toLocaleString(currentLocale) });
+  if (seconds < 3600) return t('durationMinutes', { m: Math.floor(seconds / 60).toLocaleString(currentLocale), n: (seconds % 60).toLocaleString(currentLocale) });
+  return t('durationHours', { h: Math.floor(seconds / 3600).toLocaleString(currentLocale), m: Math.floor((seconds % 3600) / 60).toLocaleString(currentLocale) });
+};
+const relativeTime = function (value, now) {
+  if (!value) return t('noRecord');
+  const difference = Math.max(0, (now || Date.now()) - Number(value));
+  const formatter = new Intl.RelativeTimeFormat(currentLocale, { numeric: 'always' });
+  if (difference < 60000) return formatter.format(-Math.max(0, Math.round(difference / 1000)), 'second');
+  if (difference < 3600000) return formatter.format(-Math.round(difference / 60000), 'minute');
+  return formatter.format(-Math.round(difference / 360000) / 10, 'hour');
+};
+const safeUrl = function (value) {
+  try {
+    const url = new URL(String(value || ''));
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
+  } catch {
+    return '';
+  }
+};
+const knownAtMost = function (value, maximum) {
+  return hasFiniteValue(value) && Number(value) <= maximum;
+};
+const hasChinese = function (value) { return /[\u3400-\u9fff]/.test(String(value || '')); };
+const safeMessage = function (value, fallback) {
+  const message = String(value || '');
+  if (/HTTP\s*429|RATE_LIMIT|请求频率/i.test(message)) return t('rateLimitedSafe');
+  if (/Command failed/i.test(message)) return t('requestFailedSafe');
+  if ((currentLocale === 'zh-CN' || currentLocale === 'zh-TW') && hasChinese(message)) return message;
+  return fallback || t('sourceChanged');
+};
+
+const statusKeys = {
+  STARTING: 'preparing',
+  RUNNING: 'statusRunning',
+  SCANNING: 'statusScanning',
+  SWITCHING: 'statusSwitching',
+  DEGRADED: 'statusDegraded',
+  RATE_LIMITED: 'statusRateLimited',
+  ERROR: 'statusError',
+  AUTH_REQUIRED: 'statusAuth',
+  AVE_AUTH_REQUIRED: 'statusAuth',
+  BUDGET_PAUSED: 'aveBudgetPaused',
+  HOURLY_BUDGET_PAUSED: 'aveHourlyPaused',
+  TOTAL_BUDGET_PAUSED: 'aveTotalPaused',
+  QUOTA_PAUSED: 'aveQuotaPaused',
+  STATE_ERROR: 'statusStateError'
+};
+
+const defaultPolicy = {
+  scanIntervalMs: 300000,
+  minimumAgeMinutes: 5,
+  priorityMarketCap: [20000, 80000],
+  minLpLockedRate: 0.80,
+  strictLiquidity: 8000,
+  maxBuyTax: 0.05,
+  maxSellTax: 0.05,
+  maxRugRatio: 0.20,
+  maxTop10Rate: 0.30,
+  maxInsiderRate: 0.15,
+  maxBundlerRate: 0.15,
+  maxSniperHoldRate: 0.08,
+  maxBotHoldRate: 0.20,
+  maxLinkedHoldRate: 0.10,
+  minOrdinaryWallets: 8
+};
+const chainCatalog = [
+  { id: 'sol', label: 'Solana' },
+  { id: 'bsc', labelKey: 'chainBsc' },
+  { id: 'base', label: 'Base' },
+  { id: 'eth', labelKey: 'chainEth' },
+  { id: 'robinhood', labelKey: 'chainRobinhood' }
+];
+
+function chainLabel(chain) {
+  return chain && chain.labelKey ? t(chain.labelKey) : String(chain && chain.label || '');
+}
+
+let lastData = null;
+let serviceOnline = false;
+let rowsCache = [];
+let toastTimer = null;
+let chainSwitching = false;
+let manualScanBusy = false;
+let manualScanRetry = null;
+let rowsFingerprint = '';
+
+function readStorage(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value === null ? fallback : JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+function writeStorage(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+}
+let manualMarks = readStorage('robinhoodRadarManualMarksV1', {});
+// Every page opening starts on BSC, independent of the previous tab selection.
+let viewChain = 'bsc';
+let liveEnabled = readStorage('memeRadarLiveEnabledV1', true) !== false;
+let liveData = null;
+let liveBusy = false;
+// A failed candidate request is not evidence that the local service is down.
+let liveRefreshErrorChain = '';
+let liveFingerprint = '';
+const liveQueued = new Map();
+let noteTarget = null;
+let alertsEnabled = readStorage('memeRadarAlertsEnabledV1', false);
+let alertsSince = readStorage('memeRadarAlertsSinceV1', Date.now());
+let offlineSince = 0;
+
+function annotationFor(chain, address) {
+  const annotations = lastData && lastData.annotations || {};
+  return annotations[chain + ':' + addressIdentity(address)] || { chain: chain, address: address, favorite: false, note: '' };
+}
+
+async function postLocal(url, body) {
+  const response = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  if (response.status === 402) { serviceUnavailableResponse(response); throw new Error('LOCAL_SERVICE_UNAVAILABLE'); }
+  const result = await response.json();
+  if (!response.ok) throw new Error(t('settingsFailed'));
+  return result;
+}
+
+async function saveAnnotation(chain, address, favorite, note) {
+  await postLocal('/api/annotation', { chain: chain, address: address, favorite: favorite, note: note });
+  await refresh();
+  showToast(t('settingsSaved'));
+}
+
+function openNote(chain, address) {
+  noteTarget = { chain: chain, address: address };
+  byId('noteAddress').textContent = chain.toUpperCase() + ' · ' + address;
+  byId('noteInput').value = annotationFor(chain, address).note;
+  byId('noteDialog').showModal();
+}
+
+function desktopAlert(key, title, detail, at) {
+  if (!alertsEnabled || at < alertsSince || !window.Notification || Notification.permission !== 'granted') return;
+  const delivered = readStorage('memeRadarDeliveredAlertsV1', {});
+  if (delivered[key]) return;
+  delivered[key] = Date.now();
+  const bounded = Object.fromEntries(Object.entries(delivered).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 500));
+  writeStorage('memeRadarDeliveredAlertsV1', bounded);
+  try { new Notification(title, { body: detail, tag: key, silent: true }); } catch {}
+}
+
+function renderManagement(data) {
+  byId('schedulerDetail').textContent = t('scanSelectionHelp');
+  byId('notificationButton').textContent = t(alertsEnabled ? 'muteAlerts' : 'enableAlerts');
+  byId('savedNotes').innerHTML = Object.values(data.annotations || {}).map(function (row) {
+    return '<div class="saved-row"><strong>' + escapeHtml(row.chain.toUpperCase()) + ' · ' + escapeHtml(row.address) + '</strong><div>' + escapeHtml(row.note || '')
+      + '</div><div class="manage-actions"><button class="mini-button" data-saved-action="favorite" data-chain="' + escapeHtml(row.chain) + '" data-address="' + encodeURIComponent(row.address) + '">'
+      + escapeHtml(t(row.favorite ? 'unfavorite' : 'favorite')) + '</button><button class="mini-button" data-saved-action="note" data-chain="' + escapeHtml(row.chain) + '" data-address="' + encodeURIComponent(row.address) + '">' + escapeHtml(t('editNote')) + '</button></div></div>';
+  }).join('') || '<span class="muted">' + escapeHtml(t('none')) + '</span>';
+  const alerts = (data.events || []).filter(function (event) {
+    return ['CANDIDATE_NEW','RISK_WORSENED'].includes(event.type) && Date.now() - event.at < 30 * 60000
+      && !(event.type === 'CANDIDATE_NEW' && data.recommendationGate?.available === false);
+  });
+  byId('importantAlerts').innerHTML = alerts.slice(0, 3).map(function (event) {
+    return '<div class="event"><time>' + escapeHtml(formatClock(event.at)) + '</time><span>' + escapeHtml(event.chain.toUpperCase() + ' · ' + eventText(event.message)) + '</span></div>';
+  }).join('');
+  alerts.forEach(function (event) {
+    desktopAlert(event.chain + ':' + event.type + ':' + event.at, t(event.type === 'CANDIDATE_NEW' ? 'newCandidateAlert' : 'riskAlert'), event.message, event.at);
+  });
+  const lastSuccess = scheduler.lastSuccessAt || data.lastSuccessAt;
+  if (lastSuccess && Date.now() - lastSuccess > 10 * 60000 && data.aveConnection && data.aveConnection.configured) {
+    desktopAlert('scanner-stale:' + lastSuccess, t('failureAlert'), t('appTitle'), Date.now());
+  }
+}
+
+function mergedPolicy(data) {
+  const policy = data && data.policy ? data.policy : {};
+  return Object.assign({}, defaultPolicy, policy, {
+    scanIntervalMs: number(policy.scanIntervalMs, defaultPolicy.scanIntervalMs)
+  });
+}
+
+function candidateAuditAge(row, now) {
+  return row && row.auditedAt ? Math.max(0, (now || Date.now()) - Number(row.auditedAt)) : Number.POSITIVE_INFINITY;
+}
+
+function candidateFreshness(row, now) {
+  const age = candidateAuditAge(row, now);
+  if (!Number.isFinite(age)) return { className: 'expired', label: t('noAuditTime'), tone: 'bad' };
+  if (age <= 5 * 60000) return { className: '', label: t('auditedAgo', { time: relativeTime(row.auditedAt, now) }), tone: 'good' };
+  if (age <= 10 * 60000) return { className: 'stale', label: t('auditRefresh', { time: relativeTime(row.auditedAt, now) }), tone: 'warn' };
+  return { className: 'expired', label: t('auditStale', { time: relativeTime(row.auditedAt, now) }), tone: 'bad' };
+}
+
+function checkLine(ok, label, waiting) {
+  const tone = ok ? 'good' : waiting ? 'warn' : 'bad';
+  const symbol = ok ? '✓ ' : waiting ? '↻ ' : '× ';
+  return '<span class="' + tone + '">' + symbol + escapeHtml(label) + '</span>';
+}
+
+function failureReasons(row, policy) {
+  const deep = row.deep || {};
+  const security = deep.security || {};
+  const wallets = deep.wallets || {};
+  const observation = deep.observation || {};
+  const sellability = deep.sellability || {};
+  const earlyExit = row.auditHealth && row.auditHealth.earlyExit;
+  const failed = (Array.isArray(deep.failed) ? deep.failed : []).filter(function (code) {
+    return !earlyExit || !['wallets', 'observation'].includes(code);
+  });
+  const reasons = [];
+  const add = function (text) { if (text && !reasons.includes(text)) reasons.push(text); };
+  if (earlyExit) add(t('skippedAfterReject'));
+  const rowChain = String(row.chain || activeChain(lastData)).toLowerCase();
+  if (currentLocale !== 'zh-CN') {
+    const localizedChecks = {
+      openSource: 'openSource', ownerRenounced: rowChain === 'sol' ? 'permissionSol' : 'permissionEvm',
+      lpLocked: 'lpLocked', notHoneypot: 'thHoneypot', tax: 'taxLabel', rug: 'rugLabel',
+      concentration: 'top10Label', dev: 'thContract', insider: 'thRisk', bundler: 'thRisk',
+      sniper: 'thRisk', wash: 'thRisk', liquidity: 'liquidity', wallets: 'thOrdinary', observation: 'thPrice'
+    };
+    if (row.auditError) add(t('auditRequestFailed'));
+    if (backendDisposition(row) === 'waiting') add(t('incompleteEvidence'));
+    const secondary = row.secondary || {};
+    if (Array.isArray(secondary.conflicts) && secondary.conflicts.length) add(t('sourceConflict'));
+    failed.forEach(function (code) {
+      const labelKey = localizedChecks[code];
+      add(t('checkFailed', { check: labelKey ? t(labelKey, { value: t('unknown'), buy: t('unknown'), sell: t('unknown') }) : String(code) }));
+    });
+    if (!reasons.length) add(backendDisposition(row) === 'waiting' ? t('noReasonWaiting') : deep.chainPass ? t('chainPassNextX') : t('noFailureDetail'));
+    return reasons;
+  }
+  if (row.auditError) add('深度审计请求暂时失败，系统已安排自动复查');
+  const unknownCount = Array.isArray(deep.blockingUnknownFields) ? deep.blockingUnknownFields.length
+    : Array.isArray(deep.unknownFields) ? deep.unknownFields.length : 0;
+  if (backendDisposition(row) === 'waiting' && unknownCount > 0) add('有' + unknownCount + '项必要证据暂未返回，未知值不会按安全处理');
+  const secondary = row.secondary || {};
+  const secondarySources = secondary.sources || {};
+  const secondaryCovered = Object.values(secondarySources).some(function (source) { return source && source.status !== 'UNSUPPORTED'; });
+  if (row.decisionReason) add(safeMessage(row.decisionReason, '第二数据源状态已更新'));
+  if (secondary.security && Array.isArray(secondary.security.fatal)) {
+    secondary.security.fatal.forEach(function (risk) { add('GoPlus一票否决：' + safeMessage(risk.reason, risk.field || '发现致命合约风险')); });
+  }
+  if (Array.isArray(secondary.conflicts)) secondary.conflicts.forEach(function (conflict) {
+    if (conflict.type === 'MARKET_MISMATCH') add('多源数据冲突：AVE与DexScreener的' + safeMessage(conflict.field, '市场数据') + '差异过大，等待重查');
+    else if (conflict.type === 'SECURITY_MISMATCH') add('多源数据冲突：AVE与GoPlus的' + safeMessage(conflict.field, '安全字段') + '结论冲突，等待重查');
+    else if (conflict.type === 'WEBSITE_MISMATCH') add('不同数据源给出的官网域名不同，请人工辨别');
+  });
+  if (secondaryCovered && secondary.status === 'DEGRADED') add('GoPlus或DexScreener证据不完整，未知值不会按安全处理');
+
+  failed.forEach(function (code) {
+    if (code === 'openSource') add('合约源码未验证，要求必须开源');
+    else if (code === 'ownerRenounced') add(rowChain === 'sol' ? 'Solana铸币或冻结权限未确认撤销' : '所有权未确认放弃');
+    else if (code === 'lpLocked') add('LP锁仓为' + formatPercent(security.lockRate) + '，要求至少' + formatPercent(policy.minLpLockedRate));
+    else if (code === 'notHoneypot') add('未取得可靠卖出证据；不同卖家' + formatCount(sellability.distinctSellers) + '个，要求至少5个');
+    else if (code === 'tax') add('买税/卖税为' + formatPercent(security.buyTax) + '/' + formatPercent(security.sellTax) + '，要求均不超过5.0%');
+    else if (code === 'rug') add('跑路风险为' + formatPercent(security.rugRatio) + '，要求不超过' + formatPercent(policy.maxRugRatio));
+    else if (code === 'concentration') add('前10大地址持仓为' + formatPercent(security.top10) + '，要求不超过' + formatPercent(policy.maxTop10Rate));
+    else if (code === 'dev') add('开发者权限或持仓未通过，当前公开摘要没有更详细数值');
+    else if (code === 'insider') add('内幕钱包持仓为' + formatPercent(security.insider) + '，要求不超过' + formatPercent(policy.maxInsiderRate));
+    else if (code === 'bundler') add('捆绑交易持仓为' + formatPercent(security.bundler) + '，要求不超过' + formatPercent(policy.maxBundlerRate));
+    else if (code === 'sniper') add('狙击钱包持仓为' + formatPercent(security.sniperHold) + '，要求不超过' + formatPercent(policy.maxSniperHoldRate));
+    else if (code === 'wash') add('刷量字段未明确通过');
+    else if (code === 'liquidity') add('流动性为' + formatMoney(security.liquidity) + '，要求至少' + formatMoney(policy.strictLiquidity));
+    else if (code === 'wallets') {
+      const ordinaryKnown = hasFiniteValue(wallets.ordinaryCount);
+      const botKnown = hasFiniteValue(wallets.botHoldRate);
+      const linkedKnown = hasFiniteValue(wallets.linkedHoldRate);
+      if (!ordinaryKnown) add('普通钱包代理数量未知，要求至少' + policy.minOrdinaryWallets + '个');
+      else if (Number(wallets.ordinaryCount) < policy.minOrdinaryWallets) add('普通钱包代理' + formatCount(wallets.ordinaryCount) + '个，要求至少' + policy.minOrdinaryWallets + '个');
+      if (!botKnown) add('机器人持仓比例未知，不按安全处理');
+      else if (Number(wallets.botHoldRate) > policy.maxBotHoldRate) add('机器人持仓' + formatPercent(wallets.botHoldRate) + '，要求不超过' + formatPercent(policy.maxBotHoldRate));
+      if (!linkedKnown) add('同源资金持仓比例未知，不按安全处理');
+      else if (Number(wallets.linkedHoldRate) > policy.maxLinkedHoldRate) add('同源资金持仓' + formatPercent(wallets.linkedHoldRate) + '，要求不超过' + formatPercent(policy.maxLinkedHoldRate));
+      if (ordinaryKnown && botKnown && linkedKnown && Number(wallets.ordinaryCount) >= policy.minOrdinaryWallets && Number(wallets.botHoldRate) <= policy.maxBotHoldRate && Number(wallets.linkedHoldRate) <= policy.maxLinkedHoldRate) add('普通钱包综合检查未通过');
+    } else if (code === 'chartRisk') {
+      (deep.chartRisk && deep.chartRisk.reasons || ['形态数据待复核']).forEach(add);
+    } else if (code === 'observation') {
+      add(safeMessage(observation.reason, '5分钟盘面观察未通过') + '；5分钟涨跌' + formatPercent(observation.return5m) + '，最大回撤' + formatPercent(observation.maxDrawdown) + '，单根量能占比' + formatPercent(observation.volumeConcentration));
+    } else add('存在尚未中文化的审计项，请在AVE详情中复核');
+  });
+
+  if (!reasons.length) add(backendDisposition(row) === 'waiting'
+    ? '深度审计数据暂时不完整，正在等待下一轮复查'
+    : deep.chainPass ? '链上硬门全部通过，下一步请人工检查X社区' : '没有可解释的失败明细，请在AVE详情中复核');
+  return reasons;
+}
+
+function addressIdentity(address) {
+  const value = String(address || '').trim();
+  return /^0x[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : value;
+}
+
+function markFor(address) {
+  const normalized = addressIdentity(address);
+  const chainKey = activeChain(lastData) + ':' + normalized;
+  return manualMarks[chainKey] || (activeChain(lastData) === 'robinhood' ? manualMarks[normalized] : null) || null;
+}
+
+function backendDisposition(row) {
+  if (row.status === 'X_REVIEW' || row.status === 'QUALIFIED') return 'chain';
+  if (row.status === 'WAIT_RECHECK') return 'waiting';
+  if (row.status === 'HARD_REJECT' || row.status === 'REJECTED') return 'rejected';
+  if (row.deep && row.deep.chainPass) return 'chain';
+  return 'rejected';
+}
+
+function effectiveStatus(row) {
+  const mark = markFor(row.address);
+  if (mark && mark.decision === 'ignored') return 'ignored';
+  if (mark && mark.decision === 'passed' && mark.reviewRevision && mark.reviewRevision === row.reviewRevision
+    && Date.now() - mark.at < 24 * 60 * 60000 && backendDisposition(row) === 'chain' && candidateAuditAge(row) <= 10 * 60000) return 'passed';
+  return backendDisposition(row);
+}
+
+function statusBadge(row) {
+  const mark = markFor(row.address);
+  const status = effectiveStatus(row);
+  if (status === 'passed') return '<span class="pill pass">' + escapeHtml(t('manualApproved')) + '</span>';
+  if (status === 'ignored') return '<span class="pill ignore">' + escapeHtml(t('ignored')) + '</span>';
+  if (mark && mark.decision === 'passed' && status !== 'passed') return '<span class="pill expired">' + escapeHtml(t('manualExpired')) + '</span>';
+  if (status === 'chain') return '<span class="pill review">' + escapeHtml(t('statusChain')) + '</span>';
+  if (status === 'waiting') return '<span class="pill review">' + escapeHtml(t('statusWaiting')) + '</span>';
+  return '<span class="pill reject">' + escapeHtml(t('statusRejected')) + '</span>';
+}
+
+function rowMatches(row, query, filter, now) {
+  const searchable = [row.symbol, row.name, row.address].join(' ').toLowerCase();
+  if (query && !searchable.includes(query)) return false;
+  const status = effectiveStatus(row);
+  if (filter === 'chain' && status !== 'chain') return false;
+  if (filter === 'waiting' && status !== 'waiting') return false;
+  if (filter === 'passed' && status !== 'passed') return false;
+  if (filter === 'ignored' && status !== 'ignored') return false;
+  if (filter === 'rejected' && status !== 'rejected') return false;
+  if (filter === 'fresh' && candidateAuditAge(row, now) > 5 * 60000) return false;
+  if (filter === 'favorite' && !annotationFor(row.chain || activeChain(lastData), row.address).favorite) return false;
+  return true;
+}
+
+function sortRows(rows, sortValue) {
+  const now = Date.now();
+  return rows.sort(function (a, b) {
+    const aVoice = voiceSpotlightRank(a, now), bVoice = voiceSpotlightRank(b, now);
+    if (aVoice !== bVoice) return aVoice - bVoice;
+    if (sortValue === 'score_desc') return number(b.discoveryScore) - number(a.discoveryScore);
+    if (sortValue === 'market_desc') return number(b.marketCap) - number(a.marketCap);
+    if (sortValue === 'market_asc') return number(a.marketCap) - number(b.marketCap);
+    if (sortValue === 'liquidity_desc') return number(b.deep && b.deep.security && b.deep.security.liquidity, number(b.liquidity)) - number(a.deep && a.deep.security && a.deep.security.liquidity, number(a.liquidity));
+    return number(b.auditedAt) - number(a.auditedAt);
+  });
+}
+
+// One visible candidate pool, sourced only from the current fast discovery
+// snapshot. Historical audit rows may veto risk, but never refill a token
+// that has fallen out of the current market screen.
+function observationVoiceReady(row, now) {
+  return voiceSpotlightSnapshot?.mode === 'observation' && voiceSpotlightSnapshot?.alertsAvailable === true
+    && row?.source === 'observation' && row.status === 'OBSERVATION_READY' && row.observationEligible === true
+    && row.qualified === false && row.recommendationEligible === false
+    && Number.isFinite(row.alertAt) && row.alertAt > 0 && row.alertAt <= now
+    && now - row.alertAt < 30 * 60000 && Number.isFinite(row.alertUntil) && row.alertUntil > now;
+}
+function unifiedPoolRows(chain) {
+  const now = Date.now();
+  const data = liveData && liveData.chain === chain ? liveData : null;
+  const rejected = new Set(rowsCache.filter(function (row) {
+    return row.chain === chain && backendDisposition(row) === 'rejected';
+  }).map(voiceSpotlightKey));
+  const rows = new Map((data && data.rows || []).filter(function (row) {
+    const firstSeenAt = number(row.firstSeenAt || row.newAt || row.sourceUpdatedAt);
+    const retained = row.retainedSnapshot === true && row.displayEligible === true && row.evidenceStale === true
+      && Number.isFinite(row.displayUntil) && row.displayUntil > now;
+    const current = row.discoveryState === 'READY' && row.auditEligible === true && row.stale !== true
+      && row.retainedSnapshot !== true && firstSeenAt > 0 && firstSeenAt <= now
+      && row.sourceUpdatedAt > 0 && row.sourceUpdatedAt <= now && now - row.sourceUpdatedAt <= 60000
+      && row.expiresAt > now;
+    return !rejected.has(voiceSpotlightKey(row)) && !['HARD_REJECT', 'REJECTED'].includes(row.audit && row.audit.status)
+      && (current || retained);
+  }).map(function (row) {
+    if (row.retainedSnapshot === true) {
+      const retained = { ...row, voiceSource: 'retained', stale: true, auditEligible: false,
+        discoveryState: 'RETAINED', displayEligible: true, evidenceStale: true };
+      return [voiceSpotlightKey(retained), retained];
+    }
+    const expired = row.stale || !(row.sourceUpdatedAt > 0) || row.sourceUpdatedAt > now
+      || now - row.sourceUpdatedAt > 60000 || !(row.expiresAt > now);
+    const item = { ...row, voiceSource: 'live', stale: expired, auditEligible: row.auditEligible && !expired,
+      discoveryState: row.discoveryState === 'READY' && expired ? 'STALE' : row.discoveryState };
+    return [voiceSpotlightKey(item), item];
+  }));
+  // The status snapshot and the speech event arrive together. Add its
+  // sanitized live rows before rendering so a spoken token is present in
+  // the card pool immediately, even if the separate feed refresh is late.
+  const voiceRows = voiceSpotlightSnapshot && voiceSpotlightSnapshot.chains && voiceSpotlightSnapshot.chains[chain];
+  (Array.isArray(voiceRows) ? voiceRows : []).filter(function (row) {
+    if (rejected.has(voiceSpotlightKey(row))) return false;
+    if (observationVoiceReady(row, now)) return true;
+    if (lastData?.recommendationGate?.available === false || data?.recommendationGate?.available === false) return false;
+    const evidenceAt = row.sourceUpdatedAt || row.auditedAt;
+    return row.source === 'live' && row.status === 'LIVE_READY' && row.qualified === true
+      && row.auditedAt > 0 && row.auditedAt <= now && now - row.auditedAt <= 10 * 60000
+      && evidenceAt > 0 && evidenceAt <= now && now - evidenceAt <= 60000
+      && row.staleAt > now && !rejected.has(voiceSpotlightKey(row));
+  }).forEach(function (row) {
+    const key = voiceSpotlightKey(row);
+    if (rows.has(key)) return;
+    if (row.source === 'observation') {
+      rows.set(key, { ...row, voiceSource: 'observation' });
+      return;
+    }
+    rows.set(key, { ...row, voiceSource: 'live', auditEligible: true, stale: false, discoveryState: 'READY',
+      sourceUpdatedAt: row.sourceUpdatedAt || row.auditedAt, expiresAt: row.staleAt,
+      firstSeenAt: row.firstSeenAt || row.auditedAt, newAt: row.newAt || row.auditedAt });
+  });
+  return [...rows.values()];
+}
+
+// Voice spotlight: presentation only; never changes qualification or marks.
+let voiceSpotlight = null, voiceSpotlightSelected = '', voiceSpotlightSnapshot = null, voiceSpotlightOnline = false;
+let voiceSpotlightHtml = '', voiceSpotlightSignature = '';
+function voiceSpotlightKey(row) {
+  return row && typeof row.chain === 'string' && typeof row.address === 'string'
+    ? row.chain + ':' + addressIdentity(row.address) : '';
+}
+function voiceSpotlightRow(entry) {
+  return entry && entry.chain === activeChain(lastData) ? unifiedPoolRows(entry.chain).find(function (row) {
+    return voiceSpotlightKey(row) === voiceSpotlightKey(entry);
+  }) : null;
+}
+function voiceSpotlightState(entry, now) {
+  if (!entry || !voiceSpotlight) return 'voiceSpotlightMissing';
+  if (lastData?.recommendationGate?.available === false && entry.source !== 'observation') return 'voiceSpotlightChanged';
+  const key = voiceSpotlightKey(entry), mark = manualMarks[key] || (entry.chain === 'robinhood' ? manualMarks[addressIdentity(entry.address)] : null);
+  if (mark && mark.decision === 'ignored') return 'voiceSpotlightIgnored';
+  const rows = voiceSpotlightSnapshot && voiceSpotlightSnapshot.chains && voiceSpotlightSnapshot.chains[entry.chain];
+  const current = Array.isArray(rows) ? rows.find(function (row) { return voiceSpotlightKey(row) === key; }) : null;
+  const row = voiceSpotlightRow(entry);
+  if (current && ['HARD_REJECT', 'REJECTED'].includes(current.status)) return 'voiceSpotlightRejected';
+  if (!voiceSpotlightOnline) return 'voiceSpotlightOffline';
+  if (!current || entry.chain === activeChain(lastData) && !row) return 'voiceSpotlightMissing';
+  if (entry.source === 'observation') {
+    if (now - voiceSpotlight.startedAt > 600000 || !(current.alertUntil > now)) return 'voiceSpotlightExpired';
+    return observationVoiceReady(current, now) ? 'voiceSpotlightReady' : 'voiceSpotlightChanged';
+  }
+  if (now - voiceSpotlight.startedAt > 600000 || !Number.isFinite(current.auditedAt) || current.auditedAt <= 0 || current.auditedAt > now
+    || now - current.auditedAt > 600000 || !(current.staleAt > now)) return 'voiceSpotlightExpired';
+  const expected = current.source === 'live' ? 'LIVE_READY' : 'X_REVIEW';
+  if (current.qualified !== true || current.status !== expected || row && (row.auditEligible !== true || row.stale === true)) return 'voiceSpotlightChanged';
+  return 'voiceSpotlightReady';
+}
+function voiceSpotlightRank(row, now) {
+  if (!voiceSpotlight) return Infinity;
+  const key = voiceSpotlightKey(row), index = voiceSpotlight.rows.findIndex(function (entry) { return voiceSpotlightKey(entry) === key; });
+  if (index < 0 || voiceSpotlightState(voiceSpotlight.rows[index], now) !== 'voiceSpotlightReady') return Infinity;
+  return key === voiceSpotlightSelected ? 0 : index + 1;
+}
+function renderVoiceSpotlight() {
+  const panel = byId('voiceSpotlight');
+  if (!panel) return;
+  panel.hidden = !voiceSpotlight;
+  if (!voiceSpotlight) { panel.innerHTML = ''; voiceSpotlightHtml = ''; voiceSpotlightSignature = ''; return; }
+  const now = Date.now(), entry = voiceSpotlight.rows.find(function (item) { return voiceSpotlightKey(item) === voiceSpotlightSelected; }) || voiceSpotlight.rows[0];
+  voiceSpotlightSelected = voiceSpotlightKey(entry);
+  const row = voiceSpotlightRow(entry), state = voiceSpotlightState(entry, now), ready = state === 'voiceSpotlightReady';
+  const label = function (item) {
+    const candidate = voiceSpotlightRow(item), chain = chainCatalog.find(function (c) { return c.id === item.chain; });
+    return (candidate && candidate.symbol ? String(candidate.symbol) + ' · ' : '') + (chain ? chainLabel(chain) : item.chain) + ' · ' + item.address.slice(0, 8) + '…' + item.address.slice(-6);
+  };
+  const query = byId('liveSearch').value.trim().toLowerCase();
+  const filtered = ready && row && query && ![row.symbol, row.name, row.address].join(' ').toLowerCase().includes(query);
+  const title = voiceSpotlight.playback === 'playing' ? 'voiceSpotlightPlaying' : voiceSpotlight.playback === 'completed' ? 'voiceSpotlightRecent' : 'voiceSpotlightInterrupted';
+  const html = '<div class="voice-spotlight-heading"><strong id="voiceSpotlightTitle">' + escapeHtml(t(title)) + '</strong><span class="muted">' + escapeHtml(formatClock(voiceSpotlight.startedAt)) + '</span><button type="button" class="mini-button" data-voice-action="dismiss">' + escapeHtml(t('voiceSpotlightDismiss')) + '</button></div>'
+    + '<div class="voice-spotlight-main"><div><b>' + escapeHtml(label(entry)) + '</b><code class="addr mono">' + escapeHtml(entry.address) + '</code><small class="' + (ready ? 'good' : 'warn') + '">' + escapeHtml(t(filtered ? 'voiceSpotlightFiltered' : state)) + '</small></div>'
+    + '<div class="manage-actions"><button type="button" class="mini-button" data-voice-action="locate" ' + (ready && !chainSwitching ? '' : 'disabled') + '>' + escapeHtml(t('voiceSpotlightLocate')) + '</button><button type="button" class="mini-button" data-voice-action="copy">' + escapeHtml(t('copyContract')) + '</button></div></div>'
+    + (voiceSpotlight.rows.length > 1 ? '<label class="voice-spotlight-queue">' + escapeHtml(t('voiceSpotlightCount', { n: voiceSpotlight.rows.length })) + '<select id="voiceSpotlightQueue" class="field" aria-label="' + escapeHtml(t('voiceSpotlightQueue')) + '">' + voiceSpotlight.rows.map(function (item) {
+      const key = voiceSpotlightKey(item); return '<option value="' + escapeHtml(key) + '" ' + (key === voiceSpotlightSelected ? 'selected' : '') + '>' + escapeHtml(label(item)) + '</option>';
+    }).join('') + '</select></label>' : '')
+    ;
+  if (html !== voiceSpotlightHtml) { panel.innerHTML = html; voiceSpotlightHtml = html; }
+  voiceSpotlightSignature = JSON.stringify(voiceSpotlight.rows.map(function (item) { return [voiceSpotlightKey(item), voiceSpotlightState(item, now)]; }));
+}
+function refreshVoiceSpotlight() {
+  if (!voiceSpotlight) return;
+  const signature = JSON.stringify(voiceSpotlight.rows.map(function (item) { return [voiceSpotlightKey(item), voiceSpotlightState(item, Date.now())]; }));
+  if (signature !== voiceSpotlightSignature) renderCandidates();
+  else renderVoiceSpotlight();
+}
+function startVoiceSpotlight(detail) {
+  if (globalThis.window?.radarServiceOffline) return;
+  const now = Date.now();
+  if (!detail || !Number.isSafeInteger(detail.id) || detail.id < 1 || !Number.isFinite(detail.startedAt) || detail.startedAt <= 0
+    || detail.startedAt > now || now - detail.startedAt > 60000 || !Array.isArray(detail.rows)) return;
+  const unique = new Map();
+  detail.rows.slice(0, 600).forEach(function (row) {
+    if (!row || !chainCatalog.some(function (chain) { return chain.id === row.chain; }) || typeof row.address !== 'string'
+      || !(row.chain === 'sol' ? /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(row.address) : /^0x[0-9a-f]{40}$/i.test(row.address))) return;
+    const item = { source: row.source === 'observation' ? 'observation' : row.source === 'live' ? 'live' : 'audit', chain: row.chain, address: addressIdentity(row.address) };
+    unique.set(voiceSpotlightKey(item), item);
+  });
+  if (!unique.size) return;
+  voiceSpotlight = { id: detail.id, startedAt: detail.startedAt, playback: 'playing', rows: [...unique.values()] };
+  voiceSpotlightSelected = voiceSpotlightKey(voiceSpotlight.rows[0]);
+  renderCandidates();
+  const target = byId('live-card-' + encodeURIComponent(voiceSpotlightSelected)) || byId('voiceSpotlight');
+  target?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+  target?.focus?.({ preventScroll: true });
+}
+async function locateVoiceSpotlight() {
+  const alertId = voiceSpotlight && voiceSpotlight.id, selected = voiceSpotlightSelected;
+  const entry = voiceSpotlight && voiceSpotlight.rows.find(function (item) { return voiceSpotlightKey(item) === selected; });
+  if (!entry || voiceSpotlightState(entry, Date.now()) !== 'voiceSpotlightReady') return;
+  if (entry.chain !== activeChain(lastData)) await switchActiveChain(entry.chain);
+  // The chain request may fail, or a risk may arrive while it is pending.
+  if (!voiceSpotlight || voiceSpotlight.id !== alertId || voiceSpotlightSelected !== selected || entry.chain !== activeChain(lastData)
+    || voiceSpotlightState(entry, Date.now()) !== 'voiceSpotlightReady') return;
+  byId('liveSearch').value = ''; byId('liveSort').value = 'new'; renderCandidates();
+  const target = byId('live-card-' + encodeURIComponent(voiceSpotlightKey(entry))) || byId('voiceSpotlight');
+  target?.scrollIntoView?.({ block: 'start', behavior: 'auto' }); target?.focus?.({ preventScroll: true });
+}
+function attachVoiceSpotlight() {
+  window.addEventListener('radar-voice-start', function (event) { startVoiceSpotlight(event.detail); });
+  window.addEventListener('radar-voice-finish', function (event) {
+    if (!voiceSpotlight || event.detail?.id !== voiceSpotlight.id) return;
+    voiceSpotlight.playback = event.detail.completed === true ? 'completed' : 'interrupted'; renderCandidates();
+  });
+  window.addEventListener('radar-snapshot', function (event) {
+    if (globalThis.window?.radarServiceOffline) return;
+    if (!event.detail?.chains) return;
+    voiceSpotlightSnapshot = event.detail; voiceSpotlightOnline = true; refreshVoiceSpotlight();
+  });
+  window.addEventListener('radar-offline', function () { voiceSpotlightOnline = false; refreshVoiceSpotlight(); });
+  window.addEventListener('storage', function (event) {
+    if (event.key === 'robinhoodRadarManualMarksV1') { manualMarks = readStorage(event.key, {}); if (voiceSpotlight) renderCandidates(); }
+  });
+  byId('voiceSpotlight').addEventListener('change', function (event) {
+    if (event.target.id !== 'voiceSpotlightQueue' || !voiceSpotlight) return;
+    if (voiceSpotlight.rows.some(function (item) { return voiceSpotlightKey(item) === event.target.value; })) { voiceSpotlightSelected = event.target.value; renderCandidates(); }
+  });
+  byId('voiceSpotlight').addEventListener('click', function (event) {
+    const button = event.target.closest('[data-voice-action]'); if (!button || button.disabled || !voiceSpotlight) return;
+    if (button.dataset.voiceAction === 'dismiss') { voiceSpotlight = null; renderCandidates(); }
+    else if (button.dataset.voiceAction === 'locate') void locateVoiceSpotlight();
+    else if (button.dataset.voiceAction === 'copy') {
+      const entry = voiceSpotlight.rows.find(function (item) { return voiceSpotlightKey(item) === voiceSpotlightSelected; }); if (entry) void copyText(entry.address);
+    }
+  });
+  window.addEventListener('pagehide', function () { voiceSpotlightOnline = false; voiceSpotlight = null; renderCandidates(); });
+}
+// Voice spotlight: end.
+
+const reservedXPaths = new Set([
+  'home', 'explore', 'search', 'intent', 'share', 'i', 'messages',
+  'notifications', 'settings', 'compose', 'login', 'signup', 'hashtag'
+]);
+
+function normalizeXHandle(value) {
+  let input = String(value || '').trim();
+  if (!input) return '';
+  try {
+    const isXDomain = /^(?:www\.)?(?:twitter|x)\.com(?:\/|$)/i.test(input);
+    const isAbsoluteUrl = /^https?:\/\//i.test(input);
+    if (isXDomain || isAbsoluteUrl) {
+      const url = new URL(isAbsoluteUrl ? input : 'https://' + input);
+      const host = url.hostname.toLowerCase().replace(/^www\./, '');
+      if (host !== 'x.com' && host !== 'twitter.com') return '';
+      input = url.pathname.split('/').filter(Boolean)[0] || '';
+    } else {
+      input = input.replace(/^@/, '').split(/[/?#]/)[0];
+    }
+  } catch {
+    return '';
+  }
+  input = input.replace(/^@/, '').trim();
+  return /^[A-Za-z0-9_]{1,15}$/.test(input) && !reservedXPaths.has(input.toLowerCase()) ? input : '';
+}
+
+function officialXHandle(row) {
+  const values = [row.info && row.info.twitter, row.social && row.social.twitter, row.twitter];
+  for (const value of values) {
+    const handle = normalizeXHandle(value);
+    if (handle) return handle;
+  }
+  return '';
+}
+
+// General invite entry; token actions use the official Pro token route below.
+// Public routing only: never append credentials or submit orders.
+const AVE_INVITE_URL = 'https://share.ave.ai?lang=zh-cn&code=0001';
+const AVE_REFERRAL_CODE = '0001';
+
+// Slugs confirmed in AVE's public chain configuration. Unknown chains must not
+// silently fall back to BSC. This is a link map, not an API trading-support claim.
+const AVE_EVM_CHAINS = new Set(['bsc', 'eth', 'base', 'robinhood']);
+function aveTokenUrl(chain, address) {
+  if (typeof chain !== 'string' || typeof address !== 'string') return null;
+  const slug = ({ sol: 'solana', ethereum: 'eth' })[chain.trim().toLowerCase()] || chain.trim().toLowerCase();
+  const ca = address.trim();
+  if (slug === 'solana') {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ca)) return null;
+  } else if (!AVE_EVM_CHAINS.has(slug) || !/^0x[0-9a-fA-F]{40}$/.test(ca)) return null;
+  return 'https://pro.ave.ai/token/' + encodeURIComponent(ca) + '-' + slug + '?ref=' + AVE_REFERRAL_CODE;
+}
+
+function actionLinks(row) {
+  const address = String(row.address || '');
+  const encodedData = encodeURIComponent(address);
+  const symbol = String(row.symbol || '');
+  const twitter = officialXHandle(row);
+  const officialX = twitter ? 'https://x.com/' + encodeURIComponent(twitter) : '';
+  const searchX = 'https://x.com/search?q=' + encodeURIComponent(address + ' OR $' + symbol) + '&src=typed_query&f=live';
+  const website = safeUrl(row.info && row.info.website);
+  const tokenUrl = aveTokenUrl(row.chain, address);
+  let result = '<div class="links">';
+  result += '<button class="mini-button" type="button" data-action="copy" data-address="' + encodedData + '">' + escapeHtml(t('copyContract')) + '</button>';
+  result += '<a href="' + escapeHtml(tokenUrl || AVE_INVITE_URL) + '" target="_blank" rel="noopener noreferrer" title="' + escapeHtml(t(tokenUrl ? 'aveTokenHint' : 'aveEntryHint')) + '">' + escapeHtml(t(tokenUrl ? 'aveTrade' : 'aveEntry')) + '</a>';
+  if (officialX) result += '<a href="' + escapeHtml(officialX) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t('officialX')) + '</a>';
+  result += '<a href="' + escapeHtml(searchX) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t('liveXSearch')) + '</a>';
+  if (website) result += '<a href="' + escapeHtml(website) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t('visitWebsite')) + '</a>';
+  else result += '<span class="missing-link">' + escapeHtml(t('noWebsite')) + '</span>';
+  result += '</div>';
+  return result;
+}
+
+function radarLinks(row) {
+  const url = aveTokenUrl(row.chain, row.address);
+  const chartMetric = function (name, value) { return Number.isFinite(value) ? ' data-' + name + '="' + String(value) + '"' : ''; };
+  return '<div class="links"><a class="mini-button primary" href="' + escapeHtml(url || AVE_INVITE_URL) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(t(url ? 'aveTrade' : 'aveEntry')) + '</a>'
+    + '<button class="mini-button" type="button" data-token-chart data-chain="' + escapeHtml(row.chain) + '" data-ca="' + escapeHtml(row.address) + '" data-symbol="' + escapeHtml(row.symbol) + '"'
+    + chartMetric('market-cap', row.marketCap) + chartMetric('liquidity', row.liquidity) + chartMetric('volume-5m', row.volume5m) + chartMetric('holders', row.holders)
+    + '>' + escapeHtml(t('chartOpen')) + '</button>'
+    + '<button class="mini-button" type="button" data-action="copy" data-address="' + encodeURIComponent(row.address) + '">' + escapeHtml(t('copyContract')) + '</button></div>';
+}
+
+function candidateRow(row, policy, now) {
+  const freshness = candidateFreshness(row, now);
+  const disposition = backendDisposition(row);
+  const reasons = failureReasons(row, policy).map(function (reason) {
+    return '<div class="reason">' + escapeHtml(reason) + '</div>';
+  }).join('');
+  const spotlight = Number.isFinite(voiceSpotlightRank(row, now));
+  return '<tr id="voice-candidate-' + encodeURIComponent(voiceSpotlightKey(row)) + '" tabindex="-1" class="' + (spotlight ? 'voice-spotlight-row' : '') + '">'
+    + '<td><strong>' + escapeHtml(row.symbol) + '</strong>' + (spotlight ? '<span class="pill pass">' + escapeHtml(t('voiceSpotlightRow')) + '</span>' : '')
+    + '<div class="addr mono">' + escapeHtml(row.address) + '</div>' + radarLinks(row) + '</td>'
+    + '<td class="mono">' + escapeHtml(formatMoney(row.marketCap)) + '<br><small class="muted">LP ' + escapeHtml(formatMoney(row.liquidity)) + '</small></td>'
+    + '<td><span class="' + freshness.tone + '">' + escapeHtml(freshness.label) + '</span></td>'
+    + '<td><span class="pill ' + (disposition === 'chain' ? 'pass' : disposition === 'rejected' ? 'reject' : 'review') + '">'
+    + escapeHtml(t(disposition === 'chain' ? 'autoScreenPassed' : disposition === 'rejected' ? 'statusRejected' : 'autoScreenWaiting')) + '</span>'
+    + (reasons ? '<details class="screen-reasons"><summary>' + escapeHtml(t('screenDetails')) + '</summary>' + reasons + '</details>' : '') + '</td></tr>';
+}
+
+function renderCandidates() {
+  if (globalThis.window?.radarServiceOffline) { byId('candidates').textContent = t('localOffline'); renderLive(); renderVoiceSpotlight(); return; }
+  renderVoiceSpotlight();
+  renderLive();
+  const now = Date.now();
+  const query = byId('searchInput').value.trim().toLowerCase();
+  const filter = byId('filterSelect').value;
+  const sortValue = byId('sortSelect').value;
+  const policy = mergedPolicy(lastData || {});
+  const rows = sortRows(rowsCache.filter(function (row) {
+    return rowMatches(row, query, filter, now);
+  }), sortValue);
+  const queue = lastData && lastData.auditQueueStats ? lastData.auditQueueStats : {};
+  const queueTotal = queue.queued !== undefined ? number(queue.queued) : number(queue.total);
+  const queueText = queue.queued !== undefined || queue.total !== undefined || queue.due !== undefined
+    ? t('summaryQueue', { total: formatCount(queueTotal), due: formatCount(number(queue.due)) })
+    : '';
+  byId('resultSummary').textContent = t('resultSummary', { shown: formatCount(rows.length), total: formatCount(rowsCache.length), queue: queueText });
+
+  if (!rows.length) {
+    byId('candidates').innerHTML = '<div class="empty">' + escapeHtml(t('noFilteredRows')) + '</div>';
+    return;
+  }
+
+  const body = rows.map(function (row) { return candidateRow(row, policy, now); }).join('');
+  byId('candidates').innerHTML =
+    '<div class="table"><table class="compact-audits"><thead><tr>' +
+    '<th>' + escapeHtml(t('thToken')) + '</th><th>' + escapeHtml(t('thMarket')) + '</th><th>' + escapeHtml(t('thAge')) + '</th><th>' + escapeHtml(t('screenDetails')) + '</th>' +
+    '</tr></thead><tbody>' + body + '</tbody></table></div>';
+}
+
+function activeChain(data) {
+  return String((data && (data.activeChain || (data.policy && data.policy.chain))) || 'robinhood').toLowerCase();
+}
+
+function ensureVisibleChain(data) {
+  if (!viewChain) return false;
+  // Another tab can change the one global scan target. Follow it on reads;
+  // never post on each refresh or make tabs fight over the scanner.
+  if (chainSwitching) return false;
+  const enabled = data && data.scheduler && Array.isArray(data.scheduler.enabledChains)
+    ? data.scheduler.enabledChains.map(function (value) { return String(value).toLowerCase(); }) : [];
+  if (!enabled.length || enabled.includes(viewChain)) return false;
+  const scanning = String((data.scheduler && data.scheduler.scanningChain) || '').toLowerCase();
+  const replacement = enabled.includes(scanning) ? scanning : enabled[0];
+  if (!replacement || replacement === viewChain) return false;
+  viewChain = replacement;
+  writeStorage('memeRadarViewChainV1', replacement);
+  return true;
+}
+
+function renderChainSwitcher(data) {
+  const hasStatus = Boolean(data);
+  const current = activeChain(data);
+  const pending = String((data && data.pendingChain) || '').toLowerCase();
+  const declared = Array.isArray(data && data.supportedChains) ? data.supportedChains.map(function (value) {
+    return String(value).toLowerCase();
+  }) : [];
+  const available = new Set(hasStatus ? (declared.length ? declared : [current]) : []);
+  byId('chainSwitcher').innerHTML = chainCatalog.map(function (chain) {
+    const isActive = chain.id === current;
+    const supported = available.has(chain.id);
+    const hint = !hasStatus ? t('chainOfflineHint') : !supported ? t('unsupportedChain')
+      : t('chainReadyHint');
+    return '<button type="button" class="chain-button ' + (isActive ? 'active ' : '') + ((chainSwitching && isActive) || pending === chain.id ? 'switching' : '')
+      + '" data-chain="' + chain.id + '" title="' + escapeHtml(hint) + '" aria-label="' + escapeHtml(chainLabel(chain) + ' · ' + hint) + '" aria-pressed="' + (isActive ? 'true' : 'false') + '" ' + ((!supported || chainSwitching) ? 'disabled' : '') + '>' + escapeHtml(chainLabel(chain)) + '</button>';
+  }).join('');
+  const activeItem = chainCatalog.find(function (chain) { return chain.id === current; });
+  const pendingItem = chainCatalog.find(function (chain) { return chain.id === pending; });
+  const activeLabel = activeItem ? chainLabel(activeItem) : current;
+  const pendingLabel = pendingItem ? chainLabel(pendingItem) : pending;
+  byId('chainHint').textContent = !hasStatus ? t('chainOfflineHint') : pending
+    ? t('chainPendingHint', { current: activeLabel, pending: pendingLabel })
+    : declared.length ? t('chainReadyHint') : t('chainUnavailableHint', { chain: activeLabel });
+}
+
+async function switchActiveChain(chain) {
+  if (chainSwitching || !lastData) return;
+  const supported = Array.isArray(lastData.supportedChains) ? lastData.supportedChains.map(function (value) { return String(value).toLowerCase(); }) : [];
+  if (!supported.includes(chain)) return showToast(t('unsupportedChain'));
+  const enabled = lastData.scheduler && Array.isArray(lastData.scheduler.enabledChains)
+    ? lastData.scheduler.enabledChains.map(function (value) { return String(value).toLowerCase(); }).filter(function (value, index, rows) { return supported.includes(value) && rows.indexOf(value) === index; }) : [];
+  const currentView = viewChain || activeChain(lastData);
+  if (chain === currentView && enabled.length === 1 && enabled[0] === chain) return;
+  chainSwitching = true;
+  renderChainSwitcher(lastData);
+  showToast(t('switchingToast'));
+  try {
+    await postLocal('/api/active-chain', { chain: chain });
+    viewChain = chain;
+    writeStorage('memeRadarViewChainV1', chain);
+    showToast(t('switchAccepted'));
+    await refresh();
+    await refreshLive();
+  } catch (error) {
+    if (error?.message === 'LOCAL_SERVICE_UNAVAILABLE' || globalThis.window?.radarServiceOffline) return;
+    showToast((currentLocale === 'zh-CN' || currentLocale === 'zh-TW') && hasChinese(error.message) ? error.message : t('switchFailed'));
+  } finally {
+    chainSwitching = false;
+    if (lastData) renderChainSwitcher(lastData);
+  }
+}
+
+function renderScanNow() {
+  const button = byId('scanNow'), chain = viewChain || activeChain(lastData);
+  const scheduler = lastData?.scheduler;
+  const retryAt = Math.max(number(scheduler?.selectedNextAttemptAt), manualScanRetry?.chain === chain ? manualScanRetry.at : 0);
+  const running = scheduler?.reason === 'scanning';
+  button.disabled = manualScanBusy || chainSwitching || !serviceOnline || !lastData;
+  button.textContent = manualScanBusy || running ? t('scanNowRunning') : t('scanNow');
+  button.title = t('scanNowHint') + (retryAt > Date.now()
+    ? ' · ' + t('scanNowWait', { time: formatDuration(retryAt - Date.now()) }) : '');
+}
+
+async function refreshCurrentScan() {
+  if (manualScanBusy || chainSwitching || !serviceOnline || !lastData) return;
+  manualScanBusy = true; renderScanNow();
+  const chain = viewChain || activeChain(lastData);
+  try {
+    const result = await postLocal('/api/scan-now', { chain: chain });
+    manualScanRetry = result.status === 'cooldown' && Number.isFinite(result.retryAt) ? { chain: chain, at: result.retryAt } : null;
+    await refresh();
+    await refreshLive(true);
+    if (chain !== (viewChain || activeChain(lastData))) { showToast(t('scanNowChanged')); return; }
+    const messages = { started: 'scanNowStarted', scanning: 'scanNowRunning', auth_required: 'statusAuth',
+      budget_paused: 'aveTotalPaused', chain_changed: 'scanNowChanged' };
+    showToast(result.status === 'cooldown' && manualScanRetry
+      ? t('scanNowCooldown', { time: formatDuration(Math.max(0, manualScanRetry.at - Date.now())) })
+      : t(messages[result.status] || 'scanNowFailed'));
+  } catch { showToast(t('scanNowFailed')); }
+  finally { manualScanBusy = false; renderScanNow(); }
+}
+
+function providerStatus(data) {
+  // Current connectivity is based only on this AVE runtime.
+  const cooldown = data.aveMarket?.nextAllowedAt || 0;
+  if (data.aveMarket?.pauseCode === 'AVE_RATE_LIMITED' && cooldown > Date.now()) {
+    return { title: t('aveApiRate'), detail: t('aveRetryAt', { time: formatClock(cooldown) }), tone: 'warn' };
+  }
+  if (data.status === 'RATE_LIMITED' && cooldown <= Date.now()) return { title: t('aveRetryReady'), detail: 'AVE', tone: 'warn' };
+  if (data.status === 'DEGRADED') return { title: t('avePartial'), detail: 'AVE', tone: 'warn' };
+  if (data.status === 'ERROR') {
+    const code = String(data.sourceHealth?.discovery?.trending?.code || data.errorCode || '');
+    const categories = (data.aveMarket?.transport?.recent || []).filter(function (row) {
+      return (!row.chain || row.chain === activeChain(data)) && Number(row.at) >= Number(data.lastAttemptAt || 0);
+    });
+    const category = categories.at(-1)?.category;
+    const key = /AUTH|PERMISSION|CONFIG|DISABLED/.test(code) || category === 'auth' ? 'statusAuth'
+      : /RATE_LIMIT/.test(code) || category === 'rate' ? 'aveApiRate'
+      : /QUOTA/.test(code) || category === 'quota' ? 'aveQuotaPaused' : /HOURLY_BUDGET/.test(code) ? 'aveHourlyPaused'
+        : /TOTAL_BUDGET/.test(code) ? 'aveTotalPaused' : /BUDGET/.test(code) ? 'aveBudgetPaused'
+          : /SCHEMA|SIZE/.test(code) || category === 'schema' ? 'aveResponseInvalid' : /UPSTREAM/.test(code) || ['gateway', 'upstream'].includes(category) ? 'aveUpstreamUnavailable'
+            : /TLS/.test(code) || category === 'tls' ? 'aveTlsFailed'
+            : /TIMEOUT/.test(code) || category === 'timeout' ? 'aveNetworkTimeout'
+              : /CONNECT|NETWORK|DNS|PROXY|TLS/.test(code) || ['network', 'dns', 'proxy', 'tls', 'connect'].includes(category) ? 'aveNetworkFailed' : 'aveApiNetwork';
+    const network = ['aveNetworkTimeout', 'aveNetworkFailed'].includes(key);
+    const platform = typeof navigator === 'undefined' ? '' : String(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || '');
+    return { title: t(key), detail: t(key === 'aveTlsFailed' ? 'aveTlsHint' : network ? /win/i.test(platform) ? 'aveNetworkWindowsHint' : 'aveNetworkHint' : key === 'statusAuth' ? 'configReadOnly' : 'waitAutoRetry'), tone: 'warn' };
+  }
+  const key = { AVE_AUTH_REQUIRED: 'statusAuth', AUTH_REQUIRED: 'statusAuth',
+    BUDGET_PAUSED: 'aveBudgetPaused', QUOTA_PAUSED: 'aveQuotaPaused',
+    HOURLY_BUDGET_PAUSED: 'aveHourlyPaused', TOTAL_BUDGET_PAUSED: 'aveTotalPaused',
+    RATE_LIMITED: 'aveApiRate', STATE_ERROR: 'statusStateError' }[data.status];
+  if (key) return { title: t(key), detail: t(key === 'statusAuth' ? 'configReadOnly' : 'aveSource'), tone: 'warn' };
+  if (data.status === 'SCANNING' || data.status === 'SWITCHING') return { title: t('reading'), detail: t('waitingRound'), tone: 'info' };
+  const observed = data.aveMarket?.chains?.[activeChain(data)]?.state === 'observed';
+  return { title: t(observed ? 'providerNormal' : 'waitingState'), detail: t(observed ? 'avePollingHealthy' : 'aveAwaitingFirstScan'), tone: observed ? 'good' : 'warn' };
+}
+
+function freshnessStatus(data, now, policy) {
+  if (!data.generatedAt) return { title: t('noData'), detail: t('notCompletedScan'), tone: 'bad' };
+  const age = now - Number(data.generatedAt);
+  const delayedAt = Math.max(policy.scanIntervalMs * 1.5, 180000);
+  const expiredAt = Math.max(policy.scanIntervalMs * 3, 5 * 60000);
+  if (age <= delayedAt) return { title: t('fresh'), detail: relativeTime(data.generatedAt, now), tone: 'good' };
+  if (age <= expiredAt) return { title: t('delayed'), detail: t('waitNewResult', { time: relativeTime(data.generatedAt, now) }), tone: 'warn' };
+  return { title: t('expired'), detail: t('staleWarning', { time: relativeTime(data.generatedAt, now) }), tone: 'bad' };
+}
+
+function storedLastSuccess(data) {
+  const storageKey = 'memeRadarLastSuccessAtV2:' + activeChain(data);
+  let value = number(data.lastSuccessAt) || number(readStorage(storageKey, 0));
+  const currentSuccess = number(data.lastSuccessAt) || (data.status === 'RUNNING' ? number(data.generatedAt) : 0);
+  if (currentSuccess > value) {
+    value = currentSuccess;
+    writeStorage(storageKey, value);
+  }
+  return value;
+}
+
+function schedulePresentation(data, now) {
+  const scheduler = data.scheduler;
+  if (scheduler?.scope !== 'shared-provider') return null;
+  const reason = scheduler.reason;
+  if (reason === 'scanning') return { title: t('statusScanning'), detail: t('backendConfirmedScanning') };
+  if (reason === 'disabled') return { title: t('scanDisabled'), detail: t('waitingSchedule') };
+  if (reason === 'recovery_chain_deferred') return { title: t('chainDeferred'), detail: t('waitRateRelease') };
+  if (['auth_required', 'manual_reset_required'].includes(reason)) return { title: t('scanNeedsAction'), detail: t('waitingSchedule') };
+  if (reason === 'stopped') return { title: t('waitingSchedule'), detail: t('noLiveProgress') };
+  const next = Number(scheduler.selectedNextAttemptAt);
+  return { title: Number.isFinite(next) && next > now ? t('earliestAttempt', { time: formatDuration(next - now) }) : t('waitingSchedule'),
+    detail: t('attemptEstimate') };
+}
+
+function renderScreening(data) {
+  const screening = data.screening;
+  byId('screeningDetails').hidden = !screening?.countsAvailable;
+  if (!screening?.countsAvailable) return;
+  const reasonKeys = { stale: 'filterStale', missing_market: 'filterMissing', market_cap: 'filterCap', age: 'filterAge',
+    liquidity: 'filterLiquidity', activity: 'filterActivity', known_risk: 'filterRisk', other: 'filterOther' };
+  const reasons = Object.entries(reasonKeys).filter(function ([key]) { return number(screening.reasonCounts?.[key]) > 0; })
+    .map(function ([key, label]) { return t(label) + ' ' + formatCount(screening.reasonCounts[key]); });
+  byId('screeningCounts').textContent = t('screeningCounts', { received: formatCount(screening.received),
+    qualified: formatCount(screening.marketQualified), filtered: formatCount(screening.filtered) })
+    + (reasons.length ? ' · ' + reasons.join(' / ') : '');
+  byId('screeningChecked').textContent = t('screeningClock', { time: formatClock(screening.checkedAt) });
+}
+
+function renderTelemetry() {
+  renderScanNow();
+  const now = Date.now();
+  if (!serviceOnline || !lastData) {
+    byId('serviceState').textContent = t('offline');
+    byId('serviceState').className = 'bad';
+    byId('serviceDetail').textContent = t('cannotReadPort');
+    byId('providerState').textContent = t('unknown');
+    byId('providerState').className = 'warn';
+    byId('providerDetail').textContent = t('localOffline');
+    byId('scanProgress').textContent = t('cannotJudge');
+    byId('nextScan').textContent = t('unavailable');
+    byId('freshnessState').textContent = t('unavailable');
+    byId('freshnessState').className = 'bad';
+    byId('freshnessDetail').textContent = t('restoreService');
+    return;
+  }
+
+  const data = lastData;
+  const policy = mergedPolicy(data);
+  const provider = providerStatus(data);
+  const lastAttempt = number(data.lastAttemptAt) || number(data.generatedAt);
+  const lastSuccess = storedLastSuccess(data);
+  const freshness = freshnessStatus(Object.assign({}, data, { generatedAt: lastSuccess }), now, policy);
+  const scheduledAt = data.scheduler?.scope === 'shared-provider' ? number(data.scheduler.selectedNextAttemptAt)
+    : number(data.nextCycleAt) || (data.retryAt && Number(data.retryAt) > now ? Number(data.retryAt) : lastAttempt + policy.scanIntervalMs);
+  const isExplicitlyScanning = data.scanInProgress === true || data.scanning === true;
+  const mayBeScanning = !isExplicitlyScanning && scheduledAt > 0 && now >= scheduledAt && now - scheduledAt < Math.max(45000, number(data.lastCycleMs) * 2);
+  const schedule = schedulePresentation(data, now);
+
+  byId('serviceState').textContent = t('online');
+  byId('serviceState').className = 'good';
+  byId('serviceDetail').textContent = t('localReadOnly');
+  byId('providerState').textContent = provider.title;
+  byId('providerState').className = provider.tone;
+  byId('providerDetail').textContent = provider.detail;
+  byId('lastAttempt').textContent = formatClock(lastAttempt);
+  byId('attemptAgo').textContent = relativeTime(lastAttempt, now);
+  byId('lastSuccess').textContent = formatClock(lastSuccess);
+  byId('successAgo').textContent = lastSuccess ? relativeTime(lastSuccess, now) + (data.status === 'RUNNING' ? '' : ' · ' + t('browserRecord')) : t('browserNoSuccess');
+  byId('freshnessState').textContent = freshness.title;
+  byId('freshnessState').className = freshness.tone;
+  byId('freshnessDetail').textContent = freshness.detail;
+
+  if (schedule) {
+    byId('nextScan').textContent = schedule.title;
+    byId('scanProgress').textContent = schedule.detail;
+  } else if (scheduledAt > now) {
+    byId('nextScan').textContent = t('afterDuration', { time: formatDuration(scheduledAt - now) });
+    byId('scanProgress').textContent = data.status === 'RATE_LIMITED' ? t('waitRateRelease') : t('waitNextSchedule');
+  } else {
+    byId('nextScan').textContent = isExplicitlyScanning ? t('statusScanning') : mayBeScanning ? t('possiblyScanning') : t('waitingNewResult');
+    byId('scanProgress').textContent = isExplicitlyScanning ? t('backendConfirmedScanning') : t('noLiveProgress');
+  }
+
+  byId('fresh').textContent = lastSuccess ? t('recentSuccess', { time: relativeTime(lastSuccess, now) }) : t('noSuccessfulData');
+  byId('dot').classList.toggle('scanning', isExplicitlyScanning);
+}
+
+function renderNotice(data) {
+  const notice = byId('notice');
+  notice.hidden = ['RUNNING', 'SCANNING', 'DEGRADED'].includes(data.status);
+  if (['AUTH_REQUIRED', 'AVE_AUTH_REQUIRED', 'API_KEY_REQUIRED'].includes(data.status)) {
+    notice.className = 'notice';
+    notice.textContent = t('authNotice') + ' ';
+    const setup = document.createElement('button');
+    setup.type = 'button';
+    setup.className = 'mini-button';
+    setup.textContent = 'AVE API Key';
+    setup.addEventListener('click', () => {
+      byId('advancedPanel').open = true;
+      byId('aveSettings').open = true;
+      byId('ave-api-key').focus();
+    });
+    notice.append(setup);
+  } else if (['BUDGET_PAUSED', 'HOURLY_BUDGET_PAUSED', 'TOTAL_BUDGET_PAUSED', 'QUOTA_PAUSED'].includes(data.status)) {
+    notice.className = 'notice';
+    notice.textContent = t({ BUDGET_PAUSED: 'aveBudgetPaused', HOURLY_BUDGET_PAUSED: 'aveHourlyPaused',
+      TOTAL_BUDGET_PAUSED: 'aveTotalPaused', QUOTA_PAUSED: 'aveQuotaPaused' }[data.status]);
+  } else if (data.status === 'RATE_LIMITED') {
+    notice.className = 'notice';
+    const retryText = data.retryAt ? t('expectedRecovery', { time: formatClock(data.retryAt) }) : '';
+    notice.textContent = t('rateNotice', { retry: retryText });
+  } else if (data.status === 'ERROR' || data.status === 'STATE_ERROR') {
+    notice.className = 'notice bad';
+    notice.textContent = t('scanErrorNotice', { detail: safeMessage(data.error, t('waitAutoRetry')) });
+  } else if (data.status === 'SCANNING') {
+    notice.className = 'notice ok';
+    notice.textContent = t('scanningNotice');
+  } else if (data.status === 'SWITCHING') {
+    notice.className = 'notice';
+    notice.textContent = t('switchingNotice');
+  } else if (data.status === 'DEGRADED') {
+    notice.className = 'notice';
+    notice.textContent = t('degradedNotice');
+  } else if (data.status === 'RUNNING') {
+    const provider = providerStatus(data);
+    const partial = provider.tone !== 'good';
+    notice.className = partial ? 'notice' : 'notice ok';
+    notice.textContent = partial
+      ? t('runningPartialNotice', { detail: provider.detail })
+      : t('runningNotice');
+  } else {
+    notice.className = 'notice';
+    notice.textContent = t('initialNotice');
+  }
+}
+
+function eventText(value) {
+  const text = String(value || '');
+  if (/HTTP\s*429|RATE_LIMIT/i.test(text)) return t('eventRateLimited');
+  if (/Command failed/i.test(text)) return t('eventRequestFailed');
+  if (currentLocale !== 'zh-CN' && currentLocale !== 'zh-TW') return safeMessage(text, t('eventChanged'));
+  return safeMessage(text, t('eventChanged'))
+    .replace(/X待人工复核/g, '待人工看X')
+    .replace(/：REJECTED$/, '：已排除')
+    .replace(/：QUALIFIED$/, '：链上候选')
+    .replace(/：X_REVIEW$/, '：待人工看X')
+    .replace(/：HARD_REJECT$/, '：硬门淘汰')
+    .replace(/：WAIT_RECHECK$/, '：等待复查');
+}
+
+function liveEmptyMessage(data, query, stale, status) {
+  if (status === 'liveChainDisabled') return t(status);
+  if (query) return t('liveFilteredEmpty');
+  if (stale && data?.lastSuccessAt) return t('liveStale');
+  if (data?.receivedCount > 0 || data?.lastSuccessAt) return t('liveNoCandidates');
+  return t(status);
+}
+
+function renderLive() {
+  if (globalThis.window?.radarServiceOffline) {
+    byId('liveRows').textContent = ''; byId('liveState').textContent = t('localOffline');
+    renderNeuralField([], true); return;
+  }
+  const chain = viewChain || activeChain(lastData);
+  const data = liveData && liveData.chain === chain ? liveData : null;
+  const stale = !data || data.stale || !data.lastSuccessAt || Date.now() - data.lastSuccessAt > 60000;
+  const updateFailed = liveRefreshErrorChain === chain;
+  const rotation = lastData?.scheduler?.enabledChains;
+  const chainDisabled = Array.isArray(rotation) && !rotation.includes(chain);
+  const status = !liveEnabled ? 'livePaused' : lastData && !serviceOnline ? 'localOffline' : chainDisabled ? 'liveChainDisabled' : updateFailed ? 'liveRefreshFailed' : data && data.status === 'BUDGET_PAUSED' ? 'aveBudgetPaused'
+    : data && data.status === 'HOURLY_BUDGET_PAUSED' ? 'aveHourlyPaused' : data && data.status === 'TOTAL_BUDGET_PAUSED' ? 'aveTotalPaused'
+    : data && data.status === 'QUOTA_PAUSED' ? 'aveQuotaPaused' : data && data.status === 'RATE_LIMITED' ? 'aveApiRate'
+    : data && ['AUTH_REQUIRED', 'AVE_AUTH_REQUIRED', 'API_KEY_REQUIRED'].includes(data.status) ? 'statusAuth' : data && data.status === 'ERROR' ? 'aveApiNetwork'
+      : !data || data.status === 'LOADING' || data.status === 'WAITING' ? 'livePolling'
+        : data.diagnostics && data.diagnostics.pending > 0 && !data.diagnostics.ready ? 'livePending' : stale ? 'liveStale' : 'liveReady';
+  byId('liveAuto').checked = liveEnabled;
+  const market = lastData && lastData.aveMarket;
+  const liveState = byId('liveState');
+  const marketBlockedUntil = Math.max(number(market?.nextAllowedAt), number(market?.budget?.blockedUntil));
+  const rateLimitShownAbove = liveEnabled && serviceOnline && !updateFailed && (data?.status === 'RATE_LIMITED'
+    || market?.pauseCode === 'AVE_RATE_LIMITED' && marketBlockedUntil > Date.now());
+  liveState.hidden = rateLimitShownAbove;
+  liveState.textContent = rateLimitShownAbove ? '' : t(status);
+  const query = byId('liveSearch').value.trim().toLowerCase(), mode = byId('liveSort').value;
+  const observedRows = unifiedPoolRows(chain);
+  renderNeuralField(observedRows, stale || !serviceOnline || !liveEnabled || updateFailed || status !== 'liveReady');
+  let rows = observedRows.filter(function (row) {
+    return Number.isFinite(voiceSpotlightRank(row, Date.now()))
+      || !query || [row.symbol, row.name, row.address].join(' ').toLowerCase().includes(query);
+  });
+  const now = Date.now();
+  rows = rows.slice().sort(function (a, b) {
+    const aVoice = voiceSpotlightRank(a, now), bVoice = voiceSpotlightRank(b, now);
+    if (aVoice !== bVoice) return aVoice - bVoice;
+    return Number(b.auditEligible) - Number(a.auditEligible)
+      || (mode === 'new' ? number(b.qualifiedAt || b.newAt || b.firstSeenAt) - number(a.qualifiedAt || a.newAt || a.firstSeenAt) : 0)
+      || (mode === 'priority' ? Number(b.priorityBand) - Number(a.priorityBand) : 0)
+      || number(b.volume5m) - number(a.volume5m)
+      || voiceSpotlightKey(a).localeCompare(voiceSpotlightKey(b));
+  });
+  const reminded = rows.filter(function (row) { return Number.isFinite(voiceSpotlightRank(row, Date.now())); });
+  rows = reminded.concat(rows.filter(function (row) { return !Number.isFinite(voiceSpotlightRank(row, Date.now())); })
+    .slice(0, Math.max(0, 15 - reminded.length)));
+  byId('liveMeta').textContent = t('liveBrief', { n: rows.length, time: data && data.lastSuccessAt ? relativeTime(data.lastSuccessAt) : t('noRecord') });
+  byId('liveMeta').title = t('liveMeta', { chain: chainLabel(chainCatalog.find(function (item) { return item.id === chain; })),
+    time: data && data.lastSuccessAt ? relativeTime(data.lastSuccessAt) : t('noRecord'), shown: rows.length, total: data && data.receivedCount || 0 })
+    + (data && data.diagnostics ? ' · ' + t('liveCoverage', { received: data.receivedCount || 0, scope: data.diagnostics.inRange,
+      pending: data.diagnostics.pending, stale: observedRows.filter(function (row) { return row.discoveryState === 'STALE'; }).length,
+      ready: observedRows.filter(function (row) { return row.auditEligible; }).length, excluded: data.diagnostics.excluded }) : '');
+  const enabledChains = lastData && lastData.scheduler && lastData.scheduler.enabledChains || [];
+  const fingerprint = JSON.stringify([rows, data && data.diagnostics, chain, currentLocale, stale, status, mode, query, enabledChains, voiceSpotlight && voiceSpotlight.id, voiceSpotlightSelected, voiceSpotlightSignature, Math.floor(Date.now() / 60000)]);
+  if (fingerprint === liveFingerprint) return;
+  liveFingerprint = fingerprint;
+  byId('liveRows').innerHTML = rows.map(function (row) {
+    const appearedAt = row.qualifiedAt || row.newAt;
+    const isNew = row.auditEligible === true && !row.stale && !row.retainedSnapshot
+      && appearedAt && now - appearedAt >= 0 && now - appearedAt < 120000;
+    const spotlight = Number.isFinite(voiceSpotlightRank(row, Date.now()));
+    const links = radarLinks(row);
+    const unit = function (label, value, tone) { return '<div><small>' + escapeHtml(label) + '</small><b class="mono ' + (tone || '') + '">' + escapeHtml(value) + '</b></div>'; };
+    return '<article id="live-card-' + encodeURIComponent(voiceSpotlightKey(row)) + '" tabindex="-1" class="live-card' + (isNew ? ' new-sighting' : '') + (spotlight ? ' voice-highlight' : '') + '"><div class="live-card-head"><strong>' + escapeHtml(row.symbol) + '</strong>'
+      + '<span class="live-tag">' + escapeHtml(t(row.retainedSnapshot ? 'liveRetained' : row.discoveryState === 'PENDING' ? 'livePending' : row.stale ? 'liveStale' : row.auditEligible ? 'liveEligible' : isNew ? 'liveNew' : 'liveUnreviewed')) + '</span></div><div class="muted">' + escapeHtml(row.name) + '</div>'
+      + '<div class="addr mono">' + escapeHtml(row.address.slice(0,8) + '…' + row.address.slice(-6)) + '</div>'
+      + '<div class="live-numbers">' + unit(t('liveCap'), formatMoney(row.marketCap))
+      + unit(t('liveLp'), Number.isFinite(row.liquidity) ? formatMoney(row.liquidity) : t('liveFetching'))
+      + unit(t('liveVolume'), Number.isFinite(row.volume5m) ? formatMoney(row.volume5m) : t('liveFetching'))
+      + unit(t(row.ageBasis === 'pool' || row.ageBasis === 'trade' ? 'poolAge' : row.ageBasis === 'launch' ? 'launchAge' : 'ageLabel'), row.createdAt ? formatDuration(Math.max(0, Date.now() - row.createdAt*1000)) : t('liveFetching')) + '</div>'
+      + '<small class="muted">' + escapeHtml(t('liveCardClocks', {
+        first: appearedAt ? relativeTime(appearedAt) : t('noRecord'),
+        quote: row.sourceUpdatedAt ? relativeTime(row.sourceUpdatedAt) : t('noRecord') })) + '</small>' + links + '</article>';
+  }).join('') || '<div class="empty">' + escapeHtml(liveEmptyMessage(data, query, stale, status))
+    + (query ? '<p><button class="mini-button" type="button" data-live-reset>' + escapeHtml(t('liveShowAll')) + '</button></p>' : '') + '</div>';
+  const frontRow = byId('neuralAlertRows');
+  frontRow.replaceChildren();
+  byId('liveRows').querySelectorAll('.voice-highlight').forEach(function (card) { frontRow.appendChild(card); });
+  frontRow.hidden = !frontRow.childElementCount;
+}
+
+function renderNeuralField(rows, paused) {
+  const host = byId('neuralField');
+  if (!host) return;
+  const enabled = readStorage('memeRadarNeuralV1', true) !== false;
+  byId('neuralToggle').checked = enabled;
+  host.hidden = !enabled;
+  host.classList.toggle('neural-paused', paused || document.hidden);
+  if (!enabled) return;
+  const nodes = rows.slice().sort(function (a, b) {
+    return voiceSpotlightRank(a, Date.now()) - voiceSpotlightRank(b, Date.now()) || voiceSpotlightKey(a).localeCompare(voiceSpotlightKey(b));
+  }).slice(0, 36);
+  const signature = JSON.stringify([currentLocale, nodes.map(function (row) {
+    return [voiceSpotlightKey(row), row.symbol, Number.isFinite(voiceSpotlightRank(row, Date.now()))];
+  })]);
+  if (host.dataset.signature === signature) return;
+  host.dataset.signature = signature;
+  // Purely decorative geometry. Never enters token rows, counts or alerts.
+  const ambient = [];
+  // A page-local seed varies the scene between visits, not on every poll.
+  if (!host.dataset.seed) host.dataset.seed = String(Math.floor(Math.random() * 4294967295) || 1);
+  let seed = Number(host.dataset.seed) >>> 0;
+  const random = function () {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let index = 0; index < 60; index++) {
+    const angle = random() * Math.PI * 2;
+    const radius = 0.24 + Math.sqrt(random()) * 0.71;
+    const x = 500 + Math.cos(angle) * 455 * radius;
+    const y = 205 + Math.sin(angle) * 184 * radius;
+    const phase = ' neural-phase-' + Math.floor(random() * 8) + ' neural-tempo-' + Math.floor(random() * 6);
+    ambient.push('<circle data-spark="' + index + '" class="neural-dust' + phase + '" cx="' + x + '" cy="' + y + '" r="' + (1.2 + random() * 1.4) + '"/>');
+    if (index % 5 < 2) {
+      const bend = (random() - 0.5) * 2.4;
+      const reach = 100 + random() * 150;
+      const rest = 'M500 205 Q' + (500 + Math.cos(angle + bend) * reach) + ' ' + (205 + Math.sin(angle + bend) * reach * 0.6) + ' ' + x + ' ' + y;
+      ambient.push('<path data-spark-arm="' + index + '" class="neural-feeler' + phase + '" pathLength="1" d="' + rest + '"/>');
+    }
+  }
+  const paths = [], points = [];
+  nodes.forEach(function (row, index) {
+    // Deterministic lanes prevent the field jumping around on every poll.
+    let hash = 0;
+    for (const char of voiceSpotlightKey(row)) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+    const angle = index / nodes.length * Math.PI * 2;
+    const radius = 0.65 + (hash % 30) / 100;
+    const x = 500 + Math.cos(angle) * 425 * radius, y = 205 + Math.sin(angle) * 162 * radius;
+    const selected = Number.isFinite(voiceSpotlightRank(row, Date.now()));
+    const curve = 'M500 205 Q' + (500 + Math.cos(angle + 0.7) * 150) + ' ' + (205 + Math.sin(angle + 0.7) * 90) + ' ' + x + ' ' + y;
+    const phase = ' neural-phase-' + index % 8;
+    paths.push('<path class="neural-arm' + (selected ? ' neural-selected' : '') + phase + '" pathLength="1" d="' + curve + '"/>');
+    points.push('<g class="neural-node' + (selected ? ' neural-selected' : '') + phase + '"><title>' + escapeHtml(row.symbol + ' · ' + row.address) + '</title><circle cx="' + x + '" cy="' + y + '" r="' + (selected ? 8 : 4) + '"/><text x="' + x + '" y="' + (y - 15) + '" text-anchor="middle">' + escapeHtml(String(row.symbol || '').slice(0, 14)) + '</text></g>');
+  });
+  host.innerHTML = '<svg viewBox="0 0 1000 410" role="img" aria-label="' + escapeHtml(t('neuralTitle')) + '"><g class="neural-orbits"><ellipse cx="500" cy="205" rx="425" ry="175"/><ellipse cx="500" cy="205" rx="295" ry="120"/><circle cx="500" cy="205" r="72"/></g>'
+    + '<g class="neural-ambient" aria-hidden="true">' + ambient.join('') + '</g>'
+    + paths.join('') + '<g class="neural-core"><circle cx="500" cy="205" r="44"/><circle class="neural-pulse" cx="500" cy="205" r="55"/><text x="500" y="210" text-anchor="middle">RADAR</text></g>' + points.join('') + '</svg>';
+}
+
+function relocateNeuralSpark(event) {
+  // Change only an invisible decorative node between cycles. No timer,
+  // data request, candidate mutation or speech event is involved.
+  if (event.animationName !== 'neural-emerge' || document.hidden) return;
+  const dot = event.target;
+  if (!dot.classList.contains('neural-dust') || !/^\d{1,2}$/.test(dot.dataset.spark || '')) return;
+  const field = byId('neuralField');
+  if (field.hidden) return;
+  const angle = Math.random() * Math.PI * 2, radius = .24 + Math.sqrt(Math.random()) * .71;
+  const x = 500 + Math.cos(angle) * 455 * radius, y = 205 + Math.sin(angle) * 184 * radius;
+  dot.setAttribute('cx', x); dot.setAttribute('cy', y);
+  const arm = field.querySelector('[data-spark-arm="' + dot.dataset.spark + '"]');
+  if (arm) {
+    const bend = (Math.random() - .5) * 2.4, reach = 100 + Math.random() * 150;
+    arm.setAttribute('d', 'M500 205 Q' + (500 + Math.cos(angle + bend) * reach) + ' ' + (205 + Math.sin(angle + bend) * reach * .6) + ' ' + x + ' ' + y);
+  }
+}
+
+async function refreshLive(force) {
+  renderLive();
+  if (globalThis.window?.radarServiceOffline) return;
+  if ((!liveEnabled && force !== true) || liveBusy || document.hidden || !lastData) return;
+  const chain = viewChain || activeChain(lastData);
+  const requestAccessEpoch = globalThis.window?.radarAccessEpoch || 0;
+  liveBusy = true;
+  try {
+    const response = await fetch('/api/live-discovery', { method: 'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({chain:chain}), signal:AbortSignal.timeout(8000) });
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    if (!response.ok) throw new Error('live_failed');
+    const data = await response.json();
+    if (requestAccessEpoch !== (globalThis.window?.radarAccessEpoch || 0)) return;
+    if (!data || data.chain !== chain || !Array.isArray(data.rows)) throw new Error('live_invalid');
+    if (chain === (viewChain || activeChain(lastData))) { liveData = data; liveRefreshErrorChain = ''; }
+  } catch {
+    if (requestAccessEpoch !== (globalThis.window?.radarAccessEpoch || 0) || globalThis.window?.radarServiceOffline) return;
+    if (chain === (viewChain || activeChain(lastData))) liveRefreshErrorChain = chain;
+  }
+  finally { liveBusy = false; renderLive(); }
+}
+
+function render(data, forceCandidates) {
+  lastData = data;
+  const cutoff = Date.now() - 30 * 60000;
+  const nextRows = Array.isArray(data.candidates) ? data.candidates.filter(function (row) {
+    return number(row.auditedAt) >= cutoff;
+  }) : [];
+  const nextFingerprint = JSON.stringify(nextRows.map(function (row) {
+    const mark = markFor(row.address);
+    return [row.chain, row.address, row.auditedAt, row.status, row.deep && row.deep.chainPass, mark && mark.decision, annotationFor(row.chain || activeChain(data), row.address).updatedAt];
+  }));
+  const shouldRenderCandidates = Boolean(forceCandidates) || nextFingerprint !== rowsFingerprint;
+  rowsFingerprint = nextFingerprint;
+  rowsCache = nextRows;
+  byId('status').textContent = t(statusKeys[data.status] || 'statusUnknown');
+  byId('dot').className = 'dot ' + (data.status || '');
+  byId('scanCount').textContent = number(data.scanCount).toLocaleString(currentLocale);
+  byId('discovered').textContent = number(data.discoveredCount).toLocaleString(currentLocale);
+  byId('prequalified').textContent = number(data.prequalifiedCount).toLocaleString(currentLocale);
+  byId('audited').textContent = rowsCache.length.toLocaleString(currentLocale);
+  const chainCount = rowsCache.filter(function (row) { return backendDisposition(row) === 'chain'; }).length;
+  const waitingCount = rowsCache.filter(function (row) { return backendDisposition(row) === 'waiting'; }).length;
+  const hardRejectCount = rowsCache.filter(function (row) { return backendDisposition(row) === 'rejected'; }).length;
+  const queue = data.auditQueueStats || {};
+  byId('chainCandidates').textContent = chainCount.toLocaleString(currentLocale);
+  byId('manualPassed').textContent = rowsCache.filter(function (row) { return effectiveStatus(row) === 'passed'; }).length.toLocaleString(currentLocale);
+  byId('prequalifiedDetail').textContent = queue.queued !== undefined || queue.total !== undefined
+    ? t('queueDue', { queued: formatCount(queue.queued !== undefined ? number(queue.queued) : number(queue.total)), due: formatCount(number(queue.due)) })
+    : t('awaitingAudit');
+  byId('auditedDetail').textContent = queue.succeeded !== undefined
+    ? t('roundSuccessFail', { succeeded: formatCount(number(queue.succeeded)), failed: formatCount(number(queue.failed)) })
+    : queue.estimatedMinutes !== undefined
+      ? t('queueEstimate', { minutes: formatCount(number(queue.estimatedMinutes)), never: formatCount(number(queue.neverAudited)) })
+      : t('auditSnapshots');
+  byId('chainCandidateDetail').textContent = t('waitingRejectCounts', { waiting: formatCount(waitingCount), rejected: formatCount(hardRejectCount) });
+  byId('manualDetail').textContent = t('localMarkNoTrade');
+  renderNotice(data);
+  renderChainSwitcher(data);
+  renderAveMarket(data);
+  if (!aveBusy && data.aveConnection) renderAveConnection(data.aveConnection);
+  renderManagement(data);
+  renderScreening(data);
+  renderTelemetry();
+  renderLive();
+  if (shouldRenderCandidates) renderCandidates();
+  else renderVoiceSpotlight();
+}
+
+function showToast(message) {
+  const toast = byId('toast');
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { toast.classList.remove('show'); }, 2200);
+}
+
+async function copyText(value) {
+  let copied = false;
+  try {
+    if (window.isSecureContext && typeof navigator.clipboard?.writeText === 'function') {
+      try { await navigator.clipboard.writeText(value); copied = true; } catch {}
+    }
+    if (!copied) {
+      const focused = document.activeElement;
+      let input, selection, inputSelection, selectionCaptured = false;
+      const ranges = [];
+      try {
+        selection = window.getSelection?.();
+        for (let i = 0; i < (selection?.rangeCount || 0); i++) ranges.push(selection.getRangeAt(i).cloneRange());
+        selectionCaptured = true;
+      } catch {}
+      try {
+        if (Number.isInteger(focused?.selectionStart) && Number.isInteger(focused?.selectionEnd)) {
+          inputSelection = [focused.selectionStart, focused.selectionEnd, focused.selectionDirection];
+        }
+      } catch {}
+      try {
+        input = document.createElement('textarea');
+        input.value = value;
+        input.setAttribute('readonly', '');
+        input.setAttribute('aria-hidden', 'true');
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        input.style.left = '-9999px';
+        document.body.appendChild(input);
+        input.focus({ preventScroll: true });
+        input.select();
+        copied = document.execCommand('copy') === true;
+      } finally {
+        try { input?.remove(); } catch { try { input?.parentNode?.removeChild(input); } catch {} }
+        try {
+          if (selection && selectionCaptured) {
+            selection.removeAllRanges();
+            for (const range of ranges) selection.addRange(range);
+          }
+        } catch {}
+        try { focused?.focus?.({ preventScroll: true }); } catch {}
+        try { if (inputSelection) focused.setSelectionRange(...inputSelection); } catch {}
+      }
+    }
+  } catch {}
+  showToast(t(copied ? 'copied' : 'copyFailed'));
+  return copied;
+}
+
+function updateManualMark(address, decision) {
+  const normalized = addressIdentity(address);
+  const key = activeChain(lastData) + ':' + normalized;
+  const existing = manualMarks[key] || (activeChain(lastData) === 'robinhood' ? manualMarks[normalized] : null);
+  if (existing && existing.decision === decision) delete manualMarks[key];
+  else {
+    const row = rowsCache.find(function (item) { return addressIdentity(item.address) === normalized; });
+    manualMarks[key] = { decision: decision, at: Date.now(), reviewRevision: row && row.reviewRevision || '' };
+  }
+  if (activeChain(lastData) === 'robinhood') delete manualMarks[normalized];
+  writeStorage('robinhoodRadarManualMarksV1', manualMarks);
+  render(lastData, true);
+  showToast(decision === 'passed'
+    ? (existing && existing.decision === decision ? t('undoApprovedToast') : t('approvedToast'))
+    : (existing && existing.decision === decision ? t('undoIgnoredToast') : t('ignoredToast')));
+}
+
+function renderAveMarket(data) {
+  const market = data.aveMarket;
+  byId('aveBudget').textContent = market ? t('aveBudgetLine', { used: market.budget?.used ?? '—', limit: market.dailyLimit ?? '—',
+    remaining: market.budget?.totalRemaining ?? '—', total: market.totalLimit ?? '—',
+    hourUsed: market.budget?.hourUsed ?? '—', hourLimit: market.hourlyLimit ?? '—' }) : '';
+  byId('aveBudget').title = t('aveBudgetHint');
+  const transport = market?.transport;
+  byId('aveTransport').textContent = transport ? t('aveTransport', { seconds: transport.spacingMs / 1000, level: transport.strikes }) : t('notRead');
+  byId('aveDiagnosticRows').textContent = (transport?.recent || []).slice(-5).reverse().map(function (row) {
+    const reason = Object.hasOwn(messages, 'aveReason_' + row.category) ? 'aveReason_' + row.category : 'aveReason_unknown';
+    return formatClock(row.at) + ' · ' + row.chain + ' / ' + row.endpoint + ' · HTTP ' + (row.httpStatus || '—') + ' · ' + t(reason);
+  }).join('\n');
+}
+let refreshSequence = 0, acceptedRefresh = 0;
+let aveBusy = false, aveOperation = 0, aveFeedback = null;
+const aveFeedbackKeys = { AVE_WAIT: 'aveTestWaiting', AVE_BUSY: 'aveTestWaiting', AVE_COOLDOWN: 'aveTestWaiting',
+    AVE_DISCOVERY_RESERVE: 'aveTestReserved', AVE_RATE_LIMIT: 'aveApiRate', AVE_RATE_LIMITED: 'aveApiRate',
+    AVE_HOURLY_BUDGET: 'aveHourlyPaused', AVE_TOTAL_BUDGET: 'aveTotalPaused', AVE_BUDGET: 'aveBudgetPaused', AVE_QUOTA: 'aveQuotaPaused',
+    AVE_AUTH: 'aveTestAuth', AVE_KEY: 'aveTestInput', AVE_INPUT: 'aveTestInput',
+    AVE_NETWORK: 'aveTestNetwork', AVE_TIMEOUT: 'aveTestTimeout', AVE_UPSTREAM: 'aveTestUpstream',
+    AVE_SCHEMA: 'aveTestResponse', AVE_SIZE: 'aveTestResponse', AVE_STORAGE: 'aveTestStorage', AVE_BUDGET_STORE: 'aveTestStorage',
+    AVE_ABORTED: 'aveTestCancelled', AVE_CHANGED: 'aveTestCancelled', AVE_DISABLED: 'aveTestCancelled',
+    AVE_CONNECT: 'aveTestUnknown', AVE_REQUEST: 'aveTestUnknown', AVE_RELOAD: 'aveTestUnknown' };
+function safeAveFeedback(code, retryAt) {
+  return { code: Object.hasOwn(aveFeedbackKeys, code) ? code : 'AVE_CONNECT',
+    at: Date.now(),
+    retryAt: Number.isSafeInteger(retryAt) && retryAt > Date.now() && retryAt <= Date.now() + 366 * 86400000 ? retryAt : 0 };
+}
+function aveFeedbackText(input) {
+  const feedback = safeAveFeedback(input.code, input.retryAt);
+  return t(aveFeedbackKeys[feedback.code])
+    + (feedback.retryAt > Date.now() ? ' · ' + t('aveTestRetryAt', { time: formatClock(feedback.retryAt) }) : '');
+}
+function renderAveConnection(snapshot) {
+  const configKey = snapshot?.requiresReentry ? 'aveReentry' : snapshot?.configured ? 'aveKeySaved' : 'aveUnconfigured';
+  const label = byId('ave-config-status');
+  // A newer verified check supersedes an earlier failure. A saved key or
+  // an undated/stale success alone is not evidence that connectivity healed.
+  if (!aveBusy && aveFeedback && snapshot?.data?.status === 'connected'
+    && Number.isSafeInteger(snapshot.data.checkedAt) && snapshot.data.checkedAt > aveFeedback.at) aveFeedback = null;
+  if (aveBusy) { label.dataset.i18n = 'aveChecking'; label.textContent = t('aveChecking'); }
+  else if (aveFeedback) { delete label.dataset.i18n; label.textContent = aveFeedbackText(aveFeedback); }
+  else { label.dataset.i18n = configKey; label.textContent = t(configKey); }
+  byId('aveSummary').textContent = ' · ' + t(configKey);
+  if (!snapshot?.configured) byId('aveSettings').open = true;
+  for (const kind of ['data']) {
+    const key = snapshot?.[kind]?.status === 'connected' ? 'aveChecked' : snapshot?.[kind]?.status === 'waiting' ? 'aveDeferred'
+      : snapshot?.[kind]?.status === 'error' ? 'aveFailed' : snapshot?.[kind]?.configured ? 'aveSaved' : 'aveUnconfigured';
+    byId('ave-' + kind + '-status').dataset.i18n = key;
+    byId('ave-' + kind + '-status').textContent = t(key);
+  }
+}
+async function refreshAve() {
+  if (aveBusy) return;
+  const operation = aveOperation;
+  try {
+    const response = await fetch('/api/ave-status', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    if (response.ok) {
+      const result = await response.json();
+      if (!aveBusy && operation === aveOperation) renderAveConnection(result.ave);
+    }
+  } catch { /* Preserve the last status; never imply a connection succeeded. */ }
+}
+async function changeAve(action) {
+  if (aveBusy) return;
+  aveBusy = true; aveOperation++; aveFeedback = null;
+  document.querySelectorAll('.ave-settings button').forEach(button => { button.disabled = true; });
+  const label = byId('ave-config-status');
+  label.dataset.i18n = 'aveChecking'; label.textContent = t('aveChecking');
+  let snapshot, succeeded = false;
+  try {
+    const body = {};
+    const input = byId('ave-api-key');
+    if (action === 'configure') body.key = input.value;
+    input.value = '';
+    const response = await fetch('/api/ave-' + action, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    const result = await response.json();
+    snapshot = result.ave;
+    if (snapshot) renderAveConnection(snapshot);
+    if (!response.ok) {
+      const failure = safeAveFeedback(result.error, result.retryAt);
+      throw Object.assign(new Error(failure.code), { retryAt: failure.retryAt });
+    }
+    byId('ave-api-key').value = '';
+    renderAveConnection(result.ave);
+    succeeded = true;
+  } catch (error) {
+    aveFeedback = safeAveFeedback(error.name === 'TimeoutError' ? 'AVE_TIMEOUT' : error.name === 'AbortError' ? 'AVE_ABORTED'
+      : error.message, error.retryAt);
+  } finally {
+    byId('ave-api-key').value = '';
+    // Invalidate every status read begun before or during this mutation.
+    // Otherwise a delayed poll can restore an old key state after success.
+    aveOperation++;
+    aveBusy = false;
+    if (snapshot && typeof lastData !== 'undefined' && lastData) lastData = { ...lastData, aveConnection: snapshot };
+    if (snapshot) renderAveConnection(snapshot);
+    else if (aveFeedback) { delete label.dataset.i18n; label.textContent = aveFeedbackText(aveFeedback); }
+    document.querySelectorAll('.ave-settings button').forEach(button => { button.disabled = false; });
+    if (succeeded) void refresh();
+  }
+}
+function serviceUnavailableResponse(response) {
+  if (response.status !== 402) return false;
+  window.dispatchEvent(new CustomEvent('radar-service-unavailable'));
+  return true;
+}
+function lockRadarAccess() {
+  window.radarServiceOffline = true;
+  window.radarAccessEpoch = (window.radarAccessEpoch || 0) + 1;
+  serviceOnline = false; rowsCache = []; rowsFingerprint = ''; lastData = null;
+  liveData = null; liveFingerprint = ''; liveQueued.clear();
+  voiceSpotlight = null; voiceSpotlightSnapshot = null; voiceSpotlightOnline = false;
+  window.dispatchEvent(new CustomEvent('radar-offline'));
+  ['candidates', 'liveRows', 'voiceSpotlight', 'importantAlerts', 'events'].forEach(function (id) {
+    const host = byId(id); if (host) host.textContent = '';
+  });
+  const key = 'localOffline';
+  byId('status').textContent = t(key);
+  byId('fresh').textContent = t(key);
+  byId('notice').hidden = false; byId('notice').className = 'notice bad'; byId('notice').textContent = t(key);
+  renderCandidates(); renderChainSwitcher(null); renderTelemetry();
+}
+globalThis.window?.addEventListener?.('radar-service-unavailable', lockRadarAccess);
+let refreshBusy = false, refreshQueued = false, refreshChain = null, refreshFailures = 0, refreshTimer;
+async function refresh() {
+  if (refreshBusy) { if (viewChain !== refreshChain) refreshQueued = true; return; }
+  clearTimeout(refreshTimer);
+  refreshBusy = true; refreshChain = viewChain;
+  const requestSequence = ++refreshSequence, requestChain = viewChain, requestAveOperation = aveOperation;
+  const requestAccessEpoch = globalThis.window?.radarAccessEpoch || 0;
+  try {
+    const response = await fetch('/api/status' + (viewChain ? '?chain=' + encodeURIComponent(viewChain) : ''), { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    if (!response.ok) throw new Error(t('localOffline'));
+    const data = await response.json();
+    if (requestAccessEpoch !== (globalThis.window?.radarAccessEpoch || 0)) return;
+    if (requestSequence < acceptedRefresh || requestChain !== viewChain) return;
+    if (requestAveOperation !== aveOperation) { refreshQueued = true; return; }
+    if (ensureVisibleChain(data)) {
+      acceptedRefresh = requestSequence;
+      refreshQueued = true;
+      return;
+    }
+    acceptedRefresh = requestSequence;
+    refreshFailures = 0;
+    serviceOnline = true;
+    window.radarServiceOffline = false;
+    window.dispatchEvent(new CustomEvent('radar-access-restored'));
+    offlineSince = 0;
+    render(data);
+    window.dispatchEvent(new CustomEvent('radar-snapshot', { detail: data.voiceSnapshot }));
+  } catch {
+    if (globalThis.window?.radarServiceOffline || requestAccessEpoch !== (globalThis.window?.radarAccessEpoch || 0)) return;
+    if (requestSequence < acceptedRefresh || requestChain !== viewChain) return;
+    if (requestAveOperation !== aveOperation) { refreshQueued = true; return; }
+    if (globalThis.window?.radarDesktop) {
+      window.dispatchEvent(new CustomEvent('radar-service-unavailable')); return;
+    }
+    acceptedRefresh = requestSequence;
+    refreshFailures = Math.min(4, refreshFailures + 1);
+    window.dispatchEvent(new CustomEvent('radar-offline'));
+    if (!offlineSince) offlineSince = Date.now();
+    if (Date.now() - offlineSince > 5 * 60000) desktopAlert('offline:' + offlineSince, t('failureAlert'), t('localOffline'), Date.now());
+    serviceOnline = false;
+    byId('status').textContent = t('localOffline');
+    byId('dot').className = 'dot OFFLINE';
+    byId('fresh').textContent = t('cannotConnect');
+    byId('notice').className = 'notice bad';
+    byId('notice').hidden = false;
+    byId('notice').textContent = t('serviceOfflineNotice');
+    renderChainSwitcher(null);
+    renderTelemetry();
+  } finally {
+    refreshBusy = false;
+    const delay = refreshQueued ? 0 : document.hidden ? 30000 : Math.min(30000, 3000 * 2 ** refreshFailures);
+    refreshQueued = false;
+    refreshTimer = setTimeout(refresh, delay);
+  }
+}
+
+function startParticleField() {
+  const canvas = byId('particleCanvas');
+  const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!canvas || reducedMotion) return;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  let width = 0;
+  let height = 0;
+  let ratio = 1;
+  let particles = [];
+
+  function resetParticle(particle, initial) {
+    particle.x = Math.random() * width;
+    particle.y = initial ? Math.random() * height : height + 8;
+    particle.radius = .7 + Math.random() * 1.5;
+    particle.speedX = -.08 + Math.random() * .16;
+    particle.speedY = -.12 - Math.random() * .28;
+    particle.alpha = .18 + Math.random() * .46;
+    return particle;
+  }
+
+  function resizeParticles() {
+    ratio = Math.min(2, window.devicePixelRatio || 1);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const targetCount = Math.max(18, Math.min(46, Math.round(width * height / 30000)));
+    particles = Array.from({ length: targetCount }, function (_, index) {
+      return resetParticle(particles[index] || {}, true);
+    });
+  }
+
+  function drawParticles() {
+    context.clearRect(0, 0, width, height);
+    for (let index = 0; index < particles.length; index += 1) {
+      const particle = particles[index];
+      particle.x += particle.speedX;
+      particle.y += particle.speedY;
+      if (particle.y < -10 || particle.x < -10 || particle.x > width + 10) resetParticle(particle, false);
+      context.beginPath();
+      context.fillStyle = 'rgba(92,229,242,' + particle.alpha + ')';
+      context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+      context.fill();
+      for (let otherIndex = index + 1; otherIndex < particles.length; otherIndex += 1) {
+        const other = particles[otherIndex];
+        const distanceX = particle.x - other.x;
+        const distanceY = particle.y - other.y;
+        const distanceSquared = distanceX * distanceX + distanceY * distanceY;
+        if (distanceSquared < 8500) {
+          context.beginPath();
+          context.strokeStyle = 'rgba(67,239,170,' + (.055 * (1 - distanceSquared / 8500)) + ')';
+          context.moveTo(particle.x, particle.y);
+          context.lineTo(other.x, other.y);
+          context.stroke();
+        }
+      }
+    }
+    requestAnimationFrame(drawParticles);
+  }
+
+  resizeParticles();
+  window.addEventListener('resize', resizeParticles, { passive: true });
+  requestAnimationFrame(drawParticles);
+}
+
+attachVoiceSpotlight();
+byId('searchInput').addEventListener('input', renderCandidates);
+byId('liveSearch').addEventListener('input', renderLive);
+byId('neuralField').addEventListener('animationiteration', relocateNeuralSpark);
+byId('neuralToggle').addEventListener('change', function (event) {
+  writeStorage('memeRadarNeuralV1', event.target.checked);
+  document.body.classList.toggle('neural-simple', !event.target.checked);
+  renderLive();
+});
+document.body.classList.toggle('neural-simple', readStorage('memeRadarNeuralV1', true) === false);
+document.body.classList.toggle('neural-background', document.hidden);
+document.addEventListener('visibilitychange', function () {
+  document.body.classList.toggle('neural-background', document.hidden);
+});
+byId('liveSort').addEventListener('change', renderLive);
+byId('scanNow').addEventListener('click', refreshCurrentScan);
+byId('liveAuto').addEventListener('change', function (event) {
+  liveEnabled = event.target.checked; writeStorage('memeRadarLiveEnabledV1', liveEnabled); refreshLive();
+});
+byId('livePanel').addEventListener('click', async function (event) {
+  if (event.target.closest('[data-live-reset]')) {
+    byId('liveSearch').value = ''; byId('liveSort').value = 'priority'; renderLive(); return;
+  }
+  const copy = event.target.closest('[data-action="copy"]');
+  if (copy) return copyText(decodeURIComponent(copy.dataset.address));
+  const button = event.target.closest('[data-live-audit]');
+  if (!button || button.disabled) return;
+  const chain = viewChain || activeChain(lastData), address = decodeURIComponent(button.dataset.liveAudit);
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/live-review', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({chain:chain,address:address}), signal:AbortSignal.timeout(8000)});
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    const result = await response.json();
+    if (!response.ok || !result.accepted) return showToast(t(result.reason === 'queue_full' ? 'liveQueueFull' : result.reason === 'chain_not_scanning' ? 'liveAuditScope' : 'liveAuditDenied'));
+    liveQueued.set(chain + ':' + address, Date.now());
+    if (liveQueued.size > 100) liveQueued.delete(liveQueued.keys().next().value);
+    showToast(t('liveAuditQueued'));
+  } catch { showToast(t('settingsFailed')); }
+  finally { liveFingerprint = ''; renderLive(); }
+});
+byId('filterSelect').addEventListener('change', renderCandidates);
+byId('sortSelect').addEventListener('change', renderCandidates);
+byId('ave-key-form').addEventListener('submit', function (event) { event.preventDefault(); void changeAve('configure'); });
+byId('ave-remove').addEventListener('click', confirmDisconnect);
+void refreshAve();
+
+byId('notificationButton').addEventListener('click', async function () {
+  if (alertsEnabled) alertsEnabled = false;
+  else {
+    try {
+      if (!window.Notification || await Notification.requestPermission() !== 'granted') return showToast(t('notificationUnavailable'));
+    } catch { return showToast(t('notificationUnavailable')); }
+    alertsEnabled = true; alertsSince = Date.now();
+    writeStorage('memeRadarAlertsSinceV1', alertsSince);
+  }
+  writeStorage('memeRadarAlertsEnabledV1', alertsEnabled);
+  if (lastData) renderManagement(lastData);
+});
+function confirmDisconnect() {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'disconnectDialog';
+  dialog.setAttribute('aria-labelledby', 'disconnectPrompt');
+  const prompt = document.createElement('p');
+  prompt.id = 'disconnectPrompt';
+  prompt.textContent = t('disconnectConfirm');
+  const actions = document.createElement('form');
+  actions.method = 'dialog';
+  actions.className = 'manage-actions';
+  for (const [value, label] of [['cancel', 'cancelAction'], ['remove', 'aveRemove']]) {
+    const button = document.createElement('button');
+    button.className = 'mini-button';
+    button.value = value;
+    button.textContent = t(label);
+    actions.append(button);
+  }
+  dialog.append(prompt, actions);
+  document.body.append(dialog);
+  dialog.addEventListener('close', async () => {
+    dialog.remove();
+    if (dialog.returnValue !== 'remove') return;
+    try { await changeAve('remove'); await refresh(); }
+    catch { showToast(t('settingsFailed')); }
+  }, {once:true});
+  dialog.showModal();
+}
+byId('disconnectButton').addEventListener('click', confirmDisconnect);
+byId('exportButton').addEventListener('click', async function () {
+  try {
+    const response = await fetch('/api/export', { signal: AbortSignal.timeout(15000) });
+    if (response.status === 402) { serviceUnavailableResponse(response); return; }
+    if (!response.ok) throw new Error();
+    const result = await response.json();
+    result.manualMarks = manualMarks;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a'); link.href = url; link.download = 'meme-radar-records.json';
+    document.body.appendChild(link); link.click(); link.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  } catch { showToast(t('settingsFailed')); }
+});
+byId('cancelNote').addEventListener('click', function () { byId('noteDialog').close(); });
+byId('saveNote').addEventListener('click', async function () {
+  if (!noteTarget) return;
+  try {
+    const row = annotationFor(noteTarget.chain, noteTarget.address);
+    await saveAnnotation(noteTarget.chain, noteTarget.address, row.favorite, byId('noteInput').value);
+    byId('noteDialog').close();
+  } catch { showToast(t('settingsFailed')); }
+});
+byId('savedNotes').addEventListener('click', async function (event) {
+  const button = event.target.closest('[data-saved-action]');
+  if (!button) return;
+  const chain = button.dataset.chain, address = decodeURIComponent(button.dataset.address);
+  const row = annotationFor(chain, address);
+  if (button.dataset.savedAction === 'note') return openNote(chain, address);
+  try { await saveAnnotation(chain, address, !row.favorite, row.note); } catch { showToast(t('settingsFailed')); }
+});
+byId('languageSelect').addEventListener('change', function (event) {
+  setLocale(event.target.value, true);
+});
+byId('chainSwitcher').addEventListener('click', function (event) {
+  const button = event.target.closest('[data-chain]');
+  if (!button || button.disabled) return;
+  switchActiveChain(button.getAttribute('data-chain'));
+});
+byId('candidates').addEventListener('click', async function (event) {
+  const button = event.target.closest('[data-action]');
+  if (!button || button.disabled) return;
+  const address = decodeURIComponent(button.getAttribute('data-address') || '');
+  if (button.dataset.action === 'copy') copyText(address);
+  else if (button.dataset.action === 'pass') updateManualMark(address, 'passed');
+  else if (button.dataset.action === 'ignore') updateManualMark(address, 'ignored');
+  else if (button.dataset.action === 'note') openNote(activeChain(lastData), address);
+  else if (button.dataset.action === 'favorite') {
+    const row = annotationFor(activeChain(lastData), address);
+    try { await saveAnnotation(row.chain, address, !row.favorite, row.note); } catch { showToast(t('settingsFailed')); }
+  }
+});
+
+// Module loading can finish after the first status response. Replay only
+// the current sanitized snapshot; do not add another network request.
+window.addEventListener('radar-voice-ready', function () {
+  if (serviceOnline && lastData?.voiceSnapshot) window.dispatchEvent(new CustomEvent('radar-snapshot', { detail: lastData.voiceSnapshot }));
+});
+const storedLocale = readStorage('memeRadarLanguageV1', 'zh-CN');
+setLocale(storedLocale, false);
+renderChainSwitcher(null);
+if (location.protocol !== 'file:') {
+  // Neural animation is CSS-driven; do not start the legacy particle loop.
+  void refresh().then(refreshLive);
+  setInterval(refreshLive, 5000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { refresh(); refreshLive(); } });
+  setInterval(function () { if (!document.hidden) renderTelemetry(); }, 1000);
+  setInterval(function () { if (!document.hidden) renderCandidates(); }, 60000);
+}

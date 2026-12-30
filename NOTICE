@@ -1,0 +1,18 @@
+趋势判断工作台 / Trend Workbench
+Copyright 2026 DeFi狙击手
+
+开发者 X 主页  https://x.com/bi_9527zx
+讨论社群       https://t.me/jujishou9527
+
+Third-party software distributed with the desktop packages retains its own licenses.
+
+Meme Radar is distributed as a separate local program with its complete
+JavaScript sources and GNU AGPL version 3 license in meme-radar/.
+Source: https://github.com/nhovongoc0-max/trend-workbench/tree/v3.0.0/work/local-workbench/meme-radar
+
+Battle sound recordings (edited excerpts from Freesound):
+  gezortenplotz, "308_rifle_03_50yds_dwnrng02.wav" — CC BY 3.0
+  man, "canon.aif" — CC BY 4.0
+  alienistcog, "merrimack-st-demolition.aif" — CC0 1.0
+Full attribution, source links, license links and changes are described in
+battle-audio/credits.txt alongside the distributed recordings.

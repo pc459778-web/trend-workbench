@@ -1,0 +1,16 @@
+#tokenChartDialog { width:min(1100px,94vw); max-width:94vw; max-height:92dvh; padding:20px; border:1px solid #365761; border-radius:16px; color:#e2f3ef; background:#0c171e; overflow:auto; }
+#tokenChartDialog::backdrop { background:#02090dc9; }
+#tokenChartDialog header { display:flex; flex-wrap:nowrap; align-items:start; justify-content:space-between; padding:0 0 12px; border:0; margin:0; }
+#tokenChartTitle { font-size:22px; margin:0; overflow-wrap:anywhere; }
+#tokenChartAddress { overflow-wrap:anywhere; color:#a4bcb9; }
+#tokenChartDialog button,#tokenChartDialog select { color:#c7e4df; background:#152a31; border:1px solid #37535d; border-radius:7px; padding:7px 12px; cursor:pointer; }
+#tokenChartDialog button:disabled { opacity:.5; cursor:default; }
+#chartTabs,#chartTools { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+#chartTabs button[aria-pressed="true"] { color:#a6f9df; background:#174039; border-color:#438e7b; }
+#marketSummary,#chartLegend { display:block; margin:8px 0; color:#c0d7d3; font-size:13px; }
+#chartStatus,#holderState { color:#ccddd6; }
+#radarCandles { width:100%; height:clamp(220px,55dvh,560px); display:block; background:#09141a; border-radius:8px; cursor:crosshair; touch-action:none; }
+#holderRows { display:grid; gap:7px; margin-bottom:12px; font-size:13px; }
+#holderRows div { display:grid; align-items:center; grid-template-columns:minmax(0,1fr) minmax(40px,23%) auto; gap:9px; }
+#holderRows span { overflow-wrap:anywhere; } #holderRows meter { width:100%; }
+#officialBubbles { color:#88e5d4; }

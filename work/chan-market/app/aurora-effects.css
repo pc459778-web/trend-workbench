@@ -1,0 +1,142 @@
+/* Keep effects at the edge of instruments. The illuminated layers never
+   participate in hit testing or alter the size of a control. */
+.aurora-rim { display:none; }
+
+html[data-workbench-theme="aurora"] .trading-workspace {
+  --radar-edge:#46e2ff;
+
+  & .sidebar-meme-radar, & dialog[data-tool="meme-radar"] { --tool:var(--radar-edge); }
+  & .aurora-scan { display:none; }
+  & .sidebar .aurora-pointer {
+    position:absolute; inset:0; width:100%; height:100%; z-index:5; pointer-events:none;
+  }
+  & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button) {
+    position:relative;
+    --shine:var(--tool,#57e5ff);
+  }
+  & .market-menu button:not(.active) { border:1px solid transparent; }
+  & .sidebar-tabs button { border-radius:4px; }
+  & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button)::before {
+    content:""; position:absolute; inset:-1px; border-radius:inherit; pointer-events:none;
+    opacity:0;
+    background:
+      radial-gradient(ellipse 88px 50px at var(--light-x,50%) var(--light-y,50%),color-mix(in srgb,var(--shine) 23%,transparent),transparent),
+      linear-gradient(110deg,transparent 38%,color-mix(in srgb,var(--shine) 18%,transparent) 49%,#c9ffff42 50%,transparent 53%) 100% 0/300% 100% no-repeat,
+      linear-gradient(90deg,transparent,var(--shine) 46%,white 50%,var(--shine) 54%,transparent) var(--light-x,50%) 100%/100px 1px no-repeat;
+    background-position:center,100% 0,calc(var(--light-x,50%) - 50px) 100%;
+  }
+  & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button):is(:hover,:focus-visible,:has(:focus-visible)) {
+    border-color:color-mix(in srgb,var(--shine) 70%,#182541); color:white;
+    box-shadow:inset 0 0 16px color-mix(in srgb,var(--shine) 13%,transparent),0 0 13px color-mix(in srgb,var(--shine) 11%,transparent);
+  }
+  & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button):is(:hover,:focus-visible,:has(:focus-visible))::before { opacity:1; }
+  & .sidebar :is(.market-menu button,.watch-row):hover :is(.market-icon,small) { color:#8deaff; }
+  & .sidebar :is(.market-menu button,.watch-row,.meme-radar-button):hover :is(.asset-symbol,.market-icon,svg) {
+    filter:drop-shadow(0 0 5px color-mix(in srgb,var(--shine) 65%,transparent));
+  }
+  & .sidebar .meme-radar-button {
+    background:linear-gradient(100deg,color-mix(in srgb,var(--tool) 11%,#0a1324),#0e192b 82%);
+    border-color:color-mix(in srgb,var(--tool) 30%,#13213a);
+  }
+  & .sidebar .meme-radar-button::after { margin-right:4px; }
+  & .sidebar :is(.market-menu button.active,.watch-row.selected)::after {
+    content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+    background:linear-gradient(90deg,transparent,#8bfaff,transparent) 0 100% / 42% 1px no-repeat;
+  }
+
+  & .search-modal { --tool:#5de6ff; position:relative; }
+  & .meme-radar-dialog::backdrop {
+    background:#020919a8; backdrop-filter:blur(3px);
+  }
+  & :is(.meme-radar-dialog,.search-modal) {
+    border:1px solid color-mix(in srgb,var(--tool) 70%,#132136);
+    box-shadow:0 22px 94px #01040ccc,0 0 42px color-mix(in srgb,var(--tool) 24%,transparent),
+      0 0 8px color-mix(in srgb,var(--tool) 28%,transparent);
+  }
+  & .meme-radar-dialog>header {
+    background:linear-gradient(115deg,color-mix(in srgb,var(--tool) 13%,#0c1524),#0c1524 58%);
+    border-color:color-mix(in srgb,var(--tool) 28%,#0c1524);
+  }
+  & .meme-radar-dialog>header h2 svg { color:var(--tool); }
+  & :is(dialog[open],.search-modal)>.aurora-rim {
+    display:block; position:absolute; inset:0; width:100%; height:100%; z-index:20;
+    pointer-events:none; color:var(--tool); overflow:hidden;
+  }
+  & .aurora-rim rect { rx:10px; ry:10px; }
+  & .aurora-rim g { display:none; }
+  & .aurora-rim g rect:nth-child(2) { --phase:-40; }
+  & .aurora-rim g rect:nth-child(3) { --phase:-63; }
+
+  /* Small waves echo the central compass without changing its scale. */
+  & .bias-numbers>div::after {
+    content:""; display:block; width:100%; height:2px; margin-top:4px;
+    background:linear-gradient(90deg,transparent,#46edca) -55px 0 / 50px 100% no-repeat;
+    box-shadow:0 1px #283b52;
+  }
+  & .bias-numbers>div:last-child::after { background-image:linear-gradient(90deg,transparent,#ff7697); transform:rotate(180deg); }
+  & .bias-bar { position:relative; }
+  & .bias-bar::after {
+    content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(90deg,transparent 10%,#fffffff0,transparent 90%) -60px 0/54px 100% no-repeat;
+  }
+}
+
+@media(prefers-reduced-motion:no-preference){
+  html[data-workbench-theme="aurora"] .trading-workspace {
+    & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button)::before {
+      transition:opacity .22s ease-out;
+    }
+    & .sidebar :is(.market-menu button,.sidebar-tabs button,.watch-row,.add-symbol,.meme-radar-button):hover::before {
+      animation:aurora-flare 1.6s ease-out infinite;
+    }
+    & .sidebar :is(.market-menu button.active,.watch-row.selected)::after { animation:aurora-rail-laser 3.4s linear infinite; }
+    & .sidebar .watch-row.selected::after { animation-delay:-1.4s; }
+    & .sidebar :is(.market-icon,.asset-symbol,.meme-radar-button svg,.watch-row b) {
+      transition:transform .24s cubic-bezier(.2,.85,.2,1),filter .24s;
+    }
+    & .sidebar :is(.market-menu button,.watch-row,.meme-radar-button):hover :is(.market-icon,.asset-symbol,.meme-radar-button svg) {
+      transform:translateX(2px) scale(1.12);
+    }
+    & .sidebar .meme-radar-button:hover::after { animation:aurora-arrow .85s ease-in-out infinite alternate; }
+    & .sidebar .watch-row:hover b { transform:translateX(3px); }
+    & .aurora-rim g { display:block; }
+    & .aurora-rim g rect { animation:aurora-circuit 5.2s linear infinite; }
+    & .meme-radar-dialog[open], & .search-modal { animation:aurora-arrive .25s ease-out; }
+    & .bias-numbers>div::after { animation:aurora-transfer 2.3s ease-in-out infinite; }
+    & .bias-bar::after { animation:aurora-transfer 5s ease-in-out infinite; }
+    & .trading-quote[data-streaming="true"] .asset-big { position:relative; }
+    & .trading-quote[data-streaming="true"] .asset-big::after {
+      content:""; position:absolute; inset:-5px; border:1px solid transparent; border-radius:50%;
+      border-color:currentColor transparent currentColor transparent; opacity:.8;
+      animation:aurora-spin 6s linear infinite; pointer-events:none;
+    }
+    & .terminal-chart:has(.ac-beacon):not([data-drawing-mode]) .aurora-scan {
+      display:block; opacity:1; transition:opacity .24s;
+    }
+    & .terminal-chart:has(.ac-beacon):not([data-drawing-mode]):hover .aurora-scan { opacity:0; }
+    & .aurora-scan-pass { animation:aurora-scan 9s linear -2s infinite; }
+    & .terminal-chart:has(.ac-asleep) .aurora-scan-pass { animation-play-state:paused; }
+    & .ac-beacon { transition:opacity .22s; }
+    & .top-refresh:hover svg { animation:aurora-spin 1.6s cubic-bezier(.42,0,.26,1) infinite; }
+    & .interval-buttons button.active::after { animation:aurora-underline 2.4s ease-in-out infinite alternate; }
+  }
+  @keyframes aurora-circuit {
+    from { stroke-dashoffset:var(--phase,0); }
+    to { stroke-dashoffset:calc(var(--phase,0) - 500); }
+  }
+  @keyframes aurora-arrive { from { opacity:.38; translate:0 6px; } to { opacity:1; translate:0 0; } }
+  @keyframes aurora-flare {
+    0% { background-position:center,100% 0,calc(var(--light-x,50%) - 50px) 100%; }
+    48%,100% { background-position:center,0 0,calc(var(--light-x,50%) - 50px) 100%; }
+  }
+  @keyframes aurora-rail-laser { from {background-position:-76% 100%} to {background-position:176% 100%} }
+  @keyframes aurora-transfer { to {background-position:calc(100% + 65px) 0;} }
+  @keyframes aurora-arrow { to { transform:translateX(5px) rotate(45deg); filter:drop-shadow(0 0 3px var(--tool)); } }
+  @keyframes aurora-scan {
+    0% { opacity:0; transform:translateX(0); }
+    8%,74% { opacity:1; }
+    87%,100% { opacity:0; transform:translateX(1150px); }
+  }
+  @keyframes aurora-spin { to { transform:rotate(360deg); } }
+  @keyframes aurora-underline { from{transform:scaleX(.6)} to{transform:scaleX(1.56)} }
+}

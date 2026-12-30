@@ -1,0 +1,9 @@
+{
+  "name": "trend-workbench-meme-radar",
+  "version": "2.1.9",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "author": "DeFi狙击手 (@bi_9527zx)",
+  "description": "Meme Radar 2.1.9 scanner and dashboard adapted for the local Trend Workbench"
+}

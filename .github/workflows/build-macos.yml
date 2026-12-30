@@ -1,0 +1,36 @@
+name: Build macOS desktop
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.14.1'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build, ad-hoc sign and test from a relocated archive
+        run: |
+          test "$(uname -m)" = arm64
+          npm ci --prefix work/chan-market --ignore-scripts --no-audit --no-fund
+          python3 work/local-workbench/fetch_runtime.py darwin-arm64 .build/node-mac
+          bash work/local-workbench/macos/build-native.sh .build/TrendWorkbench
+          python3 work/local-workbench/macos/package_app.py --launcher .build/TrendWorkbench --node-dir .build/node-mac --output dist/Trend-Workbench-macOS-arm64.zip
+          python3 work/local-workbench/macos/verify_archive.py dist/Trend-Workbench-macOS-arm64.zip
+          shasum -a 256 dist/Trend-Workbench-macOS-arm64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-arm64
+          path: dist/Trend-Workbench-macOS-arm64.zip
+          retention-days: 5
+          if-no-files-found: error

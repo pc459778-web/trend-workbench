@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="workbench-origin" content="WORKBENCH_PARENT_ORIGIN">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='26' fill='%230d1519' stroke='%2343efaa' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%2343efaa'/%3E%3C/svg%3E">
+  <title>meme雷达</title>
+  <link rel="stylesheet" href="/radar.css">
+  <link rel="stylesheet" href="/token-chart.css">
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div class="brand">
+        <div class="mark">雷达</div>
+        <h1 data-i18n="appTitle">meme雷达</h1>
+      </div>
+      <nav class="official-entries" aria-label="官方链接" data-i18n-aria="officialEntries">
+        <a href="https://x.com/bi_9527zx" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2h3.4l-7.5 8.6L23.6 22h-6.9l-5.4-7L5.2 22H1.8l7.9-9L1.2 2h7.1l4.9 6.4L18.9 2Zm-1.2 18h1.9L7.3 3.9h-2L17.7 20Z"/></svg>
+          <span data-i18n="developerEntry">开发者（DeFi狙击手）</span>
+        </a>
+        <a href="https://t.me/jujishou9527" target="_blank" rel="noopener noreferrer">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7ZM11 13l8-8"/></svg>
+          <span data-i18n="communityEntry">社区交流</span>
+        </a>
+      </nav>
+      <div class="header-actions">
+        <label class="language-control" for="languageSelect">
+          <span class="language-icon" aria-hidden="true">🌐</span>
+          <span class="visually-hidden" data-i18n="languageLabel">语言</span>
+          <select id="languageSelect" class="language-select" aria-label="选择语言" data-i18n-aria="languageAria">
+            <option value="zh-CN">简体中文</option>
+            <option value="zh-TW">繁體中文</option>
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+            <option value="ar">العربية</option>
+          </select>
+        </label>
+        <div class="status" role="status" aria-live="polite">
+          <i id="dot" class="dot"></i>
+          <span id="fresh" data-i18n="waitingState">等待状态</span>
+          <strong id="status" data-i18n="preparing">准备中</strong>
+        </div>
+      </div>
+    </header>
+
+
+
+    <section id="voiceSpotlight" class="panel voice-spotlight" hidden aria-labelledby="voiceSpotlightTitle" aria-live="polite"></section>
+
+    <div id="notice" class="notice" role="status" aria-live="polite" data-i18n="loadingStatus">正在读取本地雷达状态……</div>
+
+    <section class="panel chain-panel" aria-label="扫描链路切换" data-i18n-aria="chainAria">
+      <div class="chain-title">
+        <strong data-i18n="chainTitle">扫描链路</strong>
+        <small id="chainHint" data-i18n="chainLoading">正在读取后端支持的链</small>
+      </div>
+      <div class="chain-actions">
+        <div id="chainSwitcher" class="chain-switcher"></div>
+      </div>
+    </section>
+
+
+    <section id="livePanel" class="panel live-panel" aria-labelledby="liveTitle">
+      <div class="live-heading">
+        <div><div class="live-title-row"><h2 id="liveTitle" data-i18n="liveTitle">候选雷达</h2>
+          <button id="scanNow" class="mini-button scan-now-prominent" type="button" disabled data-i18n="scanNow">可强制刷新</button>
+        </div><small data-i18n="radarDisclaimer">自动筛选 · 观察线索，非安全保证</small></div>
+        <label class="live-toggle"><input id="liveAuto" type="checkbox" checked><span data-i18n="liveAuto">自动更新</span></label>
+      </div>
+      <div class="live-toolbar">
+        <input id="liveSearch" class="field" type="search" autocomplete="off" data-i18n-placeholder="searchPlaceholder" placeholder="搜索代币名称、简称或合约地址">
+        <select id="liveSort" class="field" data-i18n-aria="liveSort" aria-label="发现排序">
+          <option value="priority" data-i18n="livePriority">2–8万市值优先</option>
+          <option value="volume" data-i18n="liveVolumeSort">5分钟成交额优先</option>
+          <option value="new" selected data-i18n="liveNewSort">最近出现</option>
+        </select>
+        <span id="liveState" role="status" aria-live="polite" class="live-tag"></span>
+      </div>
+      <div id="liveMeta" class="live-meta"></div>
+      <div id="neuralAlertRows" class="live-grid" hidden></div>
+      <div class="neural-toolbar"><span data-i18n="neuralTitle">神经扫描场</span><label><input id="neuralToggle" type="checkbox" checked> <span data-i18n="neuralMotion">动态视图</span></label></div>
+      <div id="neuralField" class="neural-field"></div>
+      <div id="liveRows" class="live-grid"><div class="empty" data-i18n="preparing">准备中</div></div>
+    </section>
+
+    <section class="panel voice-panel" aria-label="Voice alerts">
+      <div class="manage-actions">
+        <strong id="voiceTitle">候选语音提醒</strong>
+        <button id="voiceEnable" type="button" class="mini-button">试听并开启</button>
+        <button id="voiceStop" type="button" class="mini-button" hidden>关闭</button>
+        <label><span id="voiceLanguageLabel">播报语言</span> <select id="voiceLanguage" aria-label="播报语言"><option value="zh">中文</option><option value="en">English</option></select></label>
+        <label><span id="voiceVolumeLabel">音量</span> <input id="voiceVolume" type="range" min="0" max="100" value="50" aria-label="Volume"></label>
+        <span id="voiceStatus" class="muted" role="status" aria-live="polite"></span>
+      </div>
+      <small id="voiceHelp" class="visually-hidden">语音播报时置顶显示</small>
+    </section>
+    <details id="advancedPanel" class="advanced-panel">
+      <summary data-i18n="advancedTitle">设置与运行记录</summary>
+    <details id="aveSettings" class="panel ave-settings">
+      <summary>AVE API <span id="aveSummary" class="muted"></span></summary>
+      <p class="muted" id="ave-key-info" data-i18n="aveStorage">只填自己的 AVE 行情 Key，验证后以明文保存在本机。请勿输入钱包私钥或助记词。</p>
+      <form class="api-key-row" id="ave-key-form">
+        <label for="ave-api-key">AVE API Key</label>
+        <input id="ave-api-key" class="field" type="password" autocomplete="off" spellcheck="false" maxlength="1024" placeholder="API Key" aria-describedby="ave-key-info">
+        <button type="submit" class="mini-button" data-i18n="aveTest">保存 / 测试</button>
+        <button type="button" class="mini-button" id="ave-remove" data-i18n="aveRemove">移除 Key</button>
+      </form>
+      <p id="ave-config-status" role="status" aria-live="polite" data-i18n="aveUnconfigured">未配置</p>
+      <p id="aveBudget" class="muted"></p>
+      <details><summary data-i18n="aveDiagnostics">连接诊断</summary><p id="aveTransport" class="muted"></p><p id="aveDiagnosticRows" class="muted"></p></details>
+      <div class="api-key-row"><span data-i18n="aveDataService">行情服务</span><span id="ave-data-status" role="status" data-i18n="aveUnconfigured">未配置</span></div>
+      <div class="manage-actions"><a href="https://share.ave.ai?lang=zh-cn&amp;code=0001" target="_blank" rel="noopener noreferrer" data-i18n="aveEntry">打开 AVE</a><a href="https://cloud.ave.ai/login?ref=0001" target="_blank" rel="noopener noreferrer" data-i18n="aveManage">API 管理</a></div>
+    </details>
+    <section class="grid">
+      <article class="panel wide manage-panel">
+        <details id="manageDetails">
+          <summary data-i18n="manageTitle">⚙ 扫描设置与记录</summary>
+          <div class="manage-body">
+            <p data-i18n="scanSelectionHelp">只扫描上方选中的链，切链沿用 API 冷却时间。</p>
+            <div class="manage-actions">
+              <button id="notificationButton" class="mini-button" type="button" data-i18n="enableAlerts">开启桌面提醒</button>
+              <button id="exportButton" class="mini-button" type="button" data-i18n="exportRecords">导出记录</button>
+              <button id="disconnectButton" class="mini-button ignore" type="button" data-i18n="disconnectApi">清除并断开 API</button>
+            </div>
+            <p id="schedulerDetail" class="muted"></p>
+            <p data-i18n="alertLimit">桌面提醒需要本页保持打开并允许通知；静音后仍保留页面事件。</p>
+            <h3 data-i18n="savedNotes">收藏与备注</h3><div id="savedNotes"></div>
+          </div>
+        </details>
+        <div id="importantAlerts" class="manage-body" aria-live="polite"></div>
+      </article>
+      <article class="panel telemetry" aria-label="运行状态" data-i18n-aria="runtimeAria">
+        <div class="telemetry-item"><label data-i18n="localService">本地服务</label><strong id="serviceState" data-i18n="connecting">正在连接</strong><small id="serviceDetail" data-i18n="servicePort">读取本地端口…</small></div>
+        <div class="telemetry-item"><label data-i18n="aveSource">AVE数据源</label><strong id="providerState" data-i18n="waitingState">等待状态</strong><small id="providerDetail" data-i18n="notRead">尚未读取</small></div>
+        <div class="telemetry-item"><label data-i18n="lastAttemptLabel">最近扫描尝试</label><strong id="lastAttempt">--</strong><small id="attemptAgo" data-i18n="noRecord">暂无记录</small></div>
+        <div class="telemetry-item"><label data-i18n="lastSuccessLabel">最近成功扫描</label><strong id="lastSuccess">--</strong><small id="successAgo" data-i18n="noRecord">暂无记录</small></div>
+        <div class="telemetry-item"><label data-i18n="nextScanLabel">下轮扫描</label><strong id="nextScan">--</strong><small id="scanProgress" data-i18n="waitingSchedule">等待调度</small></div>
+        <div class="telemetry-item"><label data-i18n="freshnessLabel">数据新鲜度</label><strong id="freshnessState" data-i18n="waitingData">等待数据</strong><small id="freshnessDetail" data-i18n="notJudged">尚未判断</small></div>
+      </article>
+
+      <details id="screeningDetails" class="panel wide manage-body" hidden>
+        <summary data-i18n="screeningSummary">本轮筛选情况</summary>
+        <p id="screeningCounts"></p><small id="screeningChecked" class="muted"></small>
+      </details>
+
+      <article class="panel metric"><label><span data-i18n="scanRounds">扫描轮次</span> <span class="scope" data-i18n="cumulative">累计</span></label><strong id="scanCount">0</strong><small data-i18n="completedRounds">成功完成的历史轮次</small></article>
+      <article class="panel metric"><label><span data-i18n="discoveredTokens">发现代币</span> <span class="scope" data-i18n="currentRound">本轮</span></label><strong id="discovered">0</strong><small data-i18n="aveReturned">本轮AVE返回数量</small></article>
+      <article class="panel metric" hidden aria-hidden="true"><label><span data-i18n="prequalifiedLabel">初筛通过</span> <span class="scope" data-i18n="currentRound">本轮</span></label><strong id="prequalified">0</strong><small id="prequalifiedDetail" data-i18n="awaitingAudit">等待或已进入深度审计</small></article>
+      <article class="panel metric" hidden aria-hidden="true"><label><span data-i18n="deepAuditLabel">深度审计</span> <span class="scope" data-i18n="last30m">近30分钟</span></label><strong id="audited">0</strong><small id="auditedDetail" data-i18n="auditSnapshots">当前保留的审计快照</small></article>
+      <article class="panel metric" hidden aria-hidden="true"><label><span data-i18n="chainCandidatesLabel">链上候选/待人工看X</span> <span class="scope" data-i18n="last30m">近30分钟</span></label><strong id="chainCandidates">0</strong><small id="chainCandidateDetail" data-i18n="notBuySignal">链上硬门通过，不代表应买入</small></article>
+      <article hidden><strong id="manualPassed">0</strong><small id="manualDetail"></small></article>
+
+      <article class="panel wide" hidden aria-hidden="true">
+        <div class="head">
+          <h2 data-i18n="auditTitle">近30分钟深度审计</h2>
+          <span data-i18n="auditSubtitle">市值2万–8万优先 · 创建至少5分钟 · 系统按AVE额度分批深审</span>
+        </div>
+        <div class="toolbar" aria-label="候选筛选和排序" data-i18n-aria="toolbarAria">
+          <input id="searchInput" class="field" type="search" autocomplete="off" placeholder="搜索代币名称、简称或合约地址" data-i18n-placeholder="searchPlaceholder">
+          <select id="filterSelect" class="field" aria-label="筛选审计状态" data-i18n-aria="filterAria">
+            <option value="all" data-i18n="filterAll">全部审计记录</option>
+            <option value="chain" data-i18n="filterChain">仅链上候选</option>
+            <option value="waiting" data-i18n="filterWaiting">仅等待复查</option>
+            <option value="ignored" data-i18n="filterIgnored">仅已忽略</option>
+            <option value="rejected" data-i18n="filterRejected">仅已排除</option>
+            <option value="fresh" data-i18n="filterFresh">仅5分钟内审计</option>
+            <option value="favorite" data-i18n="filterFavorite">仅收藏</option>
+          </select>
+          <select id="sortSelect" class="field" aria-label="排序方式" data-i18n-aria="sortAria">
+            <option value="audit_desc" data-i18n="sortAudit">按审计时间：最新优先</option>
+            <option value="score_desc" data-i18n="sortScore">按发现评分：高到低</option>
+            <option value="market_desc" data-i18n="sortMarketDesc">按市值：高到低</option>
+            <option value="market_asc" data-i18n="sortMarketAsc">按市值：低到高</option>
+            <option value="liquidity_desc" data-i18n="sortLiquidity">按流动性：高到低</option>
+          </select>
+        </div>
+        <div id="resultSummary" class="result-summary" data-i18n="waitingAuditData">等待审计数据</div>
+        <div id="candidates" aria-live="polite"><div class="empty" data-i18n="loadingAuditRecords">正在读取审计记录……</div></div>
+      </article>
+
+    </section>
+
+    </details>
+    <div class="footer">
+      <span data-i18n="radarDisclaimer">自动筛选 · 观察线索，非安全保证</span>
+      <a href="https://github.com/nhovongoc0-max/trend-workbench/tree/v3.0.0/work/local-workbench/meme-radar" target="_blank" rel="noopener noreferrer">
+        <span data-i18n="radarSource">Meme 雷达源码</span> · AGPL-3.0
+      </a>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="noteDialog">
+    <h3 data-i18n="editNote">编辑备注</h3><p id="noteAddress" class="mono"></p>
+    <textarea id="noteInput" maxlength="500" aria-label="Note" data-i18n-aria="editNote"></textarea>
+    <div class="manage-actions"><button id="saveNote" class="mini-button" data-i18n="saveNote">保存备注</button><button id="cancelNote" class="mini-button" data-i18n="cancelAction">取消</button></div>
+  </dialog>
+
+  <script type="module" src="/ave-referral.mjs"></script>
+  <script type="module" src="/voice-ui.mjs"></script>
+  <script type="module" src="/token-chart-ui.mjs"></script>
+  <script type="module" src="/radar.mjs"></script>
+</body>
+</html>

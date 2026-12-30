@@ -1,0 +1,33 @@
+.meme-radar-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1400px, calc(100vw - 24px));
+  height: min(940px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  color: var(--foreground);
+  background: var(--card);
+  box-shadow: 0 18px 72px rgb(10 28 40 / 24%);
+}
+.meme-radar-dialog[open] { display: flex; flex-direction: column; }
+.meme-radar-dialog::backdrop { background: rgb(15 29 39 / 48%); }
+.meme-radar-dialog iframe { width: 100%; flex: 1; min-height: 0; border: 0; background: #0b131d; }
+.meme-radar-status { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px; color: var(--secondary); }
+.meme-radar-status .meme-radar-button { width: auto; }
+.meme-radar-dialog header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  flex-shrink: 0; padding: 15px 20px; border-bottom: 1px solid var(--border);
+}
+.meme-radar-dialog h2 {
+  display: flex; align-items: center; gap: 9px;
+  margin: 0; font-size: 20px; font-weight: 650; line-height: 1.4;
+}
+.meme-radar-dialog h2 svg { color: var(--primary); }
+@media (max-width: 700px) {
+  .meme-radar-dialog header { padding: 12px; }
+}

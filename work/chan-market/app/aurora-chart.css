@@ -1,0 +1,94 @@
+/* Price, drawing and chart controls for Aurora only. */
+html[data-workbench-theme="aurora"] .trading-workspace {
+  & .chart-toolbar {
+    background:linear-gradient(105deg,#101f35,#0a1324 72%);
+    border-color:#24344d;
+    min-width:0;
+  }
+  & .interval-buttons button {
+    position:relative;
+    padding-inline:7px;
+    font-size:13px;
+    color:#afbed5;
+    font-variant-numeric:tabular-nums;
+    border-radius:4px;
+  }
+  & .interval-buttons button.active {
+    color:#76efff;
+    background:#153649;
+    box-shadow:inset 0 0 0 1px #285368;
+  }
+  & .interval-buttons button.active:after {
+    content:"";
+    position:absolute;
+    bottom:0;
+    left:24%;
+    width:52%;
+    height:2px;
+    background:#57e3ff;
+    box-shadow:0 0 8px #45d9ff97;
+  }
+  & :is(.chart-tools-end,.trading-zoom) button:not(.compact-meme-radar) {
+    font-size:12px;
+    border-color:#2a405d;
+    color:#b6c9e4;
+    background:#111e33;
+    border-radius:4px;
+    box-shadow:inset 0 0 0 1px #2a405d88;
+  }
+  & :is(.chart-tools-end,.trading-zoom,.interval-buttons) button:enabled:is(:hover,[aria-pressed=true],[aria-expanded=true]) {
+    background:#153247;
+    color:#61e8ff;
+    border-color:#347799;
+  }
+  & .trading-zoom .plan-direction-toggle button.active.long {background:#103736;color:var(--chart-long)}
+  & .trading-zoom .plan-direction-toggle button.active.short {background:#3c1e31;color:var(--chart-short)}
+  & .feed-status.compact {padding-block:6px;background:#0b1527;border-bottom:1px solid #20304a}
+  & .candle-progress {font-size:12px;font-variant-numeric:tabular-nums;color:#9fb8d4}
+  & .feed-status.compact .candle-progress>span:first-child {color:#b1d6ef}
+  & .trading-readout {
+    padding:5px 12px;gap:4px 9px;
+    background:linear-gradient(90deg,#0f1d34,#0b1526);
+    border-bottom:1px solid var(--chart-line);
+  }
+  & .trading-ohlc {font-size:12px;gap:3px 10px}
+  & .trading-ohlc b {font-weight:600;letter-spacing:-.01em}
+  & .trading-ohlc time {font-size:12px;color:#a6bad4}
+  & .terminal-chart text,& .trading-ohlc b,& .trading-ohlc time,& .trading-level-list dd {
+    font-family:var(--aurora-numbers,Consolas),monospace;
+    font-variant-numeric:tabular-nums;
+  }
+  & .terminal-chart [data-testid="chart-level-callouts"] rect {stroke-opacity:.75;stroke-width:.9}
+  & .terminal-chart [data-testid="chart-current-price-badge"] text {font-weight:700}
+  & .terminal-chart [data-testid="chart-current-price-badge"] rect {rx:3px}
+  & .terminal-chart [data-testid="chart-center-box"] {stroke-opacity:.72}
+  & .terminal-chart [data-testid="chart-crosshair-price"] path {stroke:#8cc8ec;stroke-opacity:.55}
+  & .trading-chart .chart-bottom,& .chart-history-nav,& .trading-levels {
+    background:#0c1728;
+    border-color:#22354e;
+  }
+  & .chart-history-nav .history-slider {accent-color:#65ddf6}
+  & .trading-level-list>div+div {border-left:1px solid var(--chart-line);padding-left:12px}
+  & .trading-level-list dt i {height:3px;border-radius:1px}
+  & .trading-level-list dd {font-weight:600}
+  & .trading-levels-head {padding-top:8px}
+  & .trading-levels-head b {color:#d6e8ff}
+  & .trading-levels-head button:hover {background:#152945;color:#7ae4ff}
+}
+
+@media(prefers-reduced-motion:no-preference){
+  html[data-workbench-theme="aurora"] .ac-guide {animation:ac-conduct 4.25s linear infinite}
+  html[data-workbench-theme="aurora"] .ac-volume-link {animation:ac-volume 2.8s linear infinite}
+  html[data-workbench-theme="aurora"] .ac-ping {animation:ac-ping 2.15s ease-out infinite}
+  html[data-workbench-theme="aurora"] .ac-orbit {animation:ac-orbit 1.35s linear infinite}
+  html[data-workbench-theme="aurora"] .ac-asleep * {animation-play-state:paused}
+  @keyframes ac-conduct {to {stroke-dashoffset:-50}}
+  @keyframes ac-volume {from {opacity:0} 15% {opacity:.76} 85% {opacity:.76} to {opacity:0;stroke-dashoffset:-100}}
+  @keyframes ac-orbit {to {stroke-dashoffset:-15.708}}
+  @keyframes ac-ping {0% {r:4px;opacity:.9} 100% {r:22px;opacity:0}}
+}
+@media(max-width:650px){
+  html[data-workbench-theme="aurora"] .trading-workspace .trading-ohlc {font-size:11px;gap:3px 8px}
+  html[data-workbench-theme="aurora"] .trading-workspace .trading-ohlc b {font-size:12px}
+  html[data-workbench-theme="aurora"] .trading-workspace .trading-level-list>div+div {border-left:0;padding-left:0}
+}
