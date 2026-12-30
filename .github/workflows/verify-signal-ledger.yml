@@ -33,6 +33,33 @@ jobs:
       - run: npm run typecheck
       - run: node --test ../local-workbench/short-term-signal-ledger.test.mjs
       - run: npm run build
+      - name: Smoke test built server and ledger API
+        run: |
+          export TREND_SIGNAL_LEDGER_PATH="$RUNNER_TEMP/short-term-signals.sqlite"
+          node ../../outputs/shared/server.mjs --port 43138 --announce-ready > "$RUNNER_TEMP/trend-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:43138/health > "$RUNNER_TEMP/health.json"; then break; fi
+            sleep 1
+          done
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin='http://127.0.0.1:43138';
+          const health=await fetch(origin+'/health').then(r=>r.json());
+          assert.equal(health.app,'trend-workbench');
+          const page=await fetch(origin+'/signals.html');
+          assert.equal(page.status,200);
+          const signal={id:'BTCUSDT:5m:ci:1:long',symbol:'BTCUSDT',interval:'5m',side:'long',family:'ci-test',score:80,generatedAt:Date.now(),triggerPrice:100,invalidationPrice:95,targetPrice:110,evidence:{source:'ci'},warnings:[]};
+          const post=await fetch(origin+'/api/short-term-signals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({signal,initialStatus:'waiting_entry'})});
+          assert.equal(post.status,200);
+          assert.equal((await post.json()).inserted,true);
+          const duplicate=await fetch(origin+'/api/short-term-signals',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({signal,initialStatus:'waiting_entry'})});
+          assert.equal((await duplicate.json()).inserted,false);
+          const ledger=await fetch(origin+'/api/short-term-signals?limit=10').then(r=>r.json());
+          assert.equal(ledger.stats.published,1);
+          console.log('Built server health, dashboard, publish, deduplication and ledger query: OK');
+          NODE
       - run: cd ../.. && zip -qr work/chan-market/trend-workbench-v3-ledger-termux.zip outputs/shared TERMUX-QUICKSTART.txt
       - uses: actions/upload-artifact@v4
         with:
