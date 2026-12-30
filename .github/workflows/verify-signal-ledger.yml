@@ -33,7 +33,7 @@ jobs:
       - run: npm run typecheck
       - run: node --test ../local-workbench/short-term-signal-ledger.test.mjs
       - run: npm run build
-      - run: cd ../.. && zip -qr work/chan-market/trend-workbench-v3-ledger-termux.zip outputs/shared
+      - run: cd ../.. && zip -qr work/chan-market/trend-workbench-v3-ledger-termux.zip outputs/shared TERMUX-QUICKSTART.txt
       - uses: actions/upload-artifact@v4
         with:
           name: trend-workbench-v3-ledger-termux
