@@ -1,0 +1,32 @@
+name: Verify short-term signal ledger integration
+
+on:
+  push:
+    branches:
+      - codex/v3.0.0-signal-ledger
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: work/chan-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.14.1
+          cache: npm
+          cache-dependency-path: work/chan-market/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: node --test ../local-workbench/short-term-signal-ledger.test.mjs
+      - run: npm run build
