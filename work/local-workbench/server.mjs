@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { MarketError, getCandles, getOlderHistory, getWorkbenchLiveQuote, getJournalMinutes, getSpotFlow, getBattleTape, searchInstruments, parseMarket, parseSearchMarket, parseInterval, normalizeSymbol, latestHistoryGap, resetMarketNetworkFailures } from './market-data.mjs';
 import { createNetworkRouteMonitor } from './network-bootstrap.mjs';
 import { createHistoryCache } from './history-cache.mjs';
-import { createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
+import { candidateGeneratedAt, candidateInitialLedgerStatus, createShortTermSignalLedger } from './short-term-signal-ledger.mjs';
 
 // Market adapters perform no requests at module load. Configure the existing
 // user network route before starting the listener or making any market request.
@@ -121,9 +121,48 @@ const server=http.createServer(async(req,res)=>{
         return json(res,200,{asOf:Date.now(),signals,stats:signalLedger.stats(),rejectionStats:signalLedger.rejectionStats()});
       }
       if(req.method==='POST'){
-        const body=await readJsonBody(req);
+        const body=await readJsonBody(req,65536);
+        if(Array.isArray(body?.candidates)){
+          if(body.candidates.length>12)throw new MarketError('单次最多接收12个候选。',400);
+          const symbol=typeof body.symbol==='string'?body.symbol.trim().toUpperCase():'';
+          const interval=body.interval;
+          if(!/^[A-Z0-9]{2,26}USDT$/.test(symbol)||!['5m','15m'].includes(interval))
+            throw new MarketError('信号采集标的或周期无效。',400);
+          if(!Array.isArray(body.candles)||body.candles.length>30)
+            throw new MarketError('信号推进必须包含最多30根已收盘K线。',400);
+          let priorTime=0;
+          for(const bar of body.candles){
+            if(!bar||bar.closed!==true||![bar.time,bar.open,bar.high,bar.low,bar.close].every(value=>Number.isFinite(value)&&value>0)||
+              bar.high<Math.max(bar.open,bar.close,bar.low)||bar.low>Math.min(bar.open,bar.close,bar.high)||bar.time<=priorTime)
+              throw new MarketError('信号推进K线格式无效或未按时间升序排列。',400);
+            priorTime=bar.time;
+          }
+          let inserted=0,duplicates=0,promoted=0,filtered=0,expired=0;const rejected=[];
+          for(const candidate of body.candidates){
+            try{
+              if(!candidate||typeof candidate!=='object'||Array.isArray(candidate))throw new TypeError('候选格式无效。');
+              if(!['momentum-burst','trend-pullback','breakout-retest'].includes(candidate.family))throw new TypeError('候选策略类型无效。');
+              if(!['watch','filtered'].includes(candidate.status))throw new TypeError('候选筛选状态无效。');
+              if(!['observe','waiting','ready'].includes(candidate.entryStatus))throw new TypeError('候选入场准备状态无效。');
+              if(typeof candidate.symbol!=='string'||candidate.symbol!==symbol||candidate.interval!==interval)throw new TypeError('候选标的或周期与行情快照不一致。');
+              if(!Number.isFinite(candidate.score)||candidate.score<0||candidate.score>100||!Number.isFinite(candidate.coveragePct)||candidate.coveragePct<0||candidate.coveragePct>100||!Number.isFinite(candidate.riskReward)||candidate.riskReward<=0)throw new TypeError('候选评分、覆盖度或风险回报无效。');
+              const asOf=Number(candidate.asOf),nowSeconds=Date.now()/1000;
+              if(!Number.isFinite(asOf)||asOf<=0||asOf>nowSeconds+30)throw new TypeError('候选行情时间无效。');
+              const staleAfter=interval==='5m'?600:1800;
+              const initialStatus=candidateInitialLedgerStatus({candidateStatus:candidate.status,entryStatus:candidate.entryStatus,ageSeconds:Math.max(0,nowSeconds-asOf),staleAfter});
+              const result=signalLedger.publish({id:candidate.id,symbol:candidate.symbol,interval:candidate.interval,side:candidate.side,family:candidate.family,score:candidate.score,generatedAt:candidateGeneratedAt(asOf),triggerPrice:candidate.triggerPrice,invalidationPrice:candidate.invalidationPrice,targetPrice:candidate.targetPrice,evidence:{source:'watch-monitor',asOf,candidateStatus:candidate.status,entryStatus:candidate.entryStatus,score:candidate.score,coveragePct:candidate.coveragePct,riskReward:candidate.riskReward,reasons:Array.isArray(candidate.reasons)?candidate.reasons.slice(0,8):[],nearestSupport:candidate.nearestSupport??null,nearestResistance:candidate.nearestResistance??null,roomToOpposingZoneR:candidate.roomToOpposingZoneR??null,takerImbalance:candidate.takerImbalance??null,oiChangePct:candidate.oiChangePct??null,fundingRate:candidate.fundingRate??null,derivativeVenue:candidate.derivativeVenue??null},warnings:Array.isArray(candidate.warnings)?candidate.warnings.slice(0,12):[]},initialStatus,initialStatus==='filtered'?'策略筛选规则将该候选标记为过滤。':initialStatus==='expired'?'候选首次写入账本时已超过观察窗口。':initialStatus==='observe'?'确认条件尚未全部满足，仅记录观察。':'');
+              if(result.inserted){inserted++;if(initialStatus==='filtered')filtered++;if(initialStatus==='expired')expired++;}else{duplicates++;if(result.promoted)promoted++;}
+            }catch(error){
+              const reason=error instanceof Error?error.message:'候选记录无效。';
+              rejected.push({id:typeof candidate?.id==='string'?candidate.id.slice(0,120):null,reason});
+              if(candidate&&typeof candidate==='object')signalLedger.recordRejection({signal:candidate,httpStatus:422,reason});
+            }
+          }
+          const advanced=signalLedger.advanceAll(symbol,interval,body.candles,{source:'watch-monitor'});
+          return json(res,202,{asOf:Date.now(),accepted:inserted+duplicates,inserted,duplicates,promoted,filtered,expired,rejected,advanced:advanced.map(record=>({id:record.id,status:record.status,entryPrice:record.entry_price,exitPrice:record.exit_price})),stats:signalLedger.stats()});
+        }
         try{
-          const result=signalLedger.publish(body.signal,body.initialStatus||'waiting_entry',body.initialReason||'');
+          const result=signalLedger.publish(body?.signal,body?.initialStatus||'waiting_entry',body?.initialReason||'');
           return json(res,200,{...result,record:signalPayload(result.record)});
         }catch(error){
           if(body?.signal&&typeof body.signal==='object')signalLedger.recordRejection({signal:body.signal,httpStatus:422,reason:error instanceof Error?error.message:'信号校验失败。'});
