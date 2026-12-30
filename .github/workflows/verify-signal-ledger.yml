@@ -29,6 +29,7 @@ jobs:
       - run: node --check ../local-workbench/server.mjs
       - run: node --check ../local-workbench/public/signals.js
       - run: bash -n ../../install-termux.sh
+      - run: node --test ../local-workbench/short-term-scan-source.test.mjs
       - run: npm test
       - run: npm run typecheck
       - run: node --test ../local-workbench/short-term-signal-ledger.test.mjs
