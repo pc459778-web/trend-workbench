@@ -26,6 +26,7 @@ await build({
   alias:{'next/link':path.join(here,'link.tsx')},define:{'process.env.NODE_ENV':'"production"'},
 });
 await build({absWorkingDir:repo,entryPoints:[path.join(repo,'lib/market-data.ts')],outfile:path.join(app,'market-data.mjs'),bundle:true,format:'esm',platform:'node',target:'node24',minify:false});
+await build({absWorkingDir:repo,entryPoints:[path.join(repo,'lib/short-term-runtime.ts')],outfile:path.join(app,'short-term-runtime.mjs'),bundle:true,format:'esm',platform:'node',target:'node24',minify:false});
 const cssSource=path.join(repo,'app/globals.css');
 const stylesheet=await postcss([tailwind({base:repo})]).process(await readFile(cssSource,'utf8'),{from:cssSource});
 await writeFile(path.join(app,'public/style.css'),stylesheet.css);
@@ -61,7 +62,7 @@ const serverSource=(await readFile(path.join(here,'server.mjs'),'utf8')).replace
 const placeholder="const buildId='unpackaged';";
 if(!serverSource.includes(placeholder))throw new Error('Missing desktop release identifier');
 const identity=createHash('sha256').update(serverSource);
-for(const file of ['market-data.mjs','network-bootstrap.mjs','history-cache.mjs','short-term-signal-ledger.mjs','public/app.js','public/style.css','public/index.html','public/signals.html','public/signals.css','public/signals.js',...audioFiles,...radarFiles]){
+for(const file of ['market-data.mjs','network-bootstrap.mjs','history-cache.mjs','short-term-signal-ledger.mjs','short-term-runtime.mjs','public/app.js','public/style.css','public/index.html','public/signals.html','public/signals.css','public/signals.js',...audioFiles,...radarFiles]){
   identity.update(createHash('sha256').update(await readFile(path.join(app,file))).digest());
 }
 const buildId=identity.digest('hex');
